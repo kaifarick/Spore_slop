@@ -19,7 +19,7 @@ namespace SporeSlop.Player
         [Tooltip("Used only when no CharacterController is present.")]
         [SerializeField] float originHeight = 1f;
         [SerializeField] float originForwardOffset = 0.2f;
-        [Tooltip("Max distance from body center to object surface (ClosestPoint).")]
+        [Tooltip("Maximum horizontal reach to a collider inside the body-height detection box.")]
         [SerializeField] float maxReachDistance = 0.85f;
         [SerializeField] LayerMask detectMask = ~0;
         [SerializeField] QueryTriggerInteraction triggerInteraction = QueryTriggerInteraction.Ignore;
@@ -86,7 +86,7 @@ namespace SporeSlop.Player
             center = basePosition + forward * (originForwardOffset + halfExtents.z);
         }
 
-        Transform DetectInteractable()
+        internal Transform DetectInteractable()
         {
             GetDetectionBox(out Vector3 center, out Vector3 halfExtents, out Quaternion orientation);
 
@@ -115,8 +115,10 @@ namespace SporeSlop.Player
                 if (root == null)
                     continue;
 
-                float distanceSq = (hit.ClosestPoint(reachOrigin) - reachOrigin).sqrMagnitude;
-                if (distanceSq > maxReachSq || distanceSq >= bestDistanceSq)
+                Vector3 toSurface = hit.ClosestPoint(reachOrigin) - reachOrigin;
+                float horizontalDistanceSq = toSurface.x * toSurface.x + toSurface.z * toSurface.z;
+                float distanceSq = toSurface.sqrMagnitude;
+                if (horizontalDistanceSq > maxReachSq || distanceSq >= bestDistanceSq)
                     continue;
 
                 bestDistanceSq = distanceSq;
@@ -140,7 +142,7 @@ namespace SporeSlop.Player
         static Transform FindInteractableRoot(Transform hitTransform)
         {
             Grabbable grabbable = hitTransform.GetComponentInParent<Grabbable>();
-            if (grabbable != null)
+            if (grabbable != null && grabbable.isActiveAndEnabled && !grabbable.IsHeld)
                 return grabbable.transform;
 
             return null;

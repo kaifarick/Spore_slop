@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using SporeSlop.Interaction;
 using UnityEngine;
 
@@ -5,13 +6,15 @@ namespace SporeSlop.Player
 {
     /// <summary>
     /// Grab / hold / release / throw for <see cref="Grabbable"/> on <see cref="PlayerInteraction.CurrentTarget"/>.
-    /// Hold = kinematic + reparent to HoldPoint (ADR-006).
+    /// Props are parented to HoldPoint (ADR-006); ragdolls are supported at the waist and upper back.
     /// Interact = grab or drop; Attack while holding = throw along character facing.
     /// </summary>
     [RequireComponent(typeof(PlayerInteraction))]
     public class PlayerGrab : MonoBehaviour
     {
         [SerializeField] Transform holdPoint;
+        [Tooltip("Keep shared props at the scene root while they follow HoldPoint so they survive player despawn.")]
+        [SerializeField] bool keepPropsAtSceneRoot;
         [Tooltip("Usually Visual — throw goes along this forward (flat). Falls back to HoldPoint.")]
         [SerializeField] Transform facingSource;
         [Tooltip("Throw speed applied as VelocityChange (mass-independent).")]
@@ -21,15 +24,16 @@ namespace SporeSlop.Player
         [SerializeField] bool logEvents;
 
         PlayerInteraction _interaction;
-        InputSystem_Actions _input;
         Grabbable _held;
+        CharacterController _controller;
+        readonly List<Collider> _ignoredDuringHold = new List<Collider>();
 
         public Grabbable Held => _held;
 
         void Awake()
         {
             _interaction = GetComponent<PlayerInteraction>();
-            _input = new InputSystem_Actions();
+            _controller = GetComponent<CharacterController>();
 
             if (facingSource == null)
             {
@@ -39,20 +43,9 @@ namespace SporeSlop.Player
             }
         }
 
-        void OnEnable()
-        {
-            _input.Enable();
-        }
-
         void OnDisable()
         {
             ForceRelease();
-            _input.Disable();
-        }
-
-        void OnDestroy()
-        {
-            _input.Dispose();
         }
 
         public void ForceRelease()
@@ -61,29 +54,27 @@ namespace SporeSlop.Player
                 Drop();
         }
 
-        void Update()
+        public void Interact()
         {
-            if (_held != null && _input.Player.Attack.WasPressedThisFrame())
-            {
-                Throw();
-                return;
-            }
-
-            if (!_input.Player.Interact.WasPressedThisFrame())
-                return;
-
             if (_held != null)
             {
                 Drop();
                 return;
             }
 
-            if (_interaction.CurrentTarget == null)
+            Transform detected = _interaction.DetectInteractable();
+            if (detected == null)
                 return;
 
-            Grabbable target = _interaction.CurrentTarget.GetComponent<Grabbable>();
-            if (target != null)
+            Grabbable target = detected.GetComponent<Grabbable>();
+            if (target != null && target.isActiveAndEnabled && !target.IsHeld)
                 Grab(target);
+        }
+
+        void FixedUpdate()
+        {
+            if (_held != null && _held.WaistCarry != null && !_held.WaistCarry.TryFollow())
+                ForceRelease();
         }
 
         void Grab(Grabbable target)
@@ -95,7 +86,13 @@ namespace SporeSlop.Player
             }
 
             _held = target;
-            _held.SetHeld(true);
+            target.Holder = this;
+            if (target.WaistCarry != null)
+            {
+                IgnoreHolderCollisions(target);
+                target.WaistCarry.Grab(holdPoint, facingSource != null ? facingSource : transform, transform);
+                return;
+            }
 
             if (_held.Body != null)
             {
@@ -108,12 +105,33 @@ namespace SporeSlop.Player
                 col.enabled = false;
 
             Transform heldTransform = _held.transform;
-            heldTransform.SetParent(holdPoint, worldPositionStays: false);
-            heldTransform.localPosition = Vector3.zero;
-            heldTransform.localRotation = Quaternion.identity;
+            if (!keepPropsAtSceneRoot)
+                heldTransform.SetParent(holdPoint, worldPositionStays: false);
+            heldTransform.SetPositionAndRotation(holdPoint.position, holdPoint.rotation);
 
             if (logEvents)
                 Debug.Log($"[PlayerGrab] Grabbed: {_held.name}", _held);
+        }
+
+        void LateUpdate()
+        {
+            if (keepPropsAtSceneRoot && _held != null && _held.WaistCarry == null)
+                _held.transform.SetPositionAndRotation(holdPoint.position, holdPoint.rotation);
+        }
+
+        void IgnoreHolderCollisions(Grabbable target)
+        {
+            if (_controller == null)
+                return;
+
+            foreach (Collider bone in target.Colliders)
+            {
+                if (bone == null || !bone.enabled || Physics.GetIgnoreCollision(_controller, bone))
+                    continue;
+
+                Physics.IgnoreCollision(_controller, bone);
+                _ignoredDuringHold.Add(bone);
+            }
         }
 
         void Drop()
@@ -121,7 +139,7 @@ namespace SporeSlop.Player
             DetachHeld(applyThrowVelocity: false);
         }
 
-        void Throw()
+        public void Throw()
         {
             DetachHeld(applyThrowVelocity: true);
         }
@@ -132,7 +150,23 @@ namespace SporeSlop.Player
                 return;
 
             Grabbable released = _held;
-            released.transform.SetParent(null, worldPositionStays: true);
+            released.Holder = null;
+            _held = null;
+            if (released.WaistCarry != null)
+            {
+                released.WaistCarry.Release();
+                foreach (Collider bone in _ignoredDuringHold)
+                {
+                    if (bone != null && _controller != null)
+                        Physics.IgnoreCollision(_controller, bone, false);
+                }
+                _ignoredDuringHold.Clear();
+                return;
+            }
+            if (keepPropsAtSceneRoot)
+                released.transform.SetPositionAndRotation(holdPoint.position, holdPoint.rotation);
+            else
+                released.transform.SetParent(null, worldPositionStays: true);
 
             foreach (Collider col in released.Colliders)
                 col.enabled = true;
@@ -149,9 +183,6 @@ namespace SporeSlop.Player
                     released.Body.AddForce(direction * throwSpeed, ForceMode.VelocityChange);
                 }
             }
-
-            released.SetHeld(false);
-            _held = null;
 
             if (logEvents)
             {

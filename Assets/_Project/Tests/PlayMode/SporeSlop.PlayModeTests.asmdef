@@ -1,0 +1,5 @@
+{
+    "name": "SporeSlop.PlayModeTests",
+    "references": ["Unity.InputSystem", "Unity.Netcode.Runtime", "Unity.Networking.Transport", "UnityEngine.UI"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SporeSlop.Interaction;
 using UnityEngine;
 
 namespace SporeSlop.Player
@@ -13,7 +14,15 @@ namespace SporeSlop.Player
         [SerializeField] Rigidbody[] parts = System.Array.Empty<Rigidbody>();
         [SerializeField] Collider[] partColliders = System.Array.Empty<Collider>();
 
+        [Tooltip("Front-to-back pelvic thickness as a fraction of its width.")]
+        [SerializeField, Min(0.01f)] float hipsDepthToWidth = 0.65f;
+        [SerializeField] RagdollWaistCarry waistCarry = new RagdollWaistCarry();
+
+        Grabbable _grip;
+
         public Rigidbody Hips => hips;
+        internal IReadOnlyList<Collider> PartColliders => partColliders;
+        public bool IsHeld => _grip != null && _grip.IsHeld;
         public bool IsBuilt => parts != null && parts.Length > 0 && hips != null;
         public bool IsBlendingPose => _poseBlend > 0f;
 
@@ -54,16 +63,27 @@ namespace SporeSlop.Player
 
         public void EnsureBuilt(Animator animator)
         {
-            if (IsBuilt || animator == null || !animator.isHuman)
+            if (animator == null || !animator.isHuman)
                 return;
 
-            Build(animator);
+            if (!IsBuilt)
+                Build(animator);
+            waistCarry.Bind(animator, hips, parts, partColliders);
         }
 
         public void SetRagdollActive(bool active, Vector3 velocity, Vector3 angularVelocity)
         {
             if (!IsBuilt)
                 return;
+
+            if (active && _grip == null)
+            {
+                if (!hips.TryGetComponent(out _grip))
+                    _grip = hips.gameObject.AddComponent<Grabbable>();
+                _grip.WaistCarry = waistCarry;
+            }
+            if (_grip != null)
+                _grip.enabled = active;
 
             for (int i = 0; i < partColliders.Length; i++)
             {
@@ -79,10 +99,13 @@ namespace SporeSlop.Player
 
                 if (!active)
                 {
-                    rb.linearVelocity = Vector3.zero;
-                    rb.angularVelocity = Vector3.zero;
+                    if (!rb.isKinematic)
+                    {
+                        rb.linearVelocity = Vector3.zero;
+                        rb.angularVelocity = Vector3.zero;
+                        rb.isKinematic = true;
+                    }
                     rb.interpolation = RigidbodyInterpolation.None;
-                    rb.isKinematic = true;
                     rb.detectCollisions = false;
                 }
                 else
@@ -285,6 +308,11 @@ namespace SporeSlop.Player
                 Transform headBone = neck != null ? neck : head;
                 Transform headEnd = head;
                 CreateCapsulePart(headBone, headEnd, 0.1f, 4f, headParent, built, colliders);
+                // The neck capsule stops at the head pivot. Cover the skull on the same body.
+                var skull = head.gameObject.AddComponent<SphereCollider>();
+                skull.radius = 0.105f;
+                skull.center = head.InverseTransformVector(animator.transform.up * 0.075f);
+                colliders.Add(skull);
             }
 
             BuildLeg(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, hips, built, colliders);
@@ -316,7 +344,12 @@ namespace SporeSlop.Player
 
             Rigidbody upperRb = CreateCapsulePart(upperT, lowerT, 0.09f, 6f, hipsBody, built, colliders);
             if (footT != null)
+            {
                 CreateCapsulePart(lowerT, footT, 0.07f, 3f, upperRb, built, colliders);
+                Transform toe = animator.GetBoneTransform(foot == HumanBodyBones.LeftFoot ? HumanBodyBones.LeftToes : HumanBodyBones.RightToes);
+                Vector3 sole = toe != null ? toe.position - footT.position : animator.transform.forward * 0.15f;
+                colliders.Add(BoneCapsule(footT, footT.InverseTransformVector(sole * 1.18f), 0.06f));
+            }
         }
 
         void BuildArm(
@@ -336,20 +369,32 @@ namespace SporeSlop.Player
 
             Rigidbody upperRb = CreateCapsulePart(upperT, lowerT, 0.07f, 3f, parent, built, colliders);
             if (handT != null)
+            {
                 CreateCapsulePart(lowerT, handT, 0.055f, 2f, upperRb, built, colliders);
+                Transform finger = animator.GetBoneTransform(hand == HumanBodyBones.LeftHand ? HumanBodyBones.LeftMiddleDistal : HumanBodyBones.RightMiddleDistal);
+                Vector3 palm = finger != null ? finger.position - handT.position : (handT.position - lowerT.position).normalized * 0.16f;
+                colliders.Add(BoneCapsule(handT, handT.InverseTransformVector(palm), 0.05f));
+            }
         }
 
-        static Vector3 EstimateHipsSize(Transform hipsT, Transform leftUpperLeg, Transform rightUpperLeg, Transform spine)
+        Vector3 EstimateHipsSize(Transform hipsT, Transform leftUpperLeg, Transform rightUpperLeg, Transform spine)
         {
-            float width = 0.28f;
+            // BoxCollider.size is bone-local. Include the flesh around the joint centres.
+            float width = 0f;
             if (leftUpperLeg != null && rightUpperLeg != null)
-                width = Mathf.Max(0.22f, Vector3.Distance(leftUpperLeg.position, rightUpperLeg.position) * 0.9f);
+            {
+                Vector3 left = hipsT.InverseTransformPoint(leftUpperLeg.position);
+                Vector3 right = hipsT.InverseTransformPoint(rightUpperLeg.position);
+                width = Vector3.Distance(left, right) * 1.35f;
+            }
 
-            float height = 0.18f;
-            if (spine != null)
-                height = Mathf.Max(0.14f, Vector3.Distance(hipsT.position, spine.position) * 0.85f);
-
-            return new Vector3(width, height, width * 0.65f);
+            // Some rigs place the first spine pivot directly on the hips.
+            if (width < 0.0001f)
+                width = 0.28f;
+            float height = spine != null ? hipsT.InverseTransformPoint(spine.position).magnitude * 1.4f : 0f;
+            if (height < 0.0001f)
+                height = width * 0.65f;
+            return new Vector3(width, height, width * hipsDepthToWidth);
         }
 
         static Rigidbody CreateBoxPart(
@@ -387,11 +432,18 @@ namespace SporeSlop.Player
                 return null;
 
             Rigidbody rb = GetOrAddRigidbody(bone, mass);
+            colliders.Add(BoneCapsule(bone, bone.InverseTransformPoint(end.position), radius));
+            ConfigureJoint(bone, connected);
+            built.Add(rb);
+            return rb;
+        }
+
+        static CapsuleCollider BoneCapsule(Transform bone, Vector3 localEnd, float radius)
+        {
             CapsuleCollider capsule = bone.GetComponent<CapsuleCollider>();
             if (capsule == null)
                 capsule = bone.gameObject.AddComponent<CapsuleCollider>();
 
-            Vector3 localEnd = bone.InverseTransformPoint(end.position);
             float length = localEnd.magnitude;
             if (length < 0.001f)
                 localEnd = Vector3.up * 0.2f;
@@ -403,11 +455,7 @@ namespace SporeSlop.Player
             capsule.height = length;
             capsule.center = localEnd.normalized * (length * 0.5f);
             capsule.enabled = false;
-            colliders.Add(capsule);
-
-            ConfigureJoint(bone, connected);
-            built.Add(rb);
-            return rb;
+            return capsule;
         }
 
         static Rigidbody GetOrAddRigidbody(Transform bone, float mass)
@@ -417,12 +465,16 @@ namespace SporeSlop.Player
                 rb = bone.gameObject.AddComponent<Rigidbody>();
 
             rb.mass = mass;
+            // Each limb now solves both neighbouring joints and contacts during a loaded carry.
+            rb.solverIterations = 12;
+            rb.solverVelocityIterations = 4;
             rb.linearDamping = 0.05f;
             rb.angularDamping = 0.15f;
             rb.useGravity = true;
             rb.isKinematic = true;
             rb.detectCollisions = false;
-            rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+            // Hands and feet can sweep into a wall through rotation about a joint.
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             rb.interpolation = RigidbodyInterpolation.None;
             return rb;
         }
@@ -442,7 +494,9 @@ namespace SporeSlop.Player
 
             joint.connectedBody = connected;
             joint.enableProjection = true;
+            joint.projectionDistance = 0.025f;
             joint.enableCollision = false;
+            joint.enablePreprocessing = false;
             joint.autoConfigureConnectedAnchor = true;
 
             SoftJointLimit lowTwist = new SoftJointLimit { limit = -40f };

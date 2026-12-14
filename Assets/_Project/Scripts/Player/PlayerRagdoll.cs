@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace SporeSlop.Player
 {
@@ -50,18 +49,19 @@ namespace SporeSlop.Player
         [Header("Recover")]
         [Tooltip("Seconds after enter before automatic get-up starts.")]
         [SerializeField] float autoRecoverDelay = 2.5f;
+        [Tooltip("Contact tolerance for a ragdoll collider on a walkable surface when beginning a get-up.")]
+        [SerializeField, Min(0f)] float recoveryGroundClearance = 0.025f;
         [Tooltip("Fallback if Animator never reports GettingUp finished.")]
         [SerializeField] float gettingUpTimeout = 3.5f;
         [Tooltip("Blend from ragdoll bone pose into GettingUp (avoids snap to clip frame 0).")]
         [SerializeField] float getUpPoseBlendDuration = 0.35f;
 
         [Header("Debug")]
-        [SerializeField] Key debugToggleKey = Key.R;
         [SerializeField] bool logEvents;
         [Tooltip("Log root/hips/stick every frame for the last 15% of GettingUp.")]
         [SerializeField] bool logGetUpTail;
 
-        static readonly RaycastHit[] StandHits = new RaycastHit[8];
+        static readonly RaycastHit[] StandHits = new RaycastHit[32];
         static readonly int IsRagdolledHash = Animator.StringToHash("IsRagdolled");
         static readonly int IsGettingUpHash = Animator.StringToHash("IsGettingUp");
 
@@ -74,6 +74,8 @@ namespace SporeSlop.Player
 
         float _peakFallSpeed;
         float _recoverAt = -1f;
+        Transform _getUpSupport;
+        Vector3 _supportPoint;
         float _getUpClipEndsAt = -1f;
         float _exitEndsAt = -1f;
         float _gettingUpStartedAt = -1f;
@@ -138,14 +140,10 @@ namespace SporeSlop.Player
             UpdateFallTracking();
             UpdateAutoRecover();
             UpdateGettingUp();
-            HandleDebugKey();
         }
 
-        void HandleDebugKey()
+        public void ToggleRagdoll()
         {
-            if (Keyboard.current == null || !Keyboard.current[debugToggleKey].wasPressedThisFrame)
-                return;
-
             if (_isRagdolled)
             {
                 BeginGettingUp();
@@ -349,6 +347,13 @@ namespace SporeSlop.Player
             EnterRagdoll();
         }
 
+        [ContextMenu("Enter Ragdoll (Play Mode)")]
+        void EnterRagdollFromInspector()
+        {
+            if (Application.IsPlaying(gameObject) && isActiveAndEnabled)
+                EnterRagdoll();
+        }
+
         public void EnterRagdoll(Vector3? extraVelocity = null)
         {
             if (_isRagdolled || _getUpPhase != GetUpPhase.None)
@@ -403,12 +408,24 @@ namespace SporeSlop.Player
             if (!_isRagdolled || _getUpPhase != GetUpPhase.None)
                 return;
 
+            if (ragdollBody != null && ragdollBody.IsHeld)
+                return;
+
             if (ragdollBody == null || ragdollBody.Hips == null || animator == null)
             {
                 RecoverImmediate();
                 return;
             }
 
+            if (!TryGetRecoverySupport(out RaycastHit support))
+            {
+                // A manual request made after release remains eligible on landing.
+                _recoverAt = Time.time;
+                return;
+            }
+
+            _getUpSupport = support.transform;
+            _supportPoint = _getUpSupport.InverseTransformPoint(support.point);
             Vector3 hipsWorld = ragdollBody.Hips.position;
 
             ragdollBody.CaptureWorldPose(animator);
@@ -567,6 +584,7 @@ namespace SporeSlop.Player
         void ClearGetUpRuntimeState()
         {
             _getUpPhase = GetUpPhase.None;
+            _getUpSupport = null;
             _getUpStateReached = false;
             _getUpClipEndsAt = -1f;
             _exitEndsAt = -1f;
@@ -576,7 +594,7 @@ namespace SporeSlop.Player
 
         void SetGameplayInput(bool enabled)
         {
-            _movement.SetInputEnabled(enabled);
+            _movement.SetLocomotionEnabled(enabled);
             if (_interaction != null)
                 _interaction.enabled = enabled;
             if (_grab != null)
@@ -654,17 +672,53 @@ namespace SporeSlop.Player
             return Quaternion.LookRotation(faceDir.normalized, Vector3.up).eulerAngles.y;
         }
 
+        bool TryGetRecoverySupport(out RaycastHit support)
+        {
+            // A lying torso can be propped up by an elbow or thigh. Require a floor
+            // under the pelvis and a supporting surface at the body before handing off to animation.
+            if (!TryFindWalkableGround(ragdollBody.Hips.worldCenterOfMass, _controller.height * 0.22f, out support))
+                return false;
+
+            Vector3 floorVelocity = support.rigidbody != null ? support.rigidbody.GetPointVelocity(support.point) : Vector3.zero;
+            if (Mathf.Abs(Vector3.Dot(ragdollBody.Hips.linearVelocity - floorVelocity, support.normal)) > 1f)
+                return false;
+
+            foreach (Collider part in ragdollBody.PartColliders)
+            {
+                if (part == null || !part.enabled)
+                    continue;
+                Bounds bounds = part.bounds;
+                if (TryFindWalkableGround(bounds.center, bounds.extents.y + recoveryGroundClearance, out _))
+                    return true;
+            }
+            return false;
+        }
+
         bool TryGetGroundY(Vector3 from, out float groundY)
         {
-            groundY = from.y;
+            if (_getUpSupport != null)
+            {
+                groundY = _getUpSupport.TransformPoint(_supportPoint).y;
+                return true;
+            }
+
             float castHeight = Mathf.Max(_controller != null ? _controller.height : 2f, 2f);
             Vector3 origin = from + Vector3.up * castHeight;
 
+            bool found = TryFindWalkableGround(origin, castHeight * 2f, out RaycastHit hit);
+            groundY = found ? hit.point.y : from.y;
+            return found;
+        }
+
+        bool TryFindWalkableGround(Vector3 origin, float distance, out RaycastHit support)
+        {
+            support = default;
+            float minNormalY = Mathf.Cos(_controller.slopeLimit * Mathf.Deg2Rad);
             int hitCount = Physics.RaycastNonAlloc(
                 origin,
                 Vector3.down,
                 StandHits,
-                castHeight * 2f,
+                distance,
                 Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore);
 
@@ -676,13 +730,13 @@ namespace SporeSlop.Player
                 RaycastHit hit = StandHits[i];
                 if (hit.collider == null)
                     continue;
-                if (hit.collider.transform == transform || hit.collider.transform.IsChildOf(transform))
+                if (hit.normal.y < minNormalY || hit.collider.GetComponentInParent<PlayerRagdoll>() != null)
                     continue;
                 if (hit.distance >= bestDistance)
                     continue;
 
                 bestDistance = hit.distance;
-                groundY = hit.point.y;
+                support = hit;
                 found = true;
             }
 

@@ -18,6 +18,8 @@ GameObject:
   - component: {fileID: 5123984756129384785}
   - component: {fileID: 8842133114065843166}
   - component: {fileID: 5123984756129384790}
+  - component: {fileID: 3667709450884877041}
+  - component: {fileID: 9099345425415528413}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -172,9 +174,9 @@ MonoBehaviour:
   enterOnHardLanding: 1
   hardLandingSpeed: 12
   autoRecoverDelay: 2.5
+  recoveryGroundClearance: 0.025
   gettingUpTimeout: 3.5
   getUpPoseBlendDuration: 0.35
-  debugToggleKey: 32
   logEvents: 1
   logGetUpTail: 0
 --- !u!114 &5123984756129384785
@@ -192,6 +194,17 @@ MonoBehaviour:
   hips: {fileID: 0}
   parts: []
   partColliders: []
+  hipsDepthToWidth: 0.65
+  waistCarry:
+    stiffness: 3200
+    damping: 260
+    handForce: 750
+    waistTorque: 250
+    backDepthToShoulderWidth: 0.25
+    torsoClearance: 0.32
+    supportedAngularDamping: 6
+    turnRate: 180
+    releaseDistance: 0.65
 --- !u!114 &8842133114065843166
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -220,6 +233,36 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.PlayerCamera.CameraTargetLookYaw
   cameraTarget: {fileID: 7523150986081409079}
   panTilt: {fileID: 0}
+--- !u!114 &3667709450884877041
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6344013186165660700}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd65f76360d434840b9a92ae9fbd5e1d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.Player.LocalPlayerInput
+  debugToggleKey: 32
+--- !u!114 &9099345425415528413
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6344013186165660700}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d2735af791bb4c11861a85ea637ccd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.Player.CreatureVitals
+  maxHealth: 100
+  maxSatiety: 100
+  startingSatietyFraction: 1
+  hungerPerSecond: 1
+  starvationDamagePerSecond: 5
 --- !u!1 &8460264547006381974
 GameObject:
   m_ObjectHideFlags: 0

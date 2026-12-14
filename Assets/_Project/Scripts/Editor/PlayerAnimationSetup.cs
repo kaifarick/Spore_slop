@@ -200,11 +200,13 @@ namespace SporeSlop.EditorTools
             layers[index].defaultWeight = 0f;
             layers[index].blendingMode = AnimatorLayerBlendingMode.Override;
             layers[index].avatarMask = mask;
+            layers[index].iKPass = true;
             controller.layers = layers;
 
             AnimatorStateMachine sm = controller.layers[index].stateMachine;
             AnimatorState holdState = sm.AddState("Holding");
             holdState.motion = holding;
+            holdState.AddStateMachineBehaviour<CarryHandIK>();
             sm.defaultState = holdState;
         }
 
@@ -225,6 +227,8 @@ namespace SporeSlop.EditorTools
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm, true);
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFingers, true);
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftHandIK, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightHandIK, true);
             EditorUtility.SetDirty(mask);
             return mask;
         }

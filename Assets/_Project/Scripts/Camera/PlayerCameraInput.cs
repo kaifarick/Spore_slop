@@ -1,6 +1,6 @@
+using SporeSlop.Player;
 using Unity.Cinemachine;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 namespace SporeSlop.PlayerCamera
@@ -16,27 +16,37 @@ namespace SporeSlop.PlayerCamera
         [SerializeField] bool lockCursorOnPlay = true;
         [Tooltip("No Look while cursor is unlocked (Editor Play + menus).")]
         [SerializeField] bool requireCursorLockForLook = true;
+        [Tooltip("Keep the player's camera heading when switching between game windows.")]
+        [SerializeField] bool preserveHeadingOnFocus;
         [Tooltip("Look magnitude below this counts as settled after load.")]
         [SerializeField] float settleLookSqrMagnitude = 0.25f;
         [Tooltip("Consecutive settled frames required before Look arms.")]
         [SerializeField] int settleQuietFrames = 5;
 
         CinemachinePanTilt _panTilt;
-        InputSystem_Actions _input;
+        LocalPlayerInput _input;
         bool _lookArmed;
         int _quietFrames;
+        bool _menuOpen;
 
         public CinemachinePanTilt PanTilt => _panTilt;
 
         void Awake()
         {
             _panTilt = GetComponent<CinemachinePanTilt>();
-            _input = new InputSystem_Actions();
+        }
+
+        public void BindPlayer(LocalPlayerInput player) => _input = player;
+
+        void Start()
+        {
+            var camera = GetComponent<CinemachineCamera>();
+            if (_input == null && camera != null && camera.Follow != null)
+                _input = camera.Follow.GetComponentInParent<LocalPlayerInput>();
         }
 
         void OnEnable()
         {
-            _input.Enable();
             SceneManager.sceneLoaded += OnSceneLoaded;
             ApplyCursorLock(true);
             DisarmLook();
@@ -45,22 +55,16 @@ namespace SporeSlop.PlayerCamera
         void OnDisable()
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
-            _input.Disable();
             ApplyCursorLock(false);
-        }
-
-        void OnDestroy()
-        {
-            _input?.Dispose();
         }
 
         void OnApplicationFocus(bool hasFocus)
         {
-            if (!Application.isPlaying || !hasFocus)
+            if (!isActiveAndEnabled || !Application.isPlaying || !hasFocus)
                 return;
 
             ApplyCursorLock(true);
-            DisarmLook();
+            DisarmLook(recenter: !preserveHeadingOnFocus);
         }
 
         void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -71,11 +75,13 @@ namespace SporeSlop.PlayerCamera
 
         void Update()
         {
-            Vector2 look = _input.Player.Look.ReadValue<Vector2>();
+            if (_menuOpen || _input == null || !_input.isActiveAndEnabled)
+                return;
+
+            Vector2 look = _input.Look;
 
             if (!_lookArmed)
             {
-                SnapAxesToCenter();
                 TryArmLook(look);
                 return;
             }
@@ -84,7 +90,7 @@ namespace SporeSlop.PlayerCamera
                 return;
 
             float scale = lookSensitivity;
-            if (IsGamepadLook())
+            if (_input.IsGamepadLook)
                 scale *= Time.deltaTime;
 
             _panTilt.PanAxis.Value += look.x * scale;
@@ -104,7 +110,6 @@ namespace SporeSlop.PlayerCamera
                 return;
 
             _lookArmed = true;
-            SnapAxesToCenter();
         }
 
         bool CanReceiveLook()
@@ -118,11 +123,12 @@ namespace SporeSlop.PlayerCamera
             return true;
         }
 
-        void DisarmLook()
+        void DisarmLook(bool recenter = true)
         {
             _lookArmed = false;
             _quietFrames = 0;
-            SnapAxesToCenter();
+            if (recenter)
+                SnapAxesToCenter();
         }
 
         void SnapAxesToCenter()
@@ -134,19 +140,21 @@ namespace SporeSlop.PlayerCamera
             _panTilt.TiltAxis.Value = _panTilt.TiltAxis.Center;
         }
 
+        public void SetMenuOpen(bool open)
+        {
+            _menuOpen = open;
+            if (isActiveAndEnabled)
+                ApplyCursorLock(!open);
+        }
+
         void ApplyCursorLock(bool lockCursor)
         {
             if (!lockCursorOnPlay || !Application.isPlaying)
                 return;
 
+            lockCursor &= !_menuOpen;
             Cursor.lockState = lockCursor ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !lockCursor;
-        }
-
-        bool IsGamepadLook()
-        {
-            InputControl activeControl = _input.Player.Look.activeControl;
-            return activeControl != null && activeControl.device is Gamepad;
         }
     }
 }

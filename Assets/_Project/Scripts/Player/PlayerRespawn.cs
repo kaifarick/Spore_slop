@@ -22,6 +22,8 @@ namespace SporeSlop.Player
             _ragdoll = GetComponent<PlayerRagdoll>();
         }
 
+        public void SetSpawnPoint(Transform point) => spawnPoint = point;
+
         void Start()
         {
             if (spawnPoint != null)

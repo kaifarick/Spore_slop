@@ -17,6 +17,11 @@ namespace SporeSlop.Player
         [SerializeField] float acceleration = 12f;
         [SerializeField] float deceleration = 14f;
 
+        [Header("Sprint Stamina")]
+        [SerializeField, Min(0f)] float maxStamina = 100f;
+        [SerializeField, Min(0f)] float sprintDrainPerSecond = 15f;
+        [SerializeField, Min(0f)] float restRecoveryPerSecond = 25f;
+
         [Header("Jump & Gravity")]
         [SerializeField] float jumpHeight = 1.2f;
         [SerializeField] float gravity = -20f;
@@ -36,13 +41,17 @@ namespace SporeSlop.Player
 
         static readonly RaycastHit[] GroundHits = new RaycastHit[8];
 
+        RagdollWaistCarry CarriedBody => _grab != null && _grab.Held != null ? _grab.Held.WaistCarry : null;
+
         CharacterController _controller;
-        InputSystem_Actions _input;
+        Vector2 _moveInput;
+        bool _sprintRequested;
+        bool _worldSpaceInput;
         PlayerGrab _grab;
         Vector3 _horizontalVelocity;
         float _verticalVelocity;
         bool _grounded = true;
-        bool _inputEnabled = true;
+        bool _locomotionEnabled = true;
         bool _hasMoveInput;
         float _targetMoveSpeed;
 
@@ -51,6 +60,8 @@ namespace SporeSlop.Player
         public bool IsGrounded => _grounded;
         public float WalkSpeed => walkSpeed;
         public float SprintSpeed => sprintSpeed;
+        public float CurrentStamina { get; private set; }
+        public float MaxStamina => maxStamina;
         /// <summary>True while Move stick/keys are pressed (even if velocity is still ramping).</summary>
         public bool HasMoveInput => _hasMoveInput;
         /// <summary>Desired planar speed from input (0 / walk / sprint) — for animation blend.</summary>
@@ -59,8 +70,8 @@ namespace SporeSlop.Player
         void Awake()
         {
             _controller = GetComponent<CharacterController>();
-            _input = new InputSystem_Actions();
             _grab = GetComponent<PlayerGrab>();
+            CurrentStamina = maxStamina;
 
             // Prefab should have Include Layers = Everything; enforce here for Unity 6 safety.
             _controller.includeLayers = ~0;
@@ -73,37 +84,33 @@ namespace SporeSlop.Player
                 cameraTransform = Camera.main.transform;
         }
 
-        void OnEnable()
+        public void SetMoveInput(Vector2 direction, bool sprint)
         {
-            if (_inputEnabled)
-                _input.Enable();
+            _worldSpaceInput = false;
+            _moveInput = direction;
+            _sprintRequested = sprint;
         }
 
-        void OnDisable()
+        public void SetWorldMoveInput(Vector2 direction, bool sprint)
         {
-            _input.Disable();
-        }
-
-        void OnDestroy()
-        {
-            _input.Dispose();
+            SetMoveInput(direction, sprint);
+            _worldSpaceInput = true;
         }
 
         void Update()
         {
-            if (!_inputEnabled)
+            if (!_locomotionEnabled)
                 return;
 
-            HandleJump();
             ApplyGravity();
             MoveHorizontal();
             ApplyMovement();
             ResolveGround();
         }
 
-        void HandleJump()
+        public void TryJump()
         {
-            if (_grounded && _input.Player.Jump.WasPressedThisFrame())
+            if (_locomotionEnabled && _grounded)
                 _verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
         }
 
@@ -123,12 +130,11 @@ namespace SporeSlop.Player
 
         void MoveHorizontal()
         {
-            Vector2 moveInput = _input.Player.Move.ReadValue<Vector2>();
+            Vector2 moveInput = _moveInput;
             _hasMoveInput = moveInput.sqrMagnitude >= 0.01f;
             Vector3 moveDirection = GetCameraRelativeDirection(moveInput);
-            _targetMoveSpeed = !_hasMoveInput
-                ? 0f
-                : (_input.Player.Sprint.IsPressed() ? sprintSpeed : walkSpeed);
+            bool sprinting = _sprintRequested && CurrentStamina > 0f;
+            _targetMoveSpeed = _hasMoveInput ? (sprinting ? sprintSpeed : walkSpeed) : 0f;
             Vector3 targetVelocity = moveDirection * _targetMoveSpeed;
 
             float rate = targetVelocity.sqrMagnitude > 0.01f ? acceleration : deceleration;
@@ -140,10 +146,13 @@ namespace SporeSlop.Player
             if (moveDirection.sqrMagnitude > 0.01f)
             {
                 Quaternion targetRotation = Quaternion.LookRotation(moveDirection);
-                rotationTarget.rotation = Quaternion.Slerp(
+                Quaternion step = Quaternion.Slerp(
                     rotationTarget.rotation,
                     targetRotation,
                     rotationSpeed * Time.deltaTime);
+                var carry = CarriedBody;
+                rotationTarget.rotation = carry == null ? step :
+                    Quaternion.RotateTowards(rotationTarget.rotation, step, carry.TurnRate * Time.deltaTime);
             }
         }
 
@@ -152,7 +161,7 @@ namespace SporeSlop.Player
             if (moveInput.sqrMagnitude < 0.01f)
                 return Vector3.zero;
 
-            Quaternion yawRotation = GetCameraYawRotation();
+            Quaternion yawRotation = _worldSpaceInput ? Quaternion.identity : GetCameraYawRotation();
             Vector3 forward = yawRotation * Vector3.forward;
             Vector3 right = yawRotation * Vector3.right;
             return (forward * moveInput.y + right * moveInput.x).normalized;
@@ -176,10 +185,25 @@ namespace SporeSlop.Player
 
         void ApplyMovement()
         {
-            Vector3 motion = _horizontalVelocity;
-            motion.y = _verticalVelocity;
-            CollisionFlags flags = _controller.Move(motion * Time.deltaTime);
+            Vector3 motion = _horizontalVelocity * Time.deltaTime;
+            motion = CarriedBody?.LimitTravel(motion) ?? motion;
+            motion.y = _verticalVelocity * Time.deltaTime;
+            CollisionFlags flags = _controller.Move(motion);
             _grounded = (flags & CollisionFlags.Below) != 0;
+            UpdateSprintStamina(_controller.velocity);
+        }
+
+        void UpdateSprintStamina(Vector3 velocity)
+        {
+            // Use the controller's actual travel so pushing into a wall doesn't spend stamina.
+            const float restSpeed = 0.05f;
+            bool moving = velocity.x * velocity.x + velocity.z * velocity.z > restSpeed * restSpeed;
+            float rate = 0f;
+            if (moving && _hasMoveInput && _sprintRequested)
+                rate = -sprintDrainPerSecond;
+            else if (!moving && !_hasMoveInput)
+                rate = restRecoveryPerSecond;
+            CurrentStamina = Mathf.Clamp(CurrentStamina + rate * Time.deltaTime, 0f, maxStamina);
         }
 
         void ResolveGround()
@@ -307,13 +331,9 @@ namespace SporeSlop.Player
             _targetMoveSpeed = 0f;
         }
 
-        public void SetInputEnabled(bool enabled)
+        public void SetLocomotionEnabled(bool enabled)
         {
-            _inputEnabled = enabled;
-            if (enabled)
-                _input.Enable();
-            else
-                _input.Disable();
+            _locomotionEnabled = enabled;
         }
 
         public void SetCameraTransform(Transform transform)

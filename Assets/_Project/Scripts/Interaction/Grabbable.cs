@@ -1,3 +1,4 @@
+using SporeSlop.Player;
 using UnityEngine;
 
 namespace SporeSlop.Interaction
@@ -10,7 +11,19 @@ namespace SporeSlop.Interaction
     {
         public Rigidbody Body { get; private set; }
         public Collider[] Colliders { get; private set; }
-        public bool IsHeld { get; private set; }
+        public bool IsHeld => Holder != null;
+        PlayerGrab _holder;
+        internal event System.Action<PlayerGrab> HolderChanged;
+        internal PlayerGrab Holder
+        {
+            get => _holder;
+            set
+            {
+                _holder = value;
+                HolderChanged?.Invoke(value);
+            }
+        }
+        internal RagdollWaistCarry WaistCarry { get; set; }
 
         void Awake()
         {
@@ -21,12 +34,10 @@ namespace SporeSlop.Interaction
             Colliders = GetComponentsInChildren<Collider>();
         }
 
-        /// <summary>
-        /// Set by the holder (e.g. PlayerGrab) when this object is picked up or released.
-        /// </summary>
-        public void SetHeld(bool held)
+        void OnDisable()
         {
-            IsHeld = held;
+            if (WaistCarry != null && Holder != null)
+                Holder.ForceRelease();
         }
     }
 }

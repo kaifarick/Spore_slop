@@ -1,0 +1,6 @@
+{
+    "name": "SporeSlop.EditModeTests",
+    "references": ["SporeSlop.Genetics"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}
