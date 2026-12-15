@@ -258,3 +258,31 @@ Local profiles let players retain personal progress without a shared backend and
 **Accepted, 2026-12-04.** Use NetworkPlayer as the main gameplay scene and the default scene in shared build settings. Retire the separate Prototype0 scene now that the network scene exercises the shared player, map, prop and HUD.
 
 Run scene-level gameplay checks through the NetworkPlayer host and use a separate process for another participant. Keep focused checks for shared prop rules and the retained local ragdoll code in their temporary fixtures. If a later approved feature needs authored rescue geometry, create a fixture for that feature. [Testing](Docs/Prototype/Testing.md#networkplayer-scene-tests)
+
+## ADR-020 — Multiple creature models on shared player physics
+
+**Accepted, 2026-12-15.** Author several base creature prefabs and apply visible mutations to each. Keep the shared rig, controller, collision dimensions and interaction rules from R02. This lets artists vary silhouettes while a single movement and item simulation serves the group. Gameplay modifiers come from expressed traits or effects. [Character requirements](Docs/Prototype/SPEC.md#r02--базовые-модели-и-управление)
+
+The shared skeleton limits limb proportions. Check foot placement, hand contact and mutation attachments on two different silhouettes first. Revisit the constraint if an approved creature design needs different contact points or traversal. Base selection and inheritance remain open.
+
+## ADR-021 — One-press teammate rescue after a ledge impact
+
+**Playtest experiment, 2026-12-15.** A strong push toward a drop gives the player a brief chance to recover, then costs them their cargo and starts a timed hang. A teammate can spend one Interact with free hands to pull them back. The same player can cause the problem and fix it. Keeping deliberate jumps free preserves control over the route.
+
+The host guides both controllers through the pull. This briefly limits steering and allows a common hand contact pose on the shared rig without synchronizing ragdoll joints. Revisit after a group tries the timing under latency, particularly if a rescuer cannot stop in time or the automatic backstep makes the choice feel too easy.
+
+**Weight experiment, 2026-12-15.** Keep the one-press lift for equal or lighter partners. A heavier partner can drag the rescuer over unless they pull inland. This makes the choice of rescuer matter and lets a player react to a bad choice. The test switch affects rescue only and leaves the first inherited trait open. Check whether people can identify the inland direction from the gameplay camera before changing the timing or adding another input.
+
+## ADR-022 — Partial ragdoll on each displayed character
+
+**Playtest experiment, 2026-12-15.** The playing host still resolves contact and movement. Each peer simulates the spine, neck, upper arms, forearms and shins from its displayed pose. Endpoint velocities, gravity, damped springs, fixed segment lengths and angular limits produce follow-through on impact. Static scenery can deflect free limbs. A single weight on the shared rig controls the blend.
+
+This preserves hand targets and controller authority without synchronizing bone bodies. The full local ragdoll retains its exclusive physics and get-up phases under ADR-008. Small pose differences between peers are expected. Contact probes can miss thin edges or start inside a collider. Revisit before assigning gameplay effects to free limb contacts or using markedly different rig proportions.
+
+## ADR-023 — Faceted creature art direction
+
+**Accepted direction, 2026-12-16.** The owner selected option A after reviewing the first creature. Use low-poly forms, restrained faces and expressive movement. Prioritize readable hands, backs and mutation silhouettes at third-person camera distance. Strong planes can make joints look rigid and earth tones can blend into rock. Revisit after a pass and rescue with one replacement skin on the existing rig. The [visual study](Docs/Prototype/ArtDirection.md) illustrates possible environments and traits. Their mechanics and inheritance remain open. Plyukh stays available as the comparison model.
+
+## ADR-024 — Preview local shape changes and stature separately
+
+**Playtest experiment, 2026-12-16.** The owner wants both local scaling and whole-creature growth in addition to cosmetic traits. For the art test, use independent mesh channels for the forearms, abdomen and gills. Uniform scale belongs at the rig's foot origin. Preserve the shared character controller and default physical dimensions under ADR-020. This allows rapid comparisons and keeps the existing hand targets, but a larger or smaller visual rig can miss contacts or clip geometry. Revisit grip, ledge clearance, capsule resizing, recovery and network authority before connecting growth to gameplay. The Inspector ranges are preview limits only.

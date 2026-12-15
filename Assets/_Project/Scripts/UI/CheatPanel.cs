@@ -12,6 +12,7 @@ namespace SporeSlop.UI
         [SerializeField] GameObject panel;
         [SerializeField] GameObject openHint;
         [SerializeField] PlayerCameraInput cameraInput;
+        [SerializeField] UnityEngine.UI.Text weightLabel;
         PlayerVitalsHUD _hud;
         LocalPlayerInput _suspendedInput;
         bool _open;
@@ -29,6 +30,8 @@ namespace SporeSlop.UI
                 SetOpen(!_open);
             else if (_open && keyboard.escapeKey.wasPressedThisFrame)
                 SetOpen(false);
+            if (_open && weightLabel != null)
+                weightLabel.text = _hud.IsHeavy ? "Вес  ·  Тяжёлый" : "Вес  ·  Обычный";
         }
 
         void SetOpen(bool open)
@@ -58,6 +61,12 @@ namespace SporeSlop.UI
                 _suspendedInput.enabled = true;
                 _suspendedInput = null;
             }
+        }
+
+        public void ToggleHeavy()
+        {
+            if (_open && _hud.Vitals != null)
+                _hud.ToggleHeavy();
         }
 
         public void AdjustSatiety(float amount)

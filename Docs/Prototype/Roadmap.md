@@ -2,7 +2,17 @@
 
 The target is a four-player PC/Steam run. P0.1–P0.3 are complete and local preparation for P0.4 has started. The Steam run is pending. P1.2 is playable in NetworkPlayer, the main gameplay scene. R IDs refer to the [SPEC](SPEC.md), T IDs to the [test matrix](Testing.md). The [handoff](Progress.md) records the current implementation.
 
-**Current priority · gameplay.** Continue with P2.2 starting with locus and genotype data. Use NetworkPlayer for gameplay checks. Start a run as host for a single-player check and add a second process when a mechanic involves another participant. Resume Steam connectivity and P1.3 session checks for player departure, host loss, a fresh run and local profile carryover once the team has settled on the online format.
+## First playable outing · iteration order
+
+The [design goal](SPEC.md#как-должна-ощущаться-игра) is a surprise mutation that changes the group's plan. Use NetworkPlayer for each step. Play the same route before and after the change so the group can discover the difference.
+
+1. **Pass the find (R02, R12).** Extend P1.2 with an early catch. Two players facing each other pass the same prop back and forth. A missed throw lands and remains available. Check both players in separate processes.
+2. **Prove the shared character foundation (R02, R04).** In NetworkPlayer, playtest starts, stops, turns, jumping, landing and exchanging a prop on the current controller. Use two distinct rough visual prefabs on one rig to expose foot sliding, hand offsets and unreadable poses. Compare reach and traversal at identical stats. Try one visible mutation on both bases before expanding the roster.
+3. **Give the pass a purpose (R10, R12, R14).** Block out a short return to the nest with a ledge, a safe lower path to recover misses and a visible delivery spot. Test whether a pair chooses to split up. A solo host must be able to walk the long route.
+4. **Change one creature (P2.2–P3, R03–R07).** Agree the first effect and allele rules with the owner. Derive a visible trait and a physical parameter from the same locus. Repeat the delivery after a mutation. Watch for an unprompted change of route or roles. Tune this interaction before adding further traits.
+5. **Carry the consequence forward (P4–P5).** After lifecycle decisions, let a consenting pair pass the trait to a playable descendant. Test whether the group recognizes it and changes its next expedition. Expand to the two biomes and the full set of loci after that loop works.
+
+Resume Steam connectivity and P1.3 session checks once the team has settled on the online format. The milestone table below tracks the full acceptance scope.
 
 **P2.1 · local vitals implemented (R11).** Each creature spends stamina when sprinting. Satiety falls over time, then starvation drains HP down to zero. PlayerHUD shows all three reserves and includes satiety controls for playtesting. The transition from zero HP to death is scheduled with P4.3.
 

@@ -9,9 +9,12 @@ namespace SporeSlop.UI
         [SerializeField] RectTransform fill;
         [SerializeField] RectTransform satietyFill;
         [SerializeField] RectTransform healthFill;
+        [SerializeField] UnityEngine.UI.Text ledgeHint;
+        LedgeRescue _rescue;
 
         System.Func<Vector3> _readReserves;
         System.Action<float> _adjustSatiety;
+        System.Action _toggleHeavy;
 
         public CreatureVitals Vitals { get; private set; }
 
@@ -21,13 +24,19 @@ namespace SporeSlop.UI
                 Vitals = player.GetComponent<CreatureVitals>();
         }
 
-        public void Bind(PlayerMovement target, System.Func<Vector3> readReserves, System.Action<float> adjustSatiety)
+        public void Bind(PlayerMovement target, System.Func<Vector3> readReserves,
+            System.Action<float> adjustSatiety, System.Action toggleHeavy = null)
         {
             player = target;
+            _rescue = target != null ? target.GetComponent<LedgeRescue>() : null;
             Vitals = target != null ? target.GetComponent<CreatureVitals>() : null;
             _readReserves = readReserves;
             _adjustSatiety = adjustSatiety;
+            _toggleHeavy = toggleHeavy;
         }
+
+        internal bool IsHeavy => _rescue != null && _rescue.IsHeavy;
+        internal void ToggleHeavy() => _toggleHeavy?.Invoke();
 
         public void AdjustSatiety(float amount)
         {
@@ -46,6 +55,28 @@ namespace SporeSlop.UI
             SetFill(fill, reserves.x, player != null ? player.MaxStamina : 0f);
             SetFill(satietyFill, reserves.y, Vitals != null ? Vitals.MaxSatiety : 0f);
             SetFill(healthFill, reserves.z, Vitals != null ? Vitals.MaxHealth : 0f);
+            UpdateLedgeHint();
+        }
+
+        void UpdateLedgeHint()
+        {
+            if (ledgeHint == null)
+                return;
+            string text = _rescue == null ? null : _rescue.Phase switch
+            {
+                LedgePhase.Teetering => "Шаг назад или прыжок!",
+                LedgePhase.Slipping or LedgePhase.Hanging => "Зови на помощь!",
+                LedgePhase.Bracing => "Тяни! Двигайся от края",
+                LedgePhase.Straining => "Тянешь напарника вниз!",
+                LedgePhase.Free when _rescue.Offer == RescueOffer.Brace => "Тяжёлый!  E, затем от края",
+                LedgePhase.Free when _rescue.Offer == RescueOffer.Pull => "E  ·  Вытянуть напарника",
+                _ => null
+            };
+            var panel = ledgeHint.transform.parent.gameObject;
+            if (panel.activeSelf != (text != null))
+                panel.SetActive(text != null);
+            if (text != null)
+                ledgeHint.text = text;
         }
 
         static void SetFill(RectTransform bar, float value, float maximum)

@@ -13,6 +13,13 @@ namespace SporeSlop.NetworkPlay
         PlayerMovement _movement;
         LocalPlayerInput _input;
         PlayerGrab _grab;
+        PlayerInteraction _interaction;
+        LedgeRescue _rescue;
+        readonly NetworkVariable<Vector3> _lip = new();
+        readonly NetworkVariable<LedgePhase> _ledge = new();
+        readonly NetworkVariable<RescueOffer> _offer = new(default, NetworkVariableReadPermission.Owner);
+        readonly NetworkVariable<bool> _heavy = new(false, NetworkVariableReadPermission.Owner);
+        float _hintCheck;
         NetworkPlayerView _view;
         Vector2 _lastDirection;
         bool _lastSprint;
@@ -22,7 +29,9 @@ namespace SporeSlop.NetworkPlay
             _movement = GetComponent<PlayerMovement>();
             _input = GetComponent<LocalPlayerInput>();
             _grab = GetComponent<PlayerGrab>();
-            GetComponent<PlayerInteraction>().enabled = IsServer;
+            _rescue = GetComponent<LedgeRescue>();
+            _interaction = GetComponent<PlayerInteraction>();
+            _interaction.enabled = IsServer;
             _grab.enabled = IsServer;
 
             GetComponent<CharacterController>().enabled = IsServer;
@@ -30,6 +39,7 @@ namespace SporeSlop.NetworkPlay
             GetComponent<PlayerAnimation>().enabled = IsServer;
             if (IsServer)
             {
+                _movement.Impact += ImpactRpc;
                 var respawn = GetComponent<PlayerRespawn>();
                 respawn.SetSpawnPoint(NetworkManager.GetComponent<PickupSession>().PlayerStart(OwnerClientId));
                 respawn.enabled = true;
@@ -48,8 +58,12 @@ namespace SporeSlop.NetworkPlay
 
         public override void OnNetworkDespawn()
         {
+            _rescue.Interrupt();
             if (IsServer)
+            {
+                _movement.Impact -= ImpactRpc;
                 _grab.ForceRelease();
+            }
             if (_view == null)
                 return;
             _view.Unbind();
@@ -57,6 +71,48 @@ namespace SporeSlop.NetworkPlay
             _input.LocomotionRequested -= SendInput;
             _input.enabled = false;
             _view = null;
+        }
+
+        void LateUpdate()
+        {
+            if (!IsSpawned)
+                return;
+            if (IsServer)
+            {
+                _lip.Value = _rescue.Lip;
+                _ledge.Value = _rescue.Phase;
+                _heavy.Value = _rescue.IsHeavy;
+                if (Time.time >= _hintCheck)
+                {
+                    _hintCheck = Time.time + 0.08f;
+                    var target = _interaction.FindRescueTarget(_rescue);
+                    _offer.Value = target == null ? RescueOffer.None :
+                        _rescue.NeedsBrace(target) ? RescueOffer.Brace : RescueOffer.Pull;
+                }
+            }
+            else
+            {
+                _rescue.Lip = _lip.Value;
+                _rescue.SetPhase(_ledge.Value);
+                if (IsLocalPlayer)
+                    _rescue.IsHeavy = _heavy.Value;
+            }
+            if (IsLocalPlayer)
+                _rescue.Offer = _offer.Value;
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        public void ToggleHeavyRpc()
+        {
+            if (_rescue.Phase != LedgePhase.Free)
+                return;
+            _rescue.IsHeavy = !_rescue.IsHeavy;
+        }
+
+        [Rpc(SendTo.NotServer, InvokePermission = RpcInvokePermission.Server)]
+        void ImpactRpc(ImpactKind kind, Vector3 direction, float strength)
+        {
+            GetComponentInChildren<LocomotionBalance>()?.ReactToImpact(kind, direction, strength);
         }
 
         void SendGrab(bool throwHeld)

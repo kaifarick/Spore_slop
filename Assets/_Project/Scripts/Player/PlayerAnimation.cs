@@ -6,22 +6,23 @@ namespace SporeSlop.Player
     /// One-way visual bridge: gameplay state → Animator parameters.
     /// Does not drive movement, grab, or ragdoll (Input → State → Visual).
     ///
-    /// Locomotion: <c>Speed</c> follows input target while moving (avoids Idle "slide"
-    /// during accel / quick reverse). <c>CycleSpeed</c> matches foot cadence to CC m/s.
+    /// Locomotion: <c>Speed</c> follows measured travel after collisions.
+    /// <c>CycleSpeed</c> adjusts cadence for the blended clip's stride.
     /// <c>IsHolding</c> + UpperBody layer weight (0/1). Arms-only mask keeps Idle torso/legs.
     /// </summary>
     [RequireComponent(typeof(PlayerMovement))]
+    [DefaultExecutionOrder(100)]
     public class PlayerAnimation : MonoBehaviour
     {
         [SerializeField] Animator animator;
-        [SerializeField] float speedDampTime = 0.08f;
+        [SerializeField] float speedDampTime = 0.045f;
         [SerializeField] float cycleSpeedDampTime = 0.12f;
 
         [Header("Foot sync (in-place clips)")]
         [Tooltip("Approximate forward speed baked into the Walk clip (m/s). Mixamo walk is often ~1.3–2.")]
-        [SerializeField] float walkClipSpeed = 1.5f;
+        [SerializeField] float walkClipSpeed = 1.7f;
         [Tooltip("Approximate forward speed baked into the Run clip (m/s). Mixamo run is often ~4–6.")]
-        [SerializeField] float runClipSpeed = 5f;
+        [SerializeField] float runClipSpeed = 4.03f;
         [SerializeField] float minCycleSpeed = 0.5f;
         [SerializeField] float maxCycleSpeed = 2.5f;
 
@@ -69,36 +70,22 @@ namespace SporeSlop.Player
             if (!animator.enabled)
                 animator.enabled = true;
 
-            bool holding = _grab != null && _grab.Held != null;
+            bool armsRaised = _grab != null && (_grab.Held != null || _grab.ReadyToCatch);
 
             animator.SetBool(IsRagdolledHash, false);
             animator.SetBool(IsGettingUpHash, gettingUpAnim);
             animator.SetBool(IsGroundedHash, _movement.IsGrounded);
-            animator.SetBool(IsHoldingHash, holding);
+            animator.SetBool(IsHoldingHash, armsRaised);
 
             // Weight on/off — Empty+WriteDefaults Off left Holding pose stuck after release.
             if (_upperBodyLayer >= 0)
-                animator.SetLayerWeight(_upperBodyLayer, holding ? 1f : 0f);
+                animator.SetLayerWeight(_upperBodyLayer, armsRaised ? 1f : 0f);
 
-            float speed = gettingUpControl ? 0f : GetLocomotionBlendSpeed();
+            float speed = gettingUpControl ? 0f : _movement.HorizontalSpeed;
             animator.SetFloat(SpeedHash, speed, speedDampTime, Time.deltaTime);
 
-            float cycleSpeed = gettingUpControl ? 1f : ComputeCycleSpeed(_movement.HorizontalSpeed);
+            float cycleSpeed = ComputeCycleSpeed(speed);
             animator.SetFloat(CycleSpeedHash, cycleSpeed, cycleSpeedDampTime, Time.deltaTime);
-        }
-
-        /// <summary>
-        /// While stick is held, blend from desired speed so quick strafe/reverse does not
-        /// dip into Idle (CC still moving, Idle pose = "flying"). Coast uses real velocity.
-        /// </summary>
-        float GetLocomotionBlendSpeed()
-        {
-            // Stick held → desired gait (walk/sprint), not current CC speed.
-            // Otherwise accel / quick reverse dips Speed near 0 → Idle while still sliding.
-            if (_movement.HasMoveInput)
-                return _movement.TargetMoveSpeed;
-
-            return _movement.HorizontalSpeed;
         }
 
         float ComputeCycleSpeed(float horizontalSpeed)
@@ -111,8 +98,9 @@ namespace SporeSlop.Player
             float walkMove = Mathf.Max(0.05f, _movement.WalkSpeed);
             float sprintMove = Mathf.Max(walkMove, _movement.SprintSpeed);
 
+            // Idle contributes zero stride to the Idle/Walk blend.
             float clipRef = horizontalSpeed <= walkMove
-                ? walk
+                ? walk * horizontalSpeed / walkMove
                 : Mathf.Lerp(walk, run, Mathf.InverseLerp(walkMove, sprintMove, horizontalSpeed));
 
             return Mathf.Clamp(horizontalSpeed / clipRef, minCycleSpeed, maxCycleSpeed);

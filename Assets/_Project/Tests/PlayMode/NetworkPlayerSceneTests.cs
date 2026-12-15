@@ -52,6 +52,118 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator HostCatchesAnIncomingPropOnlyDuringTheReadyPose()
+        {
+            var controller = _player.GetComponent("NetworkPlayerController");
+            var request = controller.GetType().GetMethod("GrabRpc", BindingFlags.Instance | BindingFlags.NonPublic);
+            var grab = _player.GetComponent("PlayerGrab");
+            var ready = grab.GetType().GetProperty("ReadyToCatch");
+            var animator = _player.GetComponentInChildren<Animator>();
+            var prop = _network.SpawnManager.SpawnedObjects.Values.Single(obj => obj.GetComponent("NetworkGrabbable") != null);
+            var shared = prop.GetComponent("NetworkGrabbable");
+            var holder = shared.GetType().GetProperty("HolderClientId");
+            var body = prop.GetComponent<Rigidbody>();
+            var facing = _player.transform.Find("Visual").forward;
+            Vector3 start = _player.transform.position + facing * 2.5f + Vector3.up * 0.3f;
+            body.useGravity = false;
+            body.linearVelocity = Vector3.zero;
+            body.position = start;
+            yield return new WaitForFixedUpdate();
+
+            request.Invoke(controller, new object[] { false });
+            yield return Until(() => animator.GetBool("IsHolding"), "Empty hands rise for the pass");
+            Assert.That(holder.GetValue(shared), Is.EqualTo(ulong.MaxValue));
+            body.position = _player.transform.position + facing * 0.7f;
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.That(holder.GetValue(shared), Is.EqualTo(ulong.MaxValue), "Standing near a prop cannot auto-grab it");
+            yield return Until(() => !animator.GetBool("IsHolding"), "The catch window expires");
+            Assert.That((bool)ready.GetValue(grab), Is.False);
+
+            body.position = start;
+            yield return new WaitForFixedUpdate();
+            request.Invoke(controller, new object[] { false });
+            Assert.That((bool)ready.GetValue(grab), Is.True);
+            body.useGravity = true;
+            body.linearVelocity = -facing * 5f + Vector3.up;
+            yield return Until(() => body.isKinematic, "The host receives the moving item");
+            Assert.That(holder.GetValue(shared), Is.EqualTo(_network.LocalClientId));
+            Assert.That((bool)ready.GetValue(grab), Is.False);
+            Assert.That(prop.transform.parent, Is.Null);
+            request.Invoke(controller, new object[] { true });
+            Assert.That(holder.GetValue(shared), Is.EqualTo(ulong.MaxValue));
+            yield return new WaitForFixedUpdate();
+            Assert.That(Vector3.Dot(body.linearVelocity, facing), Is.GreaterThan(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator HostWalksThroughTheArchApproachAndReturnsToTheRamp()
+        {
+            var controller = _player.GetComponent("NetworkPlayerController");
+            var move = controller.GetType().GetMethod("MoveRpc", BindingFlags.Instance | BindingFlags.NonPublic);
+            var coast = _scene.GetRootGameObjects().Single(root => root.name == "TideArch");
+            var nest = coast.transform.Find("Nest").GetComponent<Renderer>().bounds.center;
+            Vector2 Position() => new Vector2(_player.transform.position.x, _player.transform.position.z);
+            var approach = new Vector2(nest.x + 1.6f, nest.z + 1.9f);
+            var entrance = new Vector2(-4.1f, -18.9f);
+            var bend = new Vector2(-5.3f, -21.8f);
+            var ramp = new Vector2(-4.1f, -13.6f);
+            foreach (var target in new[] { ramp, entrance, bend, approach, bend, entrance, ramp })
+            {
+                var deadline = Time.time + 8f;
+                while (Vector2.Distance(Position(), target) > 0.4f && Time.time < deadline)
+                {
+                    var direction = Vector2.ClampMagnitude(target - Position(), 1f);
+                    move.Invoke(controller, new object[] {direction, false, false});
+                    yield return null;
+                }
+                Assert.That(Vector2.Distance(Position(), target), Is.LessThanOrEqualTo(0.4f),
+                    $"Stopped at {_player.transform.position} approaching {target}");
+                Assert.That(_player.transform.position.y, Is.EqualTo(3.08f).Within(0.15f));
+                if (target == approach)
+                {
+                    Assert.That(Physics.Raycast(_player.transform.position, Vector3.down, out var hit, 2f), Is.True);
+                    Assert.That(hit.collider.name, Is.EqualTo("Headland"));
+                }
+            }
+            move.Invoke(controller, new object[] {Vector2.zero, false, false});
+        }
+
+        [UnityTest]
+        public IEnumerator HostJumpBlendsBackToASupportedLanding()
+        {
+            var controller = _player.GetComponent("NetworkPlayerController");
+            var move = controller.GetType().GetMethod("MoveRpc", BindingFlags.Instance | BindingFlags.NonPublic);
+            var animator = _player.GetComponentInChildren<Animator>();
+            var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            Assert.That(_player.GetComponent<Unity.Netcode.Components.NetworkAnimator>().Animator, Is.EqualTo(animator));
+            Assert.That(animator.cullingMode, Is.EqualTo(AnimatorCullingMode.AlwaysAnimate));
+            var skin = animator.GetComponentsInChildren<SkinnedMeshRenderer>().Single(s => s.enabled);
+            Assert.That(skin.rootBone, Is.EqualTo(hips));
+            Assert.That(animator.GetComponent("LocomotionBalance"), Is.Not.Null);
+            yield return new WaitForSeconds(0.35f);
+            float start = _player.transform.position.y;
+            float rest = hips.position.y;
+            move.Invoke(controller, new object[] { Vector2.zero, false, true });
+            yield return Until(() => animator.GetCurrentAnimatorStateInfo(0).IsName("Air"), "Jump reaches Air");
+            yield return Until(() => _player.transform.position.y > start + 1f, "Host clears one metre");
+            yield return Until(() => animator.GetBool("IsGrounded"), "Ground contact");
+            float lowest = hips.position.y;
+            float end = Time.time + 0.25f;
+            while (Time.time < end)
+            {
+                lowest = Mathf.Min(lowest, hips.position.y);
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.25f);
+            Debug.Log($"[Locomotion] host landing dip={rest - lowest:F3} recovery={hips.position.y - rest:F3}");
+            Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName("Locomotion"), Is.True);
+            Assert.That(_player.transform.position.y, Is.EqualTo(start).Within(0.03f));
+            Assert.That(rest - lowest, Is.InRange(0.04f, 0.3f));
+            Assert.That(hips.position.y, Is.EqualTo(rest).Within(0.04f));
+        }
+
+        [UnityTest]
         public IEnumerator SprintExhaustsAndRestoresTheHostReserve()
         {
             var movement = _player.GetComponent("PlayerMovement");
@@ -75,6 +187,26 @@ namespace SporeSlop.Tests.PlayMode
             sendMove.Invoke(controller, new object[] { Vector2.zero, true, false });
             yield return Until(() => fill.anchorMax.x == 1f, "Rest fills the host's HUD bar");
             Assert.That(Value(movement, "CurrentStamina"), Is.EqualTo(maximum));
+        }
+
+        [UnityTest]
+        public IEnumerator HostCanSwitchRescueWeightFromTheOpenPanel()
+        {
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            var rescue = _player.GetComponent("LedgeRescue");
+            var weight = rescue.GetType().GetProperty("IsHeavy");
+            var button = _hud.Find("CheatPanel/ToggleWeight").GetComponent<Button>();
+            var label = button.GetComponentInChildren<UnityEngine.UI.Text>(true);
+            button.onClick.Invoke();
+            Assert.That(weight.GetValue(rescue), Is.False);
+            yield return TogglePanel();
+            button.onClick.Invoke();
+            yield return Until(() => label.text.Contains("Тяжёлый"), "Heavy weight shown in F2");
+            Assert.That(weight.GetValue(rescue), Is.True);
+            button.onClick.Invoke();
+            yield return Until(() => label.text.Contains("Обычный"), "Regular weight restored");
+            Assert.That(weight.GetValue(rescue), Is.False);
+            yield return TogglePanel();
         }
 
         [UnityTest]

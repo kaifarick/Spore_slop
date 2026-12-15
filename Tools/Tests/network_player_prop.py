@@ -1,4 +1,4 @@
-"""Drive the normal Prototype0 actions in a playing host and a late-joining guest."""
+"""Drive NetworkPlayer actions in a playing host and a late-joining guest."""
 from concurrent.futures import ThreadPoolExecutor
 from math import dist
 import json
@@ -125,6 +125,35 @@ def check_prop(work, processes, evaluate, until, focus, click):
         item_id = held["host"]["item"]
         guest_id = held["guest"]["owner"]
 
+        # The sender reacts to the other player's raised hands in its own window.
+        # A CLI round trip between the two button presses can outlast the catch window.
+        (work / "pass.cs").write_text("""
+var type = System.Type.GetType("SporeSlop.NetworkPlay.NetworkPlayerController, Assembly-CSharp", true);
+var actors = UnityEngine.Object.FindObjectsByType(type, UnityEngine.FindObjectsSortMode.None)
+    .Cast<UnityEngine.MonoBehaviour>().ToArray();
+var sender = actors.Single(a => (bool)type.GetProperty("IsLocalPlayer").GetValue(a));
+var receiver = actors.Single(a => a != sender).GetComponentInChildren<UnityEngine.Animator>();
+var toss = type.GetMethod("GrabRpc", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+System.Collections.IEnumerator Pass() {
+    float deadline = UnityEngine.Time.realtimeSinceStartup + 8;
+    while (!receiver.GetBool("IsHolding")) {
+        if (UnityEngine.Time.realtimeSinceStartup >= deadline) yield break;
+        yield return null;
+    }
+    toss.Invoke(sender, new object[] { true });
+}
+sender.StartCoroutine(Pass());
+return true;
+""")
+        for sender, receiver, expected in [("host", "guest", guest_id), ("guest", "host", "0")]:
+            focus(receiver)
+            evaluate(sender, "pass")
+            press(work, evaluate, receiver, "E")
+            caught = converge(expected)
+            assert all(s["item"] == item_id and s["kinematic"] for s in caught.values()), caught
+            print("Caught pass", sender, receiver, item_id, flush=True)
+
+        focus("guest")
         press(work, evaluate, "guest", "Enter")
         converge("0")
         press(work, evaluate, "guest", "F2")

@@ -8,7 +8,7 @@ namespace SporeSlop.EditorTools
 {
     /// <summary>
     /// One-click, idempotent setup for the player's character animation:
-    /// builds <c>PlayerAnimator.controller</c> from the imported Mixamo clips and puts the X Bot model
+    /// builds <c>PlayerAnimator.controller</c> from the imported Mixamo clips and puts the creature
     /// under the Player prefab's Visual (capsule mesh renderer is disabled, physics capsules are untouched).
     /// Run via SporeSlop → Setup Player Animation. Safe to re-run.
     /// </summary>
@@ -123,6 +123,9 @@ namespace SporeSlop.EditorTools
                 controller.RemoveParameter(parameter);
 
             controller.AddLayer("Base Layer");
+            var layers = controller.layers;
+            layers[0].iKPass = true;
+            controller.layers = layers;
             controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
             controller.AddParameter("CycleSpeed", AnimatorControllerParameterType.Float);
             controller.AddParameter("IsGrounded", AnimatorControllerParameterType.Bool);
@@ -155,14 +158,16 @@ namespace SporeSlop.EditorTools
 
             AnimatorStateTransition toAir = locomotion.AddTransition(airState);
             toAir.hasExitTime = false;
-            toAir.duration = 0.1f;
+            toAir.hasFixedDuration = true;
+            toAir.duration = 0.065f;
             toAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
             toAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsRagdolled");
             toAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
 
             AnimatorStateTransition landing = airState.AddTransition(locomotion);
             landing.hasExitTime = false;
-            landing.duration = 0.15f;
+            landing.hasFixedDuration = true;
+            landing.duration = 0.1f;
             landing.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
             landing.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
 
@@ -235,10 +240,11 @@ namespace SporeSlop.EditorTools
 
         static bool SetupPlayerPrefab(AnimatorController controller)
         {
-            GameObject modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
+            const string creature = "Assets/_Project/Prefabs/Plyukh.prefab";
+            GameObject modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(creature);
             if (modelAsset == null)
             {
-                Debug.LogError($"[PlayerAnimationSetup] Model not found: {ModelPath}");
+                Debug.LogError($"[PlayerAnimationSetup] Model not found: {creature}");
                 return false;
             }
 
@@ -280,6 +286,8 @@ namespace SporeSlop.EditorTools
 
                 animator.runtimeAnimatorController = controller;
                 animator.applyRootMotion = false;
+                if (animator.GetComponent<LocomotionBalance>() == null)
+                    animator.gameObject.AddComponent<LocomotionBalance>();
                 if (animator.avatar == null)
                     animator.avatar = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<Avatar>().FirstOrDefault();
 

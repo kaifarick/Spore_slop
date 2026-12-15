@@ -22,7 +22,8 @@ namespace SporeSlop.NetworkPlay
         public void Bind(LocalPlayerInput input, Transform target, float heading)
         {
             var reserves = input.GetComponent<NetworkPlayerVitals>();
-            hud.Bind(input.GetComponent<PlayerMovement>(), reserves.ReadReserves, reserves.AdjustSatiety);
+            hud.Bind(input.GetComponent<PlayerMovement>(), reserves.ReadReserves, reserves.AdjustSatiety,
+                input.GetComponent<NetworkPlayerController>().ToggleHeavyRpc);
             _cheats = hud.GetComponent<CheatPanel>();
             _panelWasOpen = false;
             hud.gameObject.SetActive(true);

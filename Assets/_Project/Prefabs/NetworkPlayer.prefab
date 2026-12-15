@@ -8,10 +8,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
-    - target: {fileID: 429738540989072674, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
-      propertyPath: m_CullingMode
-      value: 0
-      objectReference: {fileID: 0}
     - target: {fileID: 3667709450884877041, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -124,6 +120,10 @@ PrefabInstance:
       propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7522873780848597359, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
+      propertyPath: m_CullingMode
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 8842133114065843166, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -159,11 +159,6 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 6157445483454710539}
   m_SourcePrefab: {fileID: 100100000, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
---- !u!95 &607795351023188767 stripped
-Animator:
-  m_CorrespondingSourceObject: {fileID: 429738540989072674, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
-  m_PrefabInstance: {fileID: 980076403312311869}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &6166439623839998497 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 6344013186165660700, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
@@ -214,7 +209,7 @@ MonoBehaviour:
   RotationInterpolationType: 0
   ScaleInterpolationType: 0
   PositionLerpSmoothing: 1
-  PositionMaxInterpolationTime: 0.1
+  PositionMaxInterpolationTime: 0.025
   RotationLerpSmoothing: 1
   RotationMaxInterpolationTime: 0.1
   ScaleLerpSmoothing: 1
@@ -256,7 +251,7 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   NetworkAnimatorExpanded: 0
   AuthorityMode: 0
-  m_Animator: {fileID: 607795351023188767}
+  m_Animator: {fileID: 7349720193527490386}
   TransitionStateInfoList: []
   AnimatorParameterEntries:
     ParameterEntries:
@@ -315,6 +310,11 @@ MonoBehaviour:
 --- !u!4 &7349443298587518474 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7523150986081409079, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
+  m_PrefabInstance: {fileID: 980076403312311869}
+  m_PrefabAsset: {fileID: 0}
+--- !u!95 &7349720193527490386 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 7522873780848597359, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
   m_PrefabInstance: {fileID: 980076403312311869}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &8283892599453562213 stripped

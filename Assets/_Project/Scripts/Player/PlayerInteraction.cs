@@ -21,6 +21,8 @@ namespace SporeSlop.Player
         [SerializeField] float originForwardOffset = 0.2f;
         [Tooltip("Maximum horizontal reach to a collider inside the body-height detection box.")]
         [SerializeField] float maxReachDistance = 0.85f;
+        [Tooltip("Minimum speed toward the player's front, in m/s, for an early catch.")]
+        [SerializeField, Min(0f)] float minCatchSpeed = 0.5f;
         [SerializeField] LayerMask detectMask = ~0;
         [SerializeField] QueryTriggerInteraction triggerInteraction = QueryTriggerInteraction.Ignore;
 
@@ -86,7 +88,7 @@ namespace SporeSlop.Player
             center = basePosition + forward * (originForwardOffset + halfExtents.z);
         }
 
-        internal Transform DetectInteractable()
+        internal Transform DetectInteractable(bool incomingOnly = false)
         {
             GetDetectionBox(out Vector3 center, out Vector3 halfExtents, out Quaternion orientation);
 
@@ -111,8 +113,8 @@ namespace SporeSlop.Player
                 if (hit.transform == transform || hit.transform.IsChildOf(transform))
                     continue;
 
-                Transform root = FindInteractableRoot(hit.transform);
-                if (root == null)
+                Grabbable target = hit.GetComponentInParent<Grabbable>();
+                if (target == null || !target.isActiveAndEnabled || target.IsHeld)
                     continue;
 
                 Vector3 toSurface = hit.ClosestPoint(reachOrigin) - reachOrigin;
@@ -120,11 +122,34 @@ namespace SporeSlop.Player
                 float distanceSq = toSurface.sqrMagnitude;
                 if (horizontalDistanceSq > maxReachSq || distanceSq >= bestDistanceSq)
                     continue;
+                if (incomingOnly && !IsIncoming(target, reachOrigin, orientation * Vector3.forward))
+                    continue;
 
                 bestDistanceSq = distanceSq;
-                best = root;
+                best = target.transform;
             }
 
+            return best;
+        }
+
+        internal LedgeRescue FindRescueTarget(LedgeRescue helper)
+        {
+            if (helper == null || !helper.CanHelp)
+                return null;
+            Vector3 forward = GetForward();
+            int count = Physics.OverlapSphereNonAlloc(GetReachOrigin(), 2.6f, _overlapHits,
+                detectMask, QueryTriggerInteraction.Ignore);
+            float closest = float.PositiveInfinity;
+            LedgeRescue best = null;
+            for (int i = 0; i < count; i++)
+            {
+                if (!(_overlapHits[i] is CharacterController) ||
+                    !_overlapHits[i].TryGetComponent(out LedgeRescue target) || target == helper ||
+                    !helper.InReach(target, forward, out float distance) || distance >= closest)
+                    continue;
+                best = target;
+                closest = distance;
+            }
             return best;
         }
 
@@ -138,14 +163,18 @@ namespace SporeSlop.Player
             return origin;
         }
 
-        /// <summary>Capability root on the hit or a parent. Extend when adding capabilities.</summary>
-        static Transform FindInteractableRoot(Transform hitTransform)
+        bool IsIncoming(Grabbable target, Vector3 origin, Vector3 forward)
         {
-            Grabbable grabbable = hitTransform.GetComponentInParent<Grabbable>();
-            if (grabbable != null && grabbable.isActiveAndEnabled && !grabbable.IsHeld)
-                return grabbable.transform;
+            Rigidbody body = target.Body;
+            if (target.WaistCarry != null || body == null || body.isKinematic)
+                return false;
 
-            return null;
+            Vector3 offset = body.worldCenterOfMass - origin;
+            if (Vector3.Dot(offset, forward) <= 0f || Vector3.Dot(body.linearVelocity, forward) >= -minCatchSpeed)
+                return false;
+
+            return !Physics.Linecast(origin, body.worldCenterOfMass, out RaycastHit hit,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || hit.rigidbody == body;
         }
 
         Vector3 GetForward()

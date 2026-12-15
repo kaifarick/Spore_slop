@@ -7,7 +7,7 @@ namespace SporeSlop.Player
     /// <summary>
     /// Grab / hold / release / throw for <see cref="Grabbable"/> on <see cref="PlayerInteraction.CurrentTarget"/>.
     /// Props are parented to HoldPoint (ADR-006); ragdolls are supported at the waist and upper back.
-    /// Interact = grab or drop; Attack while holding = throw along character facing.
+    /// Interact = grab, prepare to catch or drop. Attack throws along character facing.
     /// </summary>
     [RequireComponent(typeof(PlayerInteraction))]
     public class PlayerGrab : MonoBehaviour
@@ -21,18 +21,24 @@ namespace SporeSlop.Player
         [SerializeField] float throwSpeed = 12f;
         [Tooltip("Extra up blend on throw direction (0 = pure character forward).")]
         [SerializeField] float throwUpwardBias = 0.2f;
+        [Tooltip("Seconds to receive an incoming prop after Interact finds nothing in reach.")]
+        [SerializeField, Min(0f)] float catchWindow = 0.65f;
         [SerializeField] bool logEvents;
 
         PlayerInteraction _interaction;
+        LedgeRescue _rescue;
         Grabbable _held;
+        float _catchUntil;
         CharacterController _controller;
         readonly List<Collider> _ignoredDuringHold = new List<Collider>();
 
         public Grabbable Held => _held;
+        public bool ReadyToCatch => Time.time < _catchUntil;
 
         void Awake()
         {
             _interaction = GetComponent<PlayerInteraction>();
+            _rescue = GetComponent<LedgeRescue>();
             _controller = GetComponent<CharacterController>();
 
             if (facingSource == null)
@@ -45,40 +51,68 @@ namespace SporeSlop.Player
 
         void OnDisable()
         {
+            _rescue?.Interrupt();
             ForceRelease();
         }
 
         public void ForceRelease()
         {
+            _catchUntil = 0f;
             if (_held != null)
                 Drop();
         }
 
         public void Interact()
         {
+            if (!isActiveAndEnabled || (_rescue != null && _rescue.Busy))
+                return;
+
             if (_held != null)
             {
                 Drop();
                 return;
             }
 
+            if (TryHelp())
+                return;
             Transform detected = _interaction.DetectInteractable();
             if (detected == null)
+            {
+                _catchUntil = Time.time + catchWindow;
                 return;
+            }
 
             Grabbable target = detected.GetComponent<Grabbable>();
             if (target != null && target.isActiveAndEnabled && !target.IsHeld)
                 Grab(target);
         }
 
+        bool TryHelp()
+        {
+            var target = _interaction.FindRescueTarget(_rescue);
+            if (target == null)
+                return false;
+            _catchUntil = 0f;
+            _rescue.Help(target);
+            return true;
+        }
+
         void FixedUpdate()
         {
+            if (ReadyToCatch && !TryHelp())
+            {
+                Transform incoming = _interaction.DetectInteractable(incomingOnly: true);
+                if (incoming != null)
+                    Grab(incoming.GetComponent<Grabbable>());
+            }
+
             if (_held != null && _held.WaistCarry != null && !_held.WaistCarry.TryFollow())
                 ForceRelease();
         }
 
         void Grab(Grabbable target)
         {
+            _catchUntil = 0f;
             if (holdPoint == null)
             {
                 Debug.LogWarning($"{nameof(PlayerGrab)} on {name}: holdPoint is not assigned.", this);
@@ -141,6 +175,7 @@ namespace SporeSlop.Player
 
         public void Throw()
         {
+            _catchUntil = 0f;
             DetachHeld(applyThrowVelocity: true);
         }
 
@@ -180,6 +215,7 @@ namespace SporeSlop.Player
                 if (applyThrowVelocity)
                 {
                     Vector3 direction = GetThrowDirection();
+                    released.MarkThrown(this);
                     released.Body.AddForce(direction * throwSpeed, ForceMode.VelocityChange);
                 }
             }

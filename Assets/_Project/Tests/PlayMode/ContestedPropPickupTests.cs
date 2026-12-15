@@ -18,6 +18,44 @@ namespace SporeSlop.Tests.PlayMode
         [UnityTest]
         public IEnumerator PlayerBThenPlayerA() => ContestPickup(playerAFirst: false);
 
+        [UnityTest]
+        public IEnumerator EarlyInteractCatchesAThrowAndAllowsAReturnPass()
+        {
+            _scene = SceneManager.CreateScene("Pass between players");
+            var origin = new Vector3(100f, 10f, 0f);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Player.prefab");
+            var sender = SpawnPlayer(prefab, origin, Quaternion.identity);
+            var receiver = SpawnPlayer(prefab, origin + Vector3.forward * 4f, Quaternion.Euler(0f, 180f, 0f));
+            var prop = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/TestProp.prefab"),
+                origin + Vector3.forward * 0.7f, Quaternion.identity);
+            SceneManager.MoveGameObjectToScene(prop, _scene);
+            Physics.SyncTransforms();
+            var interact = sender.GetType().GetMethod("Interact");
+            var toss = sender.GetType().GetMethod("Throw");
+            var held = sender.GetType().GetProperty("Held");
+            var item = prop.GetComponent("Grabbable");
+
+            interact.Invoke(sender, null);
+            Assert.That(held.GetValue(sender), Is.SameAs(item));
+            foreach (var (from, to) in new[] { (sender, receiver), (receiver, sender) })
+            {
+                interact.Invoke(to, null);
+                Assert.That(held.GetValue(to), Is.Null);
+                toss.Invoke(from, null);
+                for (int step = 0; step < 30 && held.GetValue(to) == null; step++)
+                    yield return new WaitForFixedUpdate();
+
+                Assert.That(held.GetValue(to), Is.SameAs(item));
+                Assert.That(held.GetValue(from), Is.Null);
+                Assert.That(prop.GetComponent<Rigidbody>().isKinematic, Is.True);
+                Assert.That(prop.GetComponent<Collider>().enabled, Is.False);
+            }
+
+            ((Behaviour)sender).enabled = false;
+            Assert.That(prop.GetComponent<Rigidbody>().isKinematic, Is.False);
+            Assert.That(prop.GetComponent<Collider>().enabled, Is.True);
+        }
+
         IEnumerator ContestPickup(bool playerAFirst)
         {
             _scene = SceneManager.CreateScene("Contested prop pickup");
