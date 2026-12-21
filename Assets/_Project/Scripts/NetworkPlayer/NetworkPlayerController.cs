@@ -13,7 +13,9 @@ namespace SporeSlop.NetworkPlay
         PlayerMovement _movement;
         LocalPlayerInput _input;
         PlayerGrab _grab;
+        ForageRoute _route;
         PlayerInteraction _interaction;
+        NetworkPlayerVitals _reserves;
         LedgeRescue _rescue;
         readonly NetworkVariable<Vector3> _lip = new();
         readonly NetworkVariable<LedgePhase> _ledge = new();
@@ -23,14 +25,25 @@ namespace SporeSlop.NetworkPlay
         NetworkPlayerView _view;
         Vector2 _lastDirection;
         bool _lastSprint;
+        LocalMotionPreview _preview;
+        Vector2 _pendingDirection;
+        bool _pendingSprint;
+        int _repeatTicks;
+        uint _sent, _jump, _received, _receivedJump;
 
         public override void OnNetworkSpawn()
         {
+            _sent = _jump = _received = _receivedJump = 0;
+            _lastDirection = Vector2.zero;
+            _lastSprint = false;
+            _repeatTicks = 0;
             _movement = GetComponent<PlayerMovement>();
             _input = GetComponent<LocalPlayerInput>();
             _grab = GetComponent<PlayerGrab>();
+            _route = NetworkManager.GetComponent<ForageRoute>();
             _rescue = GetComponent<LedgeRescue>();
             _interaction = GetComponent<PlayerInteraction>();
+            _reserves = GetComponent<NetworkPlayerVitals>();
             _interaction.enabled = IsServer;
             _grab.enabled = IsServer;
 
@@ -48,6 +61,11 @@ namespace SporeSlop.NetworkPlay
             if (!IsLocalPlayer)
                 return;
 
+            if (!IsServer)
+            {
+                _preview = new LocalMotionPreview(_movement, cameraTarget);
+                NetworkManager.NetworkTickSystem.Tick += RepeatInput;
+            }
             _view = NetworkManager.GetComponent<NetworkPlayerView>();
             _view.Bind(_input, cameraTarget, transform.eulerAngles.y);
             GetComponent<CameraTargetLookYaw>().enabled = true;
@@ -58,6 +76,10 @@ namespace SporeSlop.NetworkPlay
 
         public override void OnNetworkDespawn()
         {
+            _preview?.Reset();
+            if (_preview != null)
+                NetworkManager.NetworkTickSystem.Tick -= RepeatInput;
+            _preview = null;
             _rescue.Interrupt();
             if (IsServer)
             {
@@ -66,15 +88,26 @@ namespace SporeSlop.NetworkPlay
             }
             if (_view == null)
                 return;
-            _view.Unbind();
+            _view.Unbind(_input);
             _input.GrabRequested -= SendGrab;
             _input.LocomotionRequested -= SendInput;
             _input.enabled = false;
             _view = null;
         }
 
+        void Update()
+        {
+            if (_preview == null)
+                return;
+            if (_ledge.Value != LedgePhase.Free)
+                _preview.Reset();
+            else
+                _preview.Tick();
+        }
+
         void LateUpdate()
         {
+            _preview?.RestoreGait();
             if (!IsSpawned)
                 return;
             if (IsServer)
@@ -112,6 +145,7 @@ namespace SporeSlop.NetworkPlay
         [Rpc(SendTo.NotServer, InvokePermission = RpcInvokePermission.Server)]
         void ImpactRpc(ImpactKind kind, Vector3 direction, float strength)
         {
+            _preview?.Reset();
             GetComponentInChildren<LocomotionBalance>()?.ReactToImpact(kind, direction, strength);
         }
 
@@ -124,10 +158,19 @@ namespace SporeSlop.NetworkPlay
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         void GrabRpc(bool throwHeld)
         {
+            _reserves.Activity();
             if (throwHeld)
                 _grab.Throw();
-            else
+            else if (!TryBankSeed())
                 _grab.Interact();
+        }
+
+        bool TryBankSeed()
+        {
+            // Only the optional return experiment intercepts an ordinary E release.
+            return _route != null && _route.isActiveAndEnabled && _route.Run != null &&
+                   _grab.Held != null && _grab.isActiveAndEnabled && !_rescue.Busy &&
+                   _route.Run.TryDeliver(_grab);
         }
 
         void SendInput(Vector2 move, bool sprint, bool jump)
@@ -143,17 +186,61 @@ namespace SporeSlop.NetworkPlay
                 return;
             _lastDirection = direction;
             _lastSprint = sprint;
-            MoveRpc(direction, sprint, jump);
+            RequestMove(direction, sprint, jump);
+        }
+
+        void RequestMove(Vector2 direction, bool sprint, bool jump)
+        {
+            if (_ledge.Value == LedgePhase.Free)
+                _preview?.Begin(direction, jump);
+            _sent++;
+            if (jump)
+                _jump = _sent;
+            MoveRpc(direction, sprint, _sent, _jump);
+            if (!IsServer)
+            {
+                _pendingDirection = direction;
+                _pendingSprint = sprint;
+                _repeatTicks = 2;
+            }
+        }
+
+        // A lost reliable packet can otherwise keep the old sprint active until retransmission.
+        // Echo only the newest state for two ticks, independent of the reliable queue.
+        void RepeatInput()
+        {
+            if (_repeatTicks == 0)
+                return;
+            _repeatTicks--;
+            RepeatMoveRpc(_pendingDirection, _pendingSprint, _sent, _jump);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        void MoveRpc(Vector2 direction, bool sprint, bool jump)
+        void MoveRpc(Vector2 direction, bool sprint, uint sequence, uint jump) =>
+            ApplyMove(direction, sprint, sequence, jump);
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner, Delivery = RpcDelivery.Unreliable)]
+        void RepeatMoveRpc(Vector2 direction, bool sprint, uint sequence, uint jump) =>
+            ApplyMove(direction, sprint, sequence, jump);
+
+        void ApplyMove(Vector2 direction, bool sprint, uint sequence, uint jump)
         {
-            if (!float.IsFinite(direction.x) || !float.IsFinite(direction.y))
+            if (unchecked((int)(sequence - _received)) <= 0 ||
+                !float.IsFinite(direction.x) || !float.IsFinite(direction.y))
                 return;
+            _received = sequence;
+            _reserves.Moving = direction.sqrMagnitude > .0001f;
+            _reserves.Activity();
             _movement.SetWorldMoveInput(Vector2.ClampMagnitude(direction, 1f), sprint);
-            if (jump)
-                _movement.TryJump();
+            // An overtaking direction update also carries the last jump edge.
+            if (unchecked((int)(jump - _receivedJump)) > 0 && unchecked((int)(sequence - jump)) >= 0)
+            {
+                _receivedJump = jump;
+                // Use the host's measured one-way estimate, never a timestamp supplied by the guest.
+                float transit = IsLocalPlayer ? 0f :
+                    NetworkManager.NetworkConfig.NetworkTransport.GetCurrentRtt(OwnerClientId) * 0.0005f;
+                _movement.QueueJump(transit);
+            }
         }
     }
 }

@@ -25,6 +25,8 @@ The active prototype is a four-player cooperative PC game on Steam. Its playtest
 
 ## Unity and Blender assets and tools
 
+- Tell the project owner promptly when a task needs a tool you cannot access or when a different tool would materially improve the result. Name the tool, explain what it would improve or unblock, and say whether it needs installation, a connection, or access. Continue any useful work you can do with the tools already available.
+
 - Use Rider's semantic tools for C# symbols, usages, inspections and refactoring when available. Check Unity's serialized links separately when renaming fields or changing components. Preserve existing Inspector values, using a field migration such as `FormerlySerializedAs` where applicable.
 - Keep each Unity asset and its `.meta` together during moves and renames. Preserve GUIDs. Prefer a targeted Editor operation for scene and prefab edits. Inspect instance overrides before editing, applying or reverting them. Keep scene-specific references on the instance and reusable defaults on the prefab.
 - Use **Unity MCP** and **Blender MCP** when available and relevant to the task. Use Unity MCP to inspect and verify live scenes, prefabs and assets in the Editor. Use Blender MCP to inspect or edit objects, meshes and rigs in the open Blender scene. Confirm the active Unity project or Blender scene before making changes.

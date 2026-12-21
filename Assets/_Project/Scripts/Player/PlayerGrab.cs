@@ -23,17 +23,24 @@ namespace SporeSlop.Player
         [SerializeField] float throwUpwardBias = 0.2f;
         [Tooltip("Seconds to receive an incoming prop after Interact finds nothing in reach.")]
         [SerializeField, Min(0f)] float catchWindow = 0.65f;
+        [SerializeField] CarryPose carryPose = new();
         [SerializeField] bool logEvents;
 
         PlayerInteraction _interaction;
         LedgeRescue _rescue;
         Grabbable _held;
         float _catchUntil;
+        bool _passInSight;
         CharacterController _controller;
         readonly List<Collider> _ignoredDuringHold = new List<Collider>();
 
         public Grabbable Held => _held;
+        internal Transform HoldPoint => holdPoint;
+        internal CarryPose Pose => carryPose;
+        internal float ThrowFactor { get; set; } = 1f;
+        public float ThrowSpeed => throwSpeed * ThrowFactor;
         public bool ReadyToCatch => Time.time < _catchUntil;
+        internal bool ShowCatchPose => ReadyToCatch && _passInSight;
 
         void Awake()
         {
@@ -78,7 +85,16 @@ namespace SporeSlop.Player
             Transform detected = _interaction.DetectInteractable();
             if (detected == null)
             {
+                // Buffer an early catch or rescue even when there is no visible pass to signal.
+                _passInSight = _interaction.HasPassInFront(throwSpeed * catchWindow);
                 _catchUntil = Time.time + catchWindow;
+                return;
+            }
+
+            if (detected.TryGetComponent<Evolugen>(out var source))
+            {
+                _catchUntil = 0f;
+                source.Consume(this);
                 return;
             }
 
@@ -120,7 +136,7 @@ namespace SporeSlop.Player
             }
 
             _held = target;
-            target.Holder = this;
+            target.SetHolder(this);
             if (target.WaistCarry != null)
             {
                 IgnoreHolderCollisions(target);
@@ -185,7 +201,7 @@ namespace SporeSlop.Player
                 return;
 
             Grabbable released = _held;
-            released.Holder = null;
+            released.SetHolder(null, applyThrowVelocity);
             _held = null;
             if (released.WaistCarry != null)
             {
@@ -216,7 +232,7 @@ namespace SporeSlop.Player
                 {
                     Vector3 direction = GetThrowDirection();
                     released.MarkThrown(this);
-                    released.Body.AddForce(direction * throwSpeed, ForceMode.VelocityChange);
+                    released.Body.AddForce(direction * ThrowSpeed, ForceMode.VelocityChange);
                 }
             }
 

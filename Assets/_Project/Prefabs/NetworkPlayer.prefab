@@ -136,6 +136,10 @@ PrefabInstance:
       propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 9099345425415528413, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
+      propertyPath: hungerPerSecond
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -155,6 +159,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6344013186165660700, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2849645673568447999}
+    - targetCorrespondingSourceObject: {fileID: 6344013186165660700, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7984503035357928858}
     - targetCorrespondingSourceObject: {fileID: 9182736450192837464, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6157445483454710539}
@@ -216,7 +223,7 @@ MonoBehaviour:
   ScaleMaxInterpolationTime: 0.1
   AuthorityMode: 0
   TickSyncChildren: 0
-  UseUnreliableDeltas: 0
+  UseUnreliableDeltas: 1
   SyncPositionX: 1
   SyncPositionY: 1
   SyncPositionZ: 1
@@ -279,6 +286,10 @@ MonoBehaviour:
       NameHash: -1081538187
       Synchronize: 1
       ParameterType: 4
+    - name: Exertion
+      NameHash: -339256135
+      Synchronize: 1
+      ParameterType: 1
   AnimatorParametersExpanded: 0
 --- !u!114 &4711405869988119507
 MonoBehaviour:
@@ -307,6 +318,31 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.NetworkPlay.NetworkPlayerVitals
   ShowTopMostFoldoutHeaderGroup: 1
+  idleAfterSeconds: 90
+--- !u!114 &7984503035357928858
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6166439623839998497}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e99f1a71bc7cb4e3987dd397a2e77433, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.NetworkPlay.NetworkGenes
+  ShowTopMostFoldoutHeaderGroup: 1
+  loci:
+  - {fileID: 11400000, guid: 77aa30edc667248b084ca3ece25cd008, type: 2}
+  - {fileID: 11400000, guid: 6686ff70867f44a5fb9d85424b692943, type: 2}
+  - {fileID: 11400000, guid: fb9f9563d8e4943a4bf61a478e718ee0, type: 2}
+  - {fileID: 11400000, guid: 20277060f5382427baac4ac407ba42c1, type: 2}
+  - {fileID: 11400000, guid: 4cacaa6abd2d04ba4857a13ab42e0356, type: 2}
+  - {fileID: 11400000, guid: 915437b845743404294162e5ccfd618c, type: 2}
+  - {fileID: 11400000, guid: 2356c83bbb09d4f5c8d15b0a866d4bd5, type: 2}
+  - {fileID: 11400000, guid: 1688f9dffba304148af19c7d42d2568a, type: 2}
+  - {fileID: 11400000, guid: cb0b28fda633043eb8929d0c8991c71a, type: 2}
+  growthSeconds: 0.65
 --- !u!4 &7349443298587518474 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7523150986081409079, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
@@ -348,7 +384,7 @@ MonoBehaviour:
   ScaleMaxInterpolationTime: 0.1
   AuthorityMode: 0
   TickSyncChildren: 0
-  UseUnreliableDeltas: 0
+  UseUnreliableDeltas: 1
   SyncPositionX: 0
   SyncPositionY: 0
   SyncPositionZ: 0

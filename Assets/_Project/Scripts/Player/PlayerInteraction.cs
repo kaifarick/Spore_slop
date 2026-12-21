@@ -98,7 +98,7 @@ namespace SporeSlop.Player
                 _overlapHits,
                 orientation,
                 detectMask,
-                triggerInteraction);
+                incomingOnly ? triggerInteraction : QueryTriggerInteraction.Collide);
 
             Vector3 reachOrigin = GetReachOrigin();
             float maxReachSq = maxReachDistance * maxReachDistance;
@@ -113,8 +113,12 @@ namespace SporeSlop.Player
                 if (hit.transform == transform || hit.transform.IsChildOf(transform))
                     continue;
 
-                Grabbable target = hit.GetComponentInParent<Grabbable>();
-                if (target == null || !target.isActiveAndEnabled || target.IsHeld)
+                var source = incomingOnly ? null : hit.GetComponent<Evolugen>();
+                if (source == null && hit.isTrigger && (triggerInteraction == QueryTriggerInteraction.Ignore ||
+                    (triggerInteraction == QueryTriggerInteraction.UseGlobal && !Physics.queriesHitTriggers)))
+                    continue;
+                var target = source == null ? hit.GetComponentInParent<Grabbable>() : null;
+                if (source == null && (target == null || !target.isActiveAndEnabled || target.IsHeld))
                     continue;
 
                 Vector3 toSurface = hit.ClosestPoint(reachOrigin) - reachOrigin;
@@ -122,6 +126,16 @@ namespace SporeSlop.Player
                 float distanceSq = toSurface.sqrMagnitude;
                 if (horizontalDistanceSq > maxReachSq || distanceSq >= bestDistanceSq)
                     continue;
+                if (source != null)
+                {
+                    if (!source.Available || Vector3.Dot(hit.bounds.center - reachOrigin, orientation * Vector3.forward) <= 0f ||
+                        Physics.Linecast(reachOrigin, hit.bounds.center, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        continue;
+                    bestDistanceSq = distanceSq;
+                    best = source.transform;
+                    continue;
+                }
+
                 if (incomingOnly && !IsIncoming(target, reachOrigin, orientation * Vector3.forward))
                     continue;
 
@@ -130,6 +144,42 @@ namespace SporeSlop.Player
             }
 
             return best;
+        }
+
+        // Look farther along the pickup lane for a pass cue. This never extends pickup reach.
+        internal bool HasPassInFront(float travel)
+        {
+            GetDetectionBox(out _, out Vector3 halfExtents, out Quaternion orientation);
+            Vector3 origin = GetReachOrigin();
+            Vector3 forward = orientation * Vector3.forward;
+            halfExtents.z = (maxReachDistance + travel) * 0.5f;
+            int count = Physics.OverlapBoxNonAlloc(origin + forward * halfExtents.z, halfExtents,
+                _overlapHits, orientation, detectMask, triggerInteraction);
+
+            for (int i = 0; i < count; i++)
+            {
+                Collider hit = _overlapHits[i];
+                if (hit is CharacterController player)
+                {
+                    if (player == _controller || !player.TryGetComponent(out PlayerGrab sender))
+                        continue;
+                    Grabbable prop = sender.Held;
+                    if (prop == null || prop.WaistCarry != null || prop.Body == null)
+                        continue;
+                    Vector3 center = player.bounds.center;
+                    if (Vector3.Dot(center - origin, forward) > 0f &&
+                        (!Physics.Linecast(origin, center, out var obstacle, Physics.DefaultRaycastLayers,
+                            QueryTriggerInteraction.Ignore) || obstacle.collider == player))
+                        return true;
+                    continue;
+                }
+
+                var incoming = hit.GetComponentInParent<Grabbable>();
+                if (incoming != null && incoming.isActiveAndEnabled && !incoming.IsHeld &&
+                    IsIncoming(incoming, origin, forward))
+                    return true;
+            }
+            return false;
         }
 
         internal LedgeRescue FindRescueTarget(LedgeRescue helper)

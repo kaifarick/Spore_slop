@@ -4,6 +4,7 @@ using System.Collections;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using SporeSlop.Genetics;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEditor;
@@ -26,10 +27,16 @@ namespace SporeSlop.Tests.PlayMode
         Transform _hud;
         Keyboard _keyboard;
         bool _runInBackground;
+        const string ProfileOverride = "SPORESLOP_CREATURE_PROFILE_DIR";
+        string _oldProfileDirectory, _testDirectory;
 
         [UnitySetUp]
         public IEnumerator StartRun()
         {
+            // Start the real session code without ever reading or altering a player's profile.
+            _oldProfileDirectory = Environment.GetEnvironmentVariable(ProfileOverride);
+            _testDirectory = System.IO.Path.Combine(Application.temporaryCachePath, "NestTests-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable(ProfileOverride, _testDirectory);
             _runInBackground = Application.runInBackground;
             Assert.That(SceneManager.GetSceneByPath(ScenePath).isLoaded, Is.False);
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Additive));
@@ -51,8 +58,671 @@ namespace SporeSlop.Tests.PlayMode
             yield return null;
         }
 
+        NetworkObject[] Spores() => _network.SpawnManager.SpawnedObjects.Values
+            .Where(obj => obj.GetComponent("Evolugen") != null).OrderBy(obj => obj.NetworkObjectId).ToArray();
+
+        // Restrict only this spawned instance when a test needs one specific outcome.
+        static NetworkObject SelectTrait(NetworkObject pod, string name = null)
+        {
+            using var source = new SerializedObject(pod.GetComponent("Evolugen"));
+            var pool = source.FindProperty("randomPool");
+            var trait = name == null ? null : Enumerable.Range(0, pool.arraySize)
+                .Select(i => pool.GetArrayElementAtIndex(i).objectReferenceValue).Single(t => t.name == name);
+            pool.arraySize = trait == null ? 0 : 1;
+            if (trait != null)
+                pool.GetArrayElementAtIndex(0).objectReferenceValue = trait;
+            source.ApplyModifiedPropertiesWithoutUndo();
+            return pod;
+        }
+
+        IEnumerator Absorb(NetworkObject pod, bool exhausted = false)
+        {
+            yield return new WaitForFixedUpdate();
+            pod.transform.position = _player.transform.position + _player.transform.Find("Visual").forward * 0.7f - Vector3.up * 1.07f;
+            Physics.SyncTransforms();
+            var hint = _hud.Find("LedgeHint/Label").GetComponent<Text>();
+            yield return Until(() => hint.text.Contains(exhausted ? "уже есть" : "Поглотить"), "Spore is in reach");
+            var controller = _player.GetComponent("NetworkPlayerController");
+            var id = pod.NetworkObjectId;
+            controller.GetType().GetMethod("GrabRpc", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(controller, new object[] { false });
+            yield return new WaitForSeconds(0.78f);
+            Assert.That(_network.SpawnManager.SpawnedObjects.ContainsKey(id), Is.EqualTo(exhausted));
+        }
+
         [UnityTest]
-        public IEnumerator HostCatchesAnIncomingPropOnlyDuringTheReadyPose()
+        public IEnumerator ModularBindingsCoverEveryCombinationAndResumeInterruptedGrowth()
+        {
+            // Operate on a separate visual rig so no synthetic allele reaches the save.
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Plyukh.prefab");
+            var rig = UnityEngine.Object.Instantiate(prefab);
+            try
+            {
+                var genes = _player.GetComponent("NetworkGenes");
+                var rules = genes.GetType().GetMethod("CreateRules", NonPublic).Invoke(genes, null);
+                var look = rig.GetComponent("PlyukhAppearance");
+                var type = look.GetType();
+                var skin = rig.GetComponentsInChildren<SkinnedMeshRenderer>().Single(s => s.enabled);
+                var mounts = rig.GetComponentsInChildren<Transform>(true);
+                Transform Socket(string name) => mounts.Single(t => t.name == name);
+                float Shape(string key) => skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex(key));
+                void Show(int mask, float time) => type.GetMethod("Show", NonPublic).Invoke(look,
+                    new object[] { rules, new BodyExpression((ushort)mask), time });
+                void Blend(float t) => type.GetMethod("Blend", NonPublic).Invoke(look, new object[] { t });
+                foreach (string model in new[] { "grebnik", "plyukh-ochre" })
+                {
+                    type.GetMethod("BindForm", NonPublic).Invoke(look, new[] { model, rules });
+                    for (int mask = 0; mask < 32; mask++)
+                    {
+                        Show(mask, 0);
+                        // Bits in ordinal locus ID order, from fan-gills through rush-fins.
+                        bool On(int bit) => (mask & bit) != 0;
+                        Assert.That(Shape("GillFan"), Is.EqualTo(On(1) ? 100f : 0f));
+                        Assert.That(Shape("ForearmL"), Is.EqualTo(On(2) ? 100f : 0f));
+                        Assert.That(Shape("ForearmR"), Is.EqualTo(Shape("ForearmL")));
+                        Assert.That(Socket("Back plates").gameObject.activeSelf, Is.EqualTo(On(4)));
+                        Assert.That(Shape("Girth"), Is.EqualTo(On(8) ? 100f : 0f));
+                        Assert.That(Socket("Left fin").gameObject.activeSelf, Is.EqualTo(On(16)));
+                        Assert.That(Socket("Right fin").gameObject.activeSelf, Is.EqualTo(On(16)));
+                        Assert.That(Socket("Caudal fin").gameObject.activeSelf, Is.EqualTo(On(16) && model == "grebnik"));
+                        if (model == "grebnik") Assert.That(Shape("FanCrest"), Is.EqualTo(Shape("GillFan")));
+                    }
+                    Show(0, 0);
+                    Show(1, .65f);
+                    Blend(.4f);
+                    Show(17, .65f);
+                    Blend(0);
+                    Assert.That(Shape("GillFan"), Is.EqualTo(40f).Within(.001f));
+                    Blend(1);
+                    Assert.That(Shape("GillFan"), Is.EqualTo(100f));
+                    Assert.That(Socket("Right fin").localScale, Is.EqualTo(Vector3.one));
+                }
+                yield return null;
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(rig);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ModularFounderSelectionWaitsForDeathAndGrowsIndependentTailAndCrest()
+        {
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            var type = _player.GetComponent("NetworkGenes").GetType();
+            string Model() => (string)type.GetProperty("ModelId").GetValue(_player.GetComponent("NetworkGenes"));
+            Assert.That(Model(), Is.EqualTo("plyukh-ochre"));
+            _network.Shutdown();
+            yield return Until(() => !_network.IsListening && !_network.ShutdownInProgress, "Return to menu");
+            yield return null;
+            yield return PressEggKey(Key.Digit2);
+            var menu = GameObject.Find("Session and item").GetComponent<Text>();
+            Assert.That(menu.text, Does.Contain("[2  Гребник]"));
+            Assert.That(_network.StartHost(), Is.True);
+            yield return Until(() => _network.LocalClient.PlayerObject != null, "Rejoin as the same creature");
+            var original = _network.LocalClient.PlayerObject;
+            _player = original.gameObject;
+            Assert.That(Model(), Is.EqualTo("plyukh-ochre"));
+            var vitals = _player.GetComponent("CreatureVitals");
+            SetRate(vitals, "hungerPerSecond", 5000f);
+            SetRate(vitals, "starvationDamagePerSecond", 5000f);
+            yield return Until(() => _network.LocalClient.PlayerObject != null &&
+                _network.LocalClient.PlayerObject != original, "New founder");
+            _player = _network.LocalClient.PlayerObject.gameObject;
+            Assert.That(Model(), Is.EqualTo("grebnik"));
+            var skin = _player.GetComponentsInChildren<SkinnedMeshRenderer>().Single(s => s.enabled);
+            var capsule = _player.GetComponent<CharacterController>();
+            var dimensions = (capsule.radius, capsule.height, capsule.center);
+            var socket = _player.GetComponentsInChildren<Transform>(true).Single(t => t.name == "Caudal fin");
+            Assert.That(socket.gameObject.activeSelf, Is.False);
+            Assert.That(socket.parent.name, Does.EndWith("Hips"));
+            int crest = skin.sharedMesh.GetBlendShapeIndex("FanCrest");
+            Assert.That(crest, Is.GreaterThanOrEqualTo(0));
+            Assert.That(skin.GetBlendShapeWeight(crest), Is.Zero);
+            var mesh = new Mesh();
+            var pods = Spores();
+            try
+            {
+                skin.BakeMesh(mesh, true);
+                var neutral = Array.ConvertAll(mesh.vertices, skin.transform.TransformPoint);
+                skin.SetBlendShapeWeight(crest, 100);
+                skin.BakeMesh(mesh, true);
+                var raised = Array.ConvertAll(mesh.vertices, skin.transform.TransformPoint);
+                int changed = Enumerable.Range(0, neutral.Length).Count(i => (neutral[i] - raised[i]).sqrMagnitude > 1e-8f);
+                Assert.That(changed, Is.InRange(10, neutral.Length / 8), "Crest pulled unrelated vertices");
+                skin.SetBlendShapeWeight(crest, 0);
+                yield return Absorb(SelectTrait(pods[0], "FanGills"));
+                Assert.That(skin.GetBlendShapeWeight(crest), Is.EqualTo(100f));
+                Assert.That(socket.gameObject.activeSelf, Is.False);
+                yield return Absorb(SelectTrait(pods[1], "RushFins"));
+                var tail = socket.GetComponentInChildren<SkinnedMeshRenderer>();
+                Assert.That(tail.bones.Length, Is.EqualTo(3));
+                Assert.That(tail.bounds.size.magnitude, Is.InRange(0.1f, 6f));
+                Assert.That(socket.GetComponentsInChildren<Collider>(), Is.Empty);
+                var tip = tail.bones.Last();
+                var start = tip.localRotation;
+                float angle = 0;
+                for (int i = 0; i < 30; i++)
+                {
+                    yield return null;
+                    angle = Mathf.Max(angle, Quaternion.Angle(tip.localRotation, start));
+                }
+                Assert.That(angle, Is.GreaterThan(.1f));
+                yield return Absorb(SelectTrait(pods[2], "PowerArms"));
+                yield return Absorb(SelectTrait(pods[3], "RoundBelly"));
+                yield return Absorb(SelectTrait(pods[4], "ReefPlates"));
+                Assert.That((capsule.radius, capsule.height, capsule.center), Is.EqualTo(dimensions));
+                Assert.That(Value(_player.GetComponent("PlayerGrab"), "ThrowSpeed"), Is.EqualTo(7.5f));
+                Assert.That(skin.bones.Length, Is.EqualTo(65));
+                foreach (string key in new[] { "ForearmL", "ForearmR", "GillFan", "FanCrest", "Girth" })
+                    Assert.That(skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex(key)), Is.EqualTo(100f));
+                skin.BakeMesh(mesh, true);
+                var world = Array.ConvertAll(mesh.vertices, skin.transform.TransformPoint);
+                Assert.That(world.Max(p => p.y) - world.Min(p => p.y), Is.InRange(1.7f, 2.6f));
+                _network.LocalClient.PlayerObject.Despawn(false);
+                Assert.That(socket.gameObject.activeSelf, Is.False);
+                Assert.That(skin.GetBlendShapeWeight(crest), Is.Zero);
+                UnityEngine.Object.Destroy(_player);
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(mesh);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator NestCountdownStaysInRangeWhenGuestTimeLagsBehindHost()
+        {
+            var nest = _network.SpawnManager.SpawnedObjects.Values
+                .Single(x => x.GetComponent("NetworkNest") != null).GetComponent("NetworkNest");
+            var countdown = nest.GetType().GetMethod("SecondsLeft", BindingFlags.Instance | BindingFlags.NonPublic);
+            var prompt = Activator.CreateInstance(countdown.GetParameters()[0].ParameterType);
+            int Seconds(double offset)
+            {
+                prompt.GetType().GetField("Deadline").SetValue(prompt, _network.ServerTime.Time + offset);
+                return (int)countdown.Invoke(nest, new[] { prompt });
+            }
+            using var settings = new SerializedObject(nest);
+            var limit = settings.FindProperty("invitationSeconds").floatValue;
+            Assert.That(Seconds(limit + .1), Is.EqualTo(Mathf.CeilToInt(limit)));
+            Assert.That(Seconds(.1), Is.EqualTo(1));
+            Assert.That(Seconds(-.1), Is.Zero);
+            yield return null;
+        }
+
+        const BindingFlags NonPublic = BindingFlags.Instance | BindingFlags.NonPublic;
+
+        Component Nest() => _network.SpawnManager.SpawnedObjects.Values
+            .Single(x => x.GetComponent("NetworkNest") != null).GetComponent("NetworkNest");
+
+        string NestHint()
+        {
+            var label = _hud.Find("NestHint/Label").GetComponent<Text>();
+            return label.gameObject.activeInHierarchy ? label.text : "";
+        }
+
+        IEnumerator PressEggKey(Key key)
+        {
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(key));
+            yield return null;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator NestEggsAreInTheWorldAndOnlyTheChosenOneHatches()
+        {
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            var nest = Nest();
+            var partner = UnityEngine.Object.Instantiate(_network.NetworkConfig.PlayerPrefab).GetComponent<NetworkObject>();
+            partner.Spawn();
+            var parent = _player.GetComponent("NetworkGenes");
+            var conceive = nest.GetType().GetMethod("Conceive", NonPublic);
+            for (int i = 0; i < 9; i++)
+                conceive.Invoke(nest, new[] { parent, partner.GetComponent("NetworkGenes") });
+            partner.Despawn();
+            PlacePlayer(new Vector3(-2, 1.08f, -3.8f), Vector3.forward);
+            yield return Until(() => NestHint().Contains("Мои яйца 9"), "Nine eggs in a single clutch");
+            var world = _scene.GetRootGameObjects().Single(root => root.name == "Nest").transform;
+            var shell = world.Find("Nest egg 9");
+            Assert.That(shell, Is.Not.Null);
+            Assert.That(shell.GetComponent<Collider>(), Is.Null);
+            yield return PressEggKey(Key.B);
+            yield return Until(() => NestHint().Contains("№1"), "First egg");
+            yield return PressEggKey(Key.Z);
+            yield return Until(() => NestHint().Contains("№9"), "Wrap to the last egg");
+            var label = _hud.Find("NestHint/Label").GetComponent<Text>();
+            Assert.That(label.cachedTextGenerator.lineCount, Is.EqualTo(3), label.text);
+            Assert.That(label.preferredHeight, Is.LessThanOrEqualTo(label.rectTransform.rect.height + 1), label.text);
+            Assert.That(shell.localPosition.y, Is.GreaterThan(.25f));
+            var previous = _network.LocalClient.PlayerObject;
+            yield return PressEggKey(Key.G);
+            yield return PressEggKey(Key.Y);
+            Assert.That(_network.LocalClient.PlayerObject, Is.SameAs(previous));
+            yield return PressEggKey(Key.B);
+            yield return PressEggKey(Key.X);
+            yield return Until(() => NestHint().Contains("№2"), "Select second egg");
+            var heading = _player.transform.Find("CameraTarget").eulerAngles.y;
+            var body = Seed().GetComponent<Rigidbody>();
+            body.position = _player.transform.position + _player.transform.Find("Visual").forward * .7f;
+            body.linearVelocity = Vector3.zero;
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Grab();
+            yield return null;
+            Assert.That(body.isKinematic, Is.True);
+            yield return PressEggKey(Key.Y);
+            yield return Until(() => NestHint().Contains("Мои яйца 0"), "New creature has no right to old eggs");
+            Assert.That(_network.LocalClient.PlayerObject, Is.Not.SameAs(previous));
+            var nextTarget = _network.LocalClient.PlayerObject.transform.Find("CameraTarget");
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(heading, nextTarget.eulerAngles.y)), Is.LessThan(1f));
+            Assert.That(body, Is.Not.Null);
+            Assert.That(body.isKinematic, Is.False);
+            Assert.That(Seed().GetComponent<Rigidbody>(), Is.SameAs(body));
+            Assert.That(world.Find("Nest egg 2") == null, Is.True);
+            Assert.That(shell.localScale.y, Is.LessThan(1f), "Unused shell is spent");
+            yield return PressEggKey(Key.B);
+            Assert.That(NestHint(), Does.Not.Contain("Переродиться"));
+        }
+
+        [UnityTest]
+        public IEnumerator DeathDuringEggSelectionStartsNewLineAndRestartClearsNest()
+        {
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            var nest = Nest();
+            var previous = _network.LocalClient.PlayerObject;
+            var parent = _player.GetComponent("NetworkGenes");
+            var partner = UnityEngine.Object.Instantiate(_network.NetworkConfig.PlayerPrefab).GetComponent<NetworkObject>();
+            partner.Spawn();
+            var conceive = nest.GetType().GetMethod("Conceive", NonPublic);
+            var pair = new[] { parent, partner.GetComponent("NetworkGenes") };
+            conceive.Invoke(nest, pair);
+            conceive.Invoke(nest, pair);
+            partner.Despawn();
+            PlacePlayer(new Vector3(-2, 1.08f, -3.8f), Vector3.right);
+            yield return Until(() => NestHint().Contains("Осмотреть"), "Two personal eggs");
+            yield return PressEggKey(Key.B);
+            yield return Until(() => NestHint().Contains("Переродиться"), "Inspect first egg");
+            var vitals = _player.GetComponent("CreatureVitals");
+            SetRate(vitals, "hungerPerSecond", 5000f);
+            SetRate(vitals, "starvationDamagePerSecond", 5000f);
+            yield return Until(() => _network.LocalClient.PlayerObject != null &&
+                _network.LocalClient.PlayerObject != previous, "Death while browsing");
+            _player = _network.LocalClient.PlayerObject.gameObject;
+            var founder = _player.GetComponent("NetworkGenes");
+            var type = founder.GetType();
+            Assert.That(type.GetProperty("Generation").GetValue(founder), Is.EqualTo(1));
+            Assert.That(type.GetProperty("EggCount", NonPublic).GetValue(founder), Is.EqualTo(0));
+            Assert.That(nest.GetType().GetProperty("Conceived").GetValue(nest), Is.EqualTo(0));
+            var id = type.GetProperty("CreatureId").GetValue(founder);
+            yield return PressEggKey(Key.Y);
+            Assert.That(type.GetProperty("CreatureId").GetValue(founder), Is.EqualTo(id));
+
+            // End with a live egg as well as spent shells, then start with the same manager.
+            partner = UnityEngine.Object.Instantiate(_network.NetworkConfig.PlayerPrefab).GetComponent<NetworkObject>();
+            partner.Spawn();
+            conceive.Invoke(nest, new[] { founder, partner.GetComponent("NetworkGenes") });
+            partner.Despawn();
+            yield return Until(() => GameObject.Find("Nest egg 3") != null, "A new clutch is visible");
+            _network.Shutdown();
+            yield return Until(() => !_network.IsListening, "Session ends");
+            yield return null;
+            Assert.That(GameObject.Find("Nest egg 1") == null && GameObject.Find("Nest egg 3") == null, Is.True);
+            Assert.That(_network.StartHost(), Is.True);
+            yield return Until(() => _network.LocalClient.PlayerObject != null, "Restart with same host");
+            yield return null;
+            _player = _network.LocalClient.PlayerObject.gameObject;
+            Assert.That(type.GetProperty("EggCount", NonPublic).GetValue(_player.GetComponent("NetworkGenes")), Is.Zero);
+            Assert.That(type.GetProperty("CreatureId").GetValue(_player.GetComponent("NetworkGenes")), Is.EqualTo(id));
+            yield return PressEggKey(Key.L);
+            Assert.That(GameObject.Find("Lineage/Founder").GetComponent<Text>().text, Does.Contain("Нет известных предков"));
+            yield return PressEggKey(Key.Tab);
+            Assert.That(GameObject.Find("Lineage/Title").GetComponent<Text>().text, Does.Contain("АРХИВ"));
+            Assert.That(_network.LocalClient.PlayerObject.gameObject, Is.SameAs(_player));
+            Assert.That(Nest().GetType().GetProperty("Conceived").GetValue(Nest()), Is.Zero);
+            Assert.That(GameObject.Find("Nest egg 1") == null, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator OffspringOfMutatedPlayerSpawnsWithInheritedArmsAndNoSporeReaction()
+        {
+            yield return Absorb(SelectTrait(Spores().First(), "PowerArms"));
+            var parent = _player.GetComponent("NetworkGenes");
+            var type = parent.GetType();
+            var prefab = _network.NetworkConfig.PlayerPrefab;
+            var partner = UnityEngine.Object.Instantiate(prefab).GetComponent<NetworkObject>();
+            partner.Spawn();
+            var other = partner.GetComponent("NetworkGenes");
+            // Bypass only the second connection. The loopback test exercises both players' consent.
+            var nest = Nest();
+            nest.GetType().GetField("_random", NonPublic).SetValue(nest, new System.Random(1));
+            nest.GetType().GetMethod("Conceive", NonPublic).Invoke(nest, new[] { parent, other });
+            partner.Despawn();
+            yield return Absorb(SelectTrait(Spores().First(), "RoundBelly"));
+            Assert.That(Value(_player.GetComponent("PlayerMovement"), "JumpHeight"), Is.LessThan(1f));
+            PlacePlayer(new Vector3(-2, 1.08f, -3.8f), Vector3.forward);
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            yield return Until(() => NestHint().Contains("Осмотреть"), "Personal egg at the nest");
+            yield return PressEggKey(Key.B);
+            yield return Until(() => NestHint().Contains("Переродиться"), "Inspect unrevealed offspring");
+            Assert.That(NestHint(), Does.Not.Contain("лап"));
+            var previous = _network.LocalClient.PlayerObject;
+            yield return PressEggKey(Key.Y);
+            yield return Until(() => _network.LocalClient.PlayerObject != null &&
+                _network.LocalClient.PlayerObject != previous, "Confirm voluntary rebirth");
+            var next = _network.LocalClient.PlayerObject;
+            var genes = next.GetComponent("NetworkGenes");
+            _player = next.gameObject;
+            yield return null;
+            Assert.That(Vector2.Distance(Position(), new Vector2(-2, -3.8f)), Is.LessThan(.25f));
+            var skin = next.GetComponentsInChildren<SkinnedMeshRenderer>().Single(s => s.enabled);
+            float Shape(string key) => skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex(key));
+            Assert.That(Shape("ForearmL"), Is.EqualTo(100f));
+            Assert.That(Shape("Girth"), Is.Zero);
+            Assert.That(Value(next.GetComponent("PlayerGrab"), "ThrowSpeed"), Is.EqualTo(7.5f));
+            Assert.That(Value(next.GetComponent("PlayerMovement"), "JumpHeight"), Is.EqualTo(1.2f).Within(.001f));
+            Assert.That(_network.LocalClient.PlayerObject, Is.SameAs(next));
+            Assert.That(((Behaviour)next.GetComponent("LocalPlayerInput")).enabled, Is.True);
+            Assert.That(_hud.gameObject.activeInHierarchy, Is.True);
+            Assert.That(type.GetProperty("Generation").GetValue(genes), Is.EqualTo(2));
+            Assert.That(type.GetField("_growing", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(genes), Is.False);
+            Assert.That(type.GetMethod("Hint").Invoke(genes, null), Does.Contain("Родители"));
+            yield return PressEggKey(Key.L);
+            var familyPanel = GameObject.Find("Lineage").transform;
+            var firstCard = familyPanel.Find("Parents/FirstParent/Name").GetComponent<Text>();
+            var secondCard = familyPanel.Find("Parents/SecondParent/Name").GetComponent<Text>();
+            Assert.That(firstCard.gameObject.activeInHierarchy && secondCard.gameObject.activeInHierarchy, Is.True);
+            Assert.That(firstCard.preferredHeight, Is.LessThanOrEqualTo(firstCard.rectTransform.rect.height));
+            yield return PressEggKey(Key.I);
+            Assert.That(familyPanel.Find("Founder").gameObject.activeInHierarchy, Is.True);
+            Assert.That(familyPanel.Find("Path").GetComponent<Text>().text, Does.Contain("Потомок"));
+            yield return PressEggKey(Key.Backspace);
+            Assert.That(firstCard.gameObject.activeInHierarchy, Is.True);
+            yield return PressEggKey(Key.L);
+            Assert.That(familyPanel.gameObject.activeSelf, Is.False);
+            var start = next.transform.position;
+            var input = next.GetComponent("NetworkPlayerController");
+            var move = input.GetType().GetMethod("RequestMove", BindingFlags.Instance | BindingFlags.NonPublic);
+            for (float end = Time.time + 0.35f; Time.time < end;)
+            {
+                move.Invoke(input, new object[] { Vector2.right, false, false });
+                yield return null;
+            }
+            Assert.That(next.transform.position.x, Is.GreaterThan(start.x + .25f));
+        }
+
+        [UnityTest]
+        public IEnumerator ProportionsGrowOnTheOwnerWithoutResizingTheControllerAndResetOnDespawn()
+        {
+            var anim = _player.GetComponentInChildren<Animator>();
+            var skin = _player.GetComponentsInChildren<SkinnedMeshRenderer>().Single(s => s.enabled);
+            var grab = _player.GetComponent("PlayerGrab");
+            var motor = _player.GetComponent("PlayerMovement");
+            var cc = _player.GetComponent<CharacterController>();
+            var baseline = (cc.center, cc.height, cc.radius, Value(grab, "ThrowSpeed"), Value(motor, "JumpHeight"),
+                Value(motor, "SprintSpeed"), Value(motor, "SprintDrain"), Value(motor, "StaggerDistance"));
+            var original = skin.bones;
+            var pods = Spores();
+            var parts = new[] { "LongArms", "LongLegs", "LargeHead", "BroadBuild" };
+            var genes = _player.GetComponent("NetworkGenes");
+            var rules = (DiploidGenome)genes.GetType().GetMethod("CreateRules", NonPublic).Invoke(genes, null);
+            for (int i = 0; i < parts.Length; ++i)
+            {
+                yield return Absorb(SelectTrait(pods[i], parts[i]));
+                Assert.That((cc.center, cc.height, cc.radius, Value(grab, "ThrowSpeed"), Value(motor, "JumpHeight"),
+                    Value(motor, "SprintSpeed"), Value(motor, "SprintDrain"), Value(motor, "StaggerDistance")), Is.EqualTo(baseline));
+                Assert.That(skin.bones.Length, Is.EqualTo(original.Length));
+                Assert.That(anim.GetBoneTransform(HumanBodyBones.Head).localScale, Is.EqualTo(Vector3.one));
+            }
+            Transform View(HumanBodyBones key) => skin.bones.Single(t => t.name == "Skin " + anim.GetBoneTransform(key).name);
+            var own = (Genotype)genes.GetType().GetProperty("OwnGenotype").GetValue(genes);
+            var delta = rules.Express(own).Proportions;
+            Assert.That(View(HumanBodyBones.LeftUpperArm).localScale.y, Is.EqualTo(1 + delta.x).Within(.002f));
+            Assert.That(View(HumanBodyBones.RightUpperLeg).localScale.y, Is.EqualTo(1 + delta.y).Within(.015f));
+            Assert.That(View(HumanBodyBones.Head).localScale.x, Is.EqualTo(1 + delta.z).Within(.002f));
+            Assert.That(View(HumanBodyBones.Chest).localScale.x, Is.EqualTo(1 + delta.w).Within(.002f));
+            Assert.That((View(HumanBodyBones.Hips).position.y - anim.GetBoneTransform(HumanBodyBones.Hips).position.y)
+                / delta.y, Is.InRange(.62f, .91f));
+            _network.LocalClient.PlayerObject.Despawn(false);
+            Assert.That(skin.bones, Is.EqualTo(original));
+            UnityEngine.Object.Destroy(_player);
+        }
+
+        [UnityTest]
+        public IEnumerator ProportionsNineDistinctTraitsAndExhaustionLeaveSourceForOthers()
+        {
+            var pods = Spores();
+            Assert.That(pods.Length, Is.EqualTo(5));
+            // Five spawns per run. Simulate four more finds for a returning creature.
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Evolugen.prefab");
+            for (int i = 0; i < 4; i++)
+                UnityEngine.Object.Instantiate(prefab, Vector3.up * (40 + 2 * i), Quaternion.identity)
+                    .GetComponent<NetworkObject>().Spawn();
+            pods = Spores();
+            var messages = new string[9];
+            var sounds = new string[9];
+            var body = _player.GetComponentInChildren<Animator>().transform.Find("Plyukh Body").GetComponent<AudioSource>();
+            var hint = _hud.Find("LedgeHint/Label").GetComponent<Text>();
+            for (int i = 0; i < pods.Length; i++)
+            {
+                yield return Absorb(pods[i]);
+                messages[i] = hint.text.Split('\n')[0] switch
+                {
+                    "Короткие лапы" => "Длинные лапы", "Короткие ноги" => "Ходули",
+                    "Маленькая голова" => "Большая голова", "Тонкий стан" => "Широкая кость",
+                    var name => name
+                };
+                Assert.That(body.clip, Is.Not.Null);
+                sounds[i] = body.clip.name;
+                Assert.That(hint.cachedTextGenerator.lineCount, Is.EqualTo(2), hint.text);
+                Assert.That(hint.preferredHeight, Is.LessThanOrEqualTo(hint.rectTransform.rect.height + 1f), hint.text);
+            }
+            Assert.That(messages, Is.EquivalentTo(new[] { "Мощные лапы", "Жабры-веера", "Тяжёлое брюхо",
+                "Беговые плавники", "Рифовый панцирь", "Длинные лапы", "Ходули", "Большая голова", "Широкая кость" }));
+            Assert.That(sounds, Is.EquivalentTo(new[] { "GrowArms", "GrowGills", "GrowBelly", "GrowFins", "GrowPlates",
+                "GrowArms", "GrowFins", "GrowGills", "GrowPlates" }));
+            var skin = _player.GetComponentsInChildren<SkinnedMeshRenderer>().Single(s => s.enabled);
+            foreach (string shape in new[] { "ForearmL", "ForearmR", "Girth", "GillFan" })
+                Assert.That(skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex(shape)), Is.EqualTo(100f));
+            foreach (var (name, bone) in new[] { ("Left fin", "LeftLeg"), ("Right fin", "RightLeg"), ("Back plates", "Spine1") })
+            {
+                var mount = _player.GetComponentsInChildren<Transform>().Single(t => t.name == name);
+                Assert.That(mount.parent.name, Does.EndWith(bone));
+                Assert.That(mount.localScale, Is.EqualTo(Vector3.one));
+                var mesh = mount.GetComponentInChildren<MeshRenderer>();
+                Assert.That(mesh.enabled, Is.True);
+                Assert.That(mesh.bounds.size.magnitude, Is.InRange(0.1f, 1.6f));
+            }
+            var movement = _player.GetComponent("PlayerMovement");
+            Assert.That(Value(movement, "SprintSpeed"), Is.EqualTo(7f).Within(0.001f));
+            Assert.That(Value(movement, "JumpHeight"), Is.EqualTo(1.17f).Within(0.001f));
+            Assert.That(Value(movement, "SprintDrain"), Is.EqualTo(9f).Within(0.001f));
+            Assert.That(Value(_player.GetComponent("PlayerGrab"), "ThrowSpeed"), Is.EqualTo(7.5f));
+            var extra = UnityEngine.Object.Instantiate(prefab).GetComponent<NetworkObject>();
+            extra.Spawn();
+            body.Stop();
+            body.clip = null;
+            yield return Absorb(extra, true);
+            Assert.That(hint.text, Does.Contain("уже есть"));
+            Assert.That(body.clip, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator MutationPoseOnArmsDipsThenRaisesTheHandsAndRelaxes()
+        {
+            var rig = _player.GetComponentInChildren<Animator>();
+            var hips = rig.GetBoneTransform(HumanBodyBones.Hips);
+            var hand = rig.GetBoneTransform(HumanBodyBones.LeftHand);
+            var speaker = rig.transform.Find("Plyukh Body").GetComponent<AudioSource>();
+            var pod = SelectTrait(Spores().First(), "PowerArms");
+            var prop = _network.SpawnManager.SpawnedObjects.Values.Single(obj => obj.GetComponent("NetworkGrabbable") != null);
+            prop.GetComponent<Rigidbody>().position = Vector3.forward * 6f + Vector3.up;
+            yield return new WaitForSeconds(0.35f);
+            var start = _player.transform.position;
+            float waist = hips.position.y;
+            float palm = hand.position.y;
+            pod.transform.position = start + _player.transform.Find("Visual").forward * 0.7f - Vector3.up * 1.07f;
+            Physics.SyncTransforms();
+            var controller = _player.GetComponent("NetworkPlayerController");
+            controller.GetType().GetMethod("GrabRpc", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(controller, new object[] { false });
+            float time = Time.time;
+            float dip = 0f, raised = 0f;
+            while (Time.time - time < 1.2f)
+            {
+                yield return null;
+                dip = Mathf.Max(dip, waist - hips.position.y);
+                if (Time.time - time > 0.55f)
+                    raised = Mathf.Max(raised, hand.position.y - palm);
+            }
+            Assert.That(speaker.clip.name, Is.EqualTo("GrowArms"));
+            Debug.Log($"[MutationPose] swallow={dip:F3} palm={raised:F3}");
+            Assert.That(dip, Is.InRange(0.045f, 0.14f));
+            Assert.That(raised, Is.InRange(0.23f, 0.6f));
+            yield return new WaitForSeconds(0.72f);
+            Assert.That(hand.position.y - palm, Is.LessThan(0.1f));
+            Assert.That(Vector3.Distance(_player.transform.position, start), Is.LessThan(0.025f));
+        }
+
+        [UnityTest]
+        public IEnumerator EvolugenBellyLimitsJumpButAllowsRescueAndTheWholeRoute()
+        {
+            yield return Absorb(SelectTrait(Spores().First(), "RoundBelly"));
+            var movement = _player.GetComponent("PlayerMovement");
+            Assert.That(Value(movement, "SprintSpeed"), Is.EqualTo(5.6f).Within(0.01f));
+            var controller = _player.GetComponent("NetworkPlayerController");
+            float start = _player.transform.position.y;
+            controller.GetType().GetMethod("RequestMove", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(controller, new object[] { Vector2.zero, false, true });
+            float peak = 0f;
+            float deadline = Time.time + 1.1f;
+            while (Time.time < deadline)
+            {
+                peak = Mathf.Max(peak, _player.transform.position.y - start);
+                yield return null;
+            }
+            Debug.Log($"[Spores] Belly jump = {peak:F3} m");
+            Assert.That(peak, Is.InRange(0.60f, 0.85f));
+            var rescue = _player.GetComponent("LedgeRescue");
+            Assert.That(rescue.GetType().GetProperty("CanHelp", BindingFlags.NonPublic | BindingFlags.Instance)
+                .GetValue(rescue), Is.True);
+            yield return WalkRoute();
+        }
+
+        [UnityTest]
+        public IEnumerator EvolugenPlatesReduceKnockbackAndFinsAndGillsChangeSprint()
+        {
+            var pods = Spores();
+            yield return Absorb(SelectTrait(pods[0], "ReefPlates"));
+            var movement = _player.GetComponent("PlayerMovement");
+            var atRest = _player.transform.position;
+            movement.GetType().GetMethod("HitByProp", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(movement, new object[] { Vector3.forward, 5f });
+            yield return new WaitForSeconds(0.6f);
+            Assert.That(_player.transform.position.z - atRest.z, Is.EqualTo(0.098f).Within(0.025f));
+            yield return Absorb(SelectTrait(pods[1], "RushFins"));
+            yield return Absorb(SelectTrait(pods[2], "FanGills"));
+            var controller = _player.GetComponent("NetworkPlayerController");
+            var move = controller.GetType().GetMethod("RequestMove", BindingFlags.Instance | BindingFlags.NonPublic);
+            float start = Time.time;
+            float stamina = Value(movement, "CurrentStamina");
+            while (Time.time - start < 0.65f)
+            {
+                move.Invoke(controller, new object[] { Vector2.right, true, false });
+                yield return null;
+            }
+            Assert.That(Value(movement, "HorizontalSpeed"), Is.EqualTo(8.75f).Within(0.2f));
+            Assert.That((stamina - Value(movement, "CurrentStamina")) / (Time.time - start), Is.EqualTo(9f).Within(0.6f));
+            move.Invoke(controller, new object[] { Vector2.zero, false, false });
+        }
+
+        [UnityTest]
+        public IEnumerator EvolugenChangesBothArmsAndTheActualThrowOnce()
+        {
+            var controller = _player.GetComponent("NetworkPlayerController");
+            var request = controller.GetType().GetMethod("GrabRpc", BindingFlags.Instance | BindingFlags.NonPublic);
+            void Interact(bool toss = false) => request.Invoke(controller, new object[] { toss });
+            var grab = _player.GetComponent("PlayerGrab");
+            var genes = _player.GetComponent("NetworkGenes");
+            var skin = _player.GetComponentsInChildren<SkinnedMeshRenderer>().Single(s => s.enabled);
+            float Shape(string name) => skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex(name));
+            var prop = _network.SpawnManager.SpawnedObjects.Values.Single(obj => obj.GetComponent("NetworkGrabbable") != null);
+            var pod = SelectTrait(Spores().First());
+            var id = pod.NetworkObjectId;
+            var body = prop.GetComponent<Rigidbody>();
+            var collider = _player.GetComponent<CharacterController>();
+            float height = collider.height;
+            Assert.That(Value(grab, "ThrowSpeed"), Is.EqualTo(5f));
+            Assert.That(Shape("ForearmL"), Is.Zero);
+            Assert.That(genes.GetType().GetProperty("OwnGenotype").GetValue(genes), Is.Not.Null);
+            body.position = _player.transform.position + _player.transform.Find("Visual").forward * 0.75f;
+            yield return new WaitForFixedUpdate();
+            Interact();
+            Assert.That(body.isKinematic, Is.True);
+            var facing = _player.transform.Find("Visual").forward;
+            var point = _player.transform.position + facing * 0.7f;
+            pod.transform.position = new Vector3(point.x, 0f, point.z);
+            Physics.SyncTransforms();
+            Interact(true);
+            yield return new WaitForSeconds(0.55f);
+            Assert.That(_network.SpawnManager.SpawnedObjects.ContainsKey(id), Is.True);
+            var hint = _hud.Find("LedgeHint/Label").GetComponent<Text>();
+            yield return Until(() => hint.text.Contains("спору"), "Owner can see the use hint");
+            Interact();
+            Interact();
+            Assert.That(_network.SpawnManager.SpawnedObjects.ContainsKey(id), Is.False);
+            Assert.That(Value(grab, "ThrowSpeed"), Is.EqualTo(7.5f));
+            yield return new WaitForSeconds(0.22f);
+            Assert.That(Shape("ForearmL"), Is.InRange(1f, 99f));
+            yield return new WaitForSeconds(0.57f);
+            Assert.That(hint.text, Does.Contain("Мощные"));
+            Assert.That(Shape("ForearmL"), Is.EqualTo(100f));
+            Assert.That(Shape("ForearmR"), Is.EqualTo(100f));
+            Assert.That(Shape("Girth"), Is.Zero);
+            Assert.That(collider.height, Is.EqualTo(height));
+            body.position = point;
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.WakeUp();
+            yield return new WaitForFixedUpdate();
+            Interact();
+            Assert.That(body.isKinematic, Is.True);
+            Interact(true);
+            yield return new WaitForFixedUpdate();
+            Assert.That(Vector3.Dot(body.linearVelocity, facing), Is.InRange(7.1f, 7.6f));
+        }
+
+        [UnityTest]
+        public IEnumerator EvolugenChecksCurrentReachAndLineOfSight()
+        {
+            var controller = _player.GetComponent("NetworkPlayerController");
+            var request = controller.GetType().GetMethod("GrabRpc", BindingFlags.Instance | BindingFlags.NonPublic);
+            var pod = SelectTrait(Spores().First());
+            var prop = _network.SpawnManager.SpawnedObjects.Values.Single(obj => obj.GetComponent("NetworkGrabbable") != null);
+            var face = _player.transform.Find("Visual").forward;
+            var wall = new GameObject("Blocked approach");
+            SceneManager.MoveGameObjectToScene(wall, _scene);
+            wall.transform.position = _player.transform.position + face * 0.56f;
+            wall.AddComponent<BoxCollider>().size = new Vector3(0.04f, 2f, 1f);
+            prop.GetComponent<Rigidbody>().position = _player.transform.position + face * 4f;
+            yield return new WaitForFixedUpdate();
+            foreach (float distance in new[] { 2f, -0.65f, 0.76f })
+            {
+                pod.transform.position = _player.transform.position + face * distance - Vector3.up;
+                Physics.SyncTransforms();
+                request.Invoke(controller, new object[] { false });
+                Assert.That(pod.IsSpawned, Is.True);
+                Assert.That(Value(_player.GetComponent("PlayerGrab"), "ThrowSpeed"), Is.EqualTo(5f));
+            }
+            wall.SetActive(false);
+            yield return null;
+            Assert.That(pod.IsSpawned, Is.True, "An empty E must not consume a later target");
+            request.Invoke(controller, new object[] { false });
+            Assert.That(Value(_player.GetComponent("PlayerGrab"), "ThrowSpeed"), Is.EqualTo(7.5f));
+        }
+
+        [UnityTest]
+        public IEnumerator HostSignalsOnlyForAnIncomingPassAndIgnoresStationaryProps()
         {
             var controller = _player.GetComponent("NetworkPlayerController");
             var request = controller.GetType().GetMethod("GrabRpc", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -71,21 +741,25 @@ namespace SporeSlop.Tests.PlayMode
             yield return new WaitForFixedUpdate();
 
             request.Invoke(controller, new object[] { false });
-            yield return Until(() => animator.GetBool("IsHolding"), "Empty hands rise for the pass");
+            Assert.That((bool)ready.GetValue(grab), Is.True);
+            yield return null;
+            Assert.That(animator.GetBool("IsHolding"), Is.False);
             Assert.That(holder.GetValue(shared), Is.EqualTo(ulong.MaxValue));
             body.position = _player.transform.position + facing * 0.7f;
             yield return new WaitForFixedUpdate();
             yield return new WaitForFixedUpdate();
             Assert.That(holder.GetValue(shared), Is.EqualTo(ulong.MaxValue), "Standing near a prop cannot auto-grab it");
-            yield return Until(() => !animator.GetBool("IsHolding"), "The catch window expires");
-            Assert.That((bool)ready.GetValue(grab), Is.False);
+            yield return Until(() => !(bool)ready.GetValue(grab), "The catch window expires");
+            Assert.That(animator.GetLayerWeight(animator.GetLayerIndex("UpperBody")), Is.Zero);
 
             body.position = start;
             yield return new WaitForFixedUpdate();
-            request.Invoke(controller, new object[] { false });
-            Assert.That((bool)ready.GetValue(grab), Is.True);
             body.useGravity = true;
             body.linearVelocity = -facing * 5f + Vector3.up;
+            request.Invoke(controller, new object[] { false });
+            Assert.That((bool)ready.GetValue(grab), Is.True);
+            yield return Until(() => animator.GetBool("IsHolding"), "Signal a pass before it arrives");
+            Assert.That(body.isKinematic, Is.False);
             yield return Until(() => body.isKinematic, "The host receives the moving item");
             Assert.That(holder.GetValue(shared), Is.EqualTo(_network.LocalClientId));
             Assert.That((bool)ready.GetValue(grab), Is.False);
@@ -96,44 +770,264 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(Vector3.Dot(body.linearVelocity, facing), Is.GreaterThan(1f));
         }
 
+        object CurrentBody()
+        {
+            var genes = _player.GetComponent("NetworkGenes");
+            return genes.GetType().GetProperty("Individual", NonPublic).GetValue(genes);
+        }
+
+        static double Life(object body, string field) => (double)body.GetType().GetProperty(field).GetValue(body);
+
+        static void SetAge(object body, double elapsed) =>
+            body.GetType().GetMethod("ConfirmAge").Invoke(body, new object[] { elapsed });
+
         [UnityTest]
-        public IEnumerator HostWalksThroughTheArchApproachAndReturnsToTheRamp()
+        public IEnumerator AgingStopsWhenIdleAndRestartsWithoutChargingThePause()
+        {
+            var body = CurrentBody();
+            var label = _hud.Find("Lifetime").GetComponent<Text>();
+            var vitals = _player.GetComponent("NetworkPlayerVitals");
+            SetRate(vitals, "idleAfterSeconds", .25f);
+            yield return Until(() => label.text.Contains("на паузе"), "Idle pause is visible");
+            double paused = Life(body, "AgeSeconds");
+            yield return new WaitForSeconds(.4f);
+            Assert.That(Life(body, "AgeSeconds"), Is.EqualTo(paused));
+            Grab();
+            yield return Until(() => Life(body, "AgeSeconds") > paused, "Interaction resumes the clock");
+            yield return new WaitForSeconds(.4f);
+            Assert.That(Life(body, "AgeSeconds") - paused, Is.EqualTo(.25).Within(.001));
+            Assert.That(Value(_player.GetComponent("CreatureVitals"), "Satiety"), Is.EqualTo(100));
+        }
+
+        [UnityTest]
+        public IEnumerator AgingFruitExtendsOnlyTheHolderAndSurvivesRestart()
+        {
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            object body = CurrentBody();
+            double limit = Life(body, "LifespanSeconds");
+            SetAge(body, limit - 25);
+            var label = _hud.Find("Lifetime").GetComponent<Text>();
+            yield return Until(() => label.text.Contains("Осталось"), "Warn before the final age");
+            yield return PressEggKey(Key.Q);
+            Assert.That(Life(body, "ExtensionSeconds"), Is.Zero, "A distant request cannot spend the shared juice");
+            var fruit = Seed();
+            PlacePlayer(new Vector3(37.4f, 3.08f, .55f), Vector3.back);
+            yield return new WaitForSeconds(.25f);
+            Grab();
+            var hint = _hud.Find("LedgeHint/Label").GetComponent<Text>();
+            yield return Until(() => hint.text.Contains("Выпить сок"), "Drink prompt at the real fruiting plant");
+            Assert.That(hint.text, Does.Contain("Одна порция"));
+            Assert.That(hint.preferredHeight, Is.LessThanOrEqualTo(hint.rectTransform.rect.height));
+            Assert.That(label.preferredHeight, Is.LessThanOrEqualTo(label.rectTransform.rect.height));
+            yield return PressEggKey(Key.Q);
+            yield return PressEggKey(Key.Q);
+            Assert.That(Life(body, "LifespanSeconds"), Is.EqualTo(limit + 1800));
+            Assert.That(fruit.GetComponent<Rigidbody>().isKinematic, Is.True, "Keep the seed in hand");
+            Grab(true);
+            Assert.That(fruit.GetComponent<Rigidbody>().isKinematic, Is.False, "The spent seed can be thrown");
+            SetAge(body, limit + 2);
+            yield return new WaitForSeconds(.2f);
+            Assert.That(CurrentBody(), Is.SameAs(body));
+            Assert.That(label.text, Does.Contain("продлена"));
+            string file = System.IO.Path.Combine(_testDirectory, "Plyukh/Local-1/lineage.json");
+            Assert.That(System.IO.File.ReadAllText(file), Does.Contain("\"extensionSeconds\":1800"));
+            _network.Shutdown();
+            yield return Until(() => !_network.IsListening, "End first world");
+            yield return null;
+            Assert.That(_network.StartHost(), Is.True);
+            yield return Until(() => _network.LocalClient.PlayerObject != null, "Rejoin as extended body");
+            _player = _network.LocalClient.PlayerObject.gameObject;
+            var restored = CurrentBody();
+            Assert.That(Life(restored, "AgeSeconds"), Is.GreaterThan(limit));
+            Assert.That(Life(restored, "LifespanSeconds"), Is.EqualTo(limit + 1800));
+            PlacePlayer(new Vector3(37.4f, 3.08f, .55f), Vector3.back);
+            yield return new WaitForSeconds(.25f);
+            Grab();
+            yield return Until(() => hint.text.Contains("Передайте плод"), "New fruit belongs to another party member");
+            yield return PressEggKey(Key.Q);
+            var plant = Nest().GetComponent("NetworkForage");
+            Assert.That(plant.GetType().GetProperty("JuiceTaken").GetValue(plant), Is.False);
+            Assert.That(Life(restored, "LifespanSeconds"), Is.EqualTo(limit + 1800));
+        }
+
+        [UnityTest]
+        public IEnumerator AgingAtTheLimitCancelsAnEggAndSimultaneousStarvationOnlyOnce()
+        {
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            var nest = Nest();
+            var partner = UnityEngine.Object.Instantiate(_network.NetworkConfig.PlayerPrefab).GetComponent<NetworkObject>();
+            partner.Spawn();
+            var genes = _player.GetComponent("NetworkGenes");
+            nest.GetType().GetMethod("Conceive", NonPublic).Invoke(nest, new[] { genes, partner.GetComponent("NetworkGenes") });
+            partner.Despawn();
+            PlacePlayer(new Vector3(-2, 1.08f, -3.8f), Vector3.right);
+            yield return Until(() => NestHint().Contains("Осмотреть"), "Prepared egg");
+            yield return PressEggKey(Key.B);
+            yield return Until(() => NestHint().Contains("Переродиться"), "Old body is choosing");
+            var old = CurrentBody();
+            var vitals = _player.GetComponent("CreatureVitals");
+            vitals.GetType().GetMethod("AdjustSatiety").Invoke(vitals, new object[] { -100f });
+            SetRate(vitals, "starvationDamagePerSecond", 100000f);
+            SetAge(old, Life(old, "LifespanSeconds"));
+            yield return PressEggKey(Key.Y);
+            yield return Until(() => _network.LocalClient.PlayerObject != null &&
+                _network.LocalClient.PlayerObject.gameObject != _player, "Exactly one replacement");
+            _player = _network.LocalClient.PlayerObject.gameObject;
+            var next = _player.GetComponent("NetworkGenes");
+            Assert.That(next.GetType().GetProperty("Generation").GetValue(next), Is.EqualTo(1));
+            Assert.That(nest.GetType().GetProperty("Conceived").GetValue(nest), Is.Zero);
+            Assert.That(Life(CurrentBody(), "AgeSeconds"), Is.LessThan(1));
+            var notice = _hud.Find("LedgeHint/Label").GetComponent<Text>();
+            Assert.That(notice.text, Does.Contain("от старости"));
+            Assert.That(notice.preferredHeight, Is.LessThanOrEqualTo(notice.rectTransform.rect.height));
+            string file = System.IO.Path.Combine(_testDirectory, "Plyukh/Local-1/lineage.json");
+            Assert.That(System.IO.File.ReadAllText(file).Split("\"family\"").Length, Is.EqualTo(3),
+                "One current line and exactly one archived line");
+        }
+
+        [UnityTest]
+        public IEnumerator HostWalksLongRouteAndCarriesTheFruitHome() => WalkRoute();
+
+        NetworkObject Seed() => _network.SpawnManager.SpawnedObjects.Values
+            .Single(obj => obj.GetComponent("NetworkGrabbable") != null);
+
+        Vector2 Position() => new(_player.transform.position.x, _player.transform.position.z);
+
+        void Grab(bool toss = false)
         {
             var controller = _player.GetComponent("NetworkPlayerController");
-            var move = controller.GetType().GetMethod("MoveRpc", BindingFlags.Instance | BindingFlags.NonPublic);
-            var coast = _scene.GetRootGameObjects().Single(root => root.name == "TideArch");
-            var nest = coast.transform.Find("Nest").GetComponent<Renderer>().bounds.center;
-            Vector2 Position() => new Vector2(_player.transform.position.x, _player.transform.position.z);
-            var approach = new Vector2(nest.x + 1.6f, nest.z + 1.9f);
-            var entrance = new Vector2(-4.1f, -18.9f);
-            var bend = new Vector2(-5.3f, -21.8f);
-            var ramp = new Vector2(-4.1f, -13.6f);
-            foreach (var target in new[] { ramp, entrance, bend, approach, bend, entrance, ramp })
+            controller.GetType().GetMethod("GrabRpc", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(controller, new object[] { toss });
+        }
+
+        IEnumerator Walk(params Vector2[] targets)
+        {
+            var controller = _player.GetComponent("NetworkPlayerController");
+            var move = controller.GetType().GetMethod("RequestMove", BindingFlags.Instance | BindingFlags.NonPublic);
+            foreach (var target in targets)
             {
-                var deadline = Time.time + 8f;
-                while (Vector2.Distance(Position(), target) > 0.4f && Time.time < deadline)
+                var deadline = Time.time + 12f;
+                while (Vector2.Distance(Position(), target) > 0.13f && Time.time < deadline)
                 {
                     var direction = Vector2.ClampMagnitude(target - Position(), 1f);
-                    move.Invoke(controller, new object[] {direction, false, false});
+                    move.Invoke(controller, new object[] { direction, false, false });
                     yield return null;
                 }
-                Assert.That(Vector2.Distance(Position(), target), Is.LessThanOrEqualTo(0.4f),
+                move.Invoke(controller, new object[] { Vector2.zero, false, false });
+                yield return new WaitForSeconds(0.2f);
+                Assert.That(Vector2.Distance(Position(), target), Is.LessThan(0.32f),
                     $"Stopped at {_player.transform.position} approaching {target}");
-                Assert.That(_player.transform.position.y, Is.EqualTo(3.08f).Within(0.15f));
-                if (target == approach)
-                {
-                    Assert.That(Physics.Raycast(_player.transform.position, Vector3.down, out var hit, 2f), Is.True);
-                    Assert.That(hit.collider.name, Is.EqualTo("Headland"));
-                }
             }
-            move.Invoke(controller, new object[] {Vector2.zero, false, false});
+        }
+
+        IEnumerator WalkRoute()
+        {
+            var west = new Vector2(3.5f, 12);
+            var east = new Vector2(37.4f, 12);
+            var approach = new Vector2(3.5f, 1);
+            var fruit = Seed();
+            yield return Walk(approach, west, east, new Vector2(37.4f, 0.55f));
+            Assert.That(_player.transform.position.y, Is.InRange(3f, 3.2f));
+            Grab();
+            var body = fruit.GetComponent<Rigidbody>();
+            Assert.That(body.isKinematic, Is.True, "Picked up at the plant");
+            yield return Walk(east, west, approach, new Vector2(-2, -3.8f));
+            Assert.That(body.isKinematic, Is.True, "Still carrying at the nest");
+            Grab();
+            yield return new WaitForFixedUpdate();
+            Assert.That(Seed(), Is.EqualTo(fruit), "Free exploration keeps the same fruit at home");
+            Assert.That(body.isKinematic, Is.False);
+        }
+
+        void PlacePlayer(Vector3 position, Vector3 facing)
+        {
+            var movement = _player.GetComponent("PlayerMovement");
+            movement.GetType().GetMethod("ResetState").Invoke(movement,
+                new object[] { position, Quaternion.LookRotation(facing), true, null });
+            Physics.SyncTransforms();
+        }
+
+        [UnityTest]
+        public IEnumerator LateSprintAndRepeatedJumpCannotOverrideANewerStop()
+        {
+            PlacePlayer(new Vector3(1.5f, 1.08f, 0), Vector3.forward);
+            yield return new WaitForSeconds(.25f);
+            var controller = _player.GetComponent("NetworkPlayerController");
+            var apply = controller.GetType().GetMethod("ApplyMove", BindingFlags.Instance | BindingFlags.NonPublic);
+            void Receive(Vector2 direction, uint sequence, uint jump) =>
+                apply.Invoke(controller, new object[] { direction, true, sequence, jump });
+
+            // The echo for stop 3 overtakes the original sprint and jump 2.
+            var start = _player.transform.position;
+            Receive(Vector2.zero, 3, 2);
+            Receive(Vector2.up, 2, 2);
+            yield return new WaitForSeconds(.28f);
+            Assert.That(_player.transform.position.y - start.y, Is.GreaterThan(.85f));
+            yield return new WaitForSeconds(.65f);
+            Assert.That(Vector3.Distance(_player.transform.position, start), Is.LessThan(.05f));
+            Receive(Vector2.up, 3, 2);
+            Receive(Vector2.zero, 4, 2);
+            yield return new WaitForSeconds(.25f);
+            Assert.That(Vector3.Distance(_player.transform.position, start), Is.LessThan(.05f));
+            Receive(Vector2.zero, 5, 5);
+            yield return new WaitForSeconds(.25f);
+            Assert.That(_player.transform.position.y - start.y, Is.GreaterThan(.8f));
+        }
+
+        [UnityTest]
+        public IEnumerator RouteMissLandsOnShelfAndCanBeCarriedOut()
+        {
+            var fruit = Seed();
+            var body = fruit.GetComponent<Rigidbody>();
+            body.position = new Vector3(17.3f, 3.5f, 0);
+            yield return new WaitForSeconds(1f);
+            Assert.That(body.position.y, Is.EqualTo(0.8f).Within(0.04f));
+            PlacePlayer(new Vector3(17.3f, 1.59f, 0.7f), Vector3.back);
+            yield return new WaitForFixedUpdate();
+            Grab();
+            Assert.That(body.isKinematic, Is.True);
+            yield return Walk(new Vector2(17.3f, 12), new Vector2(13, 12));
+            Assert.That(Seed(), Is.EqualTo(fruit));
+            Assert.That(body.isKinematic, Is.True);
+            Assert.That(_player.transform.position.y, Is.InRange(1.48f, 1.62f));
+        }
+
+        [UnityTest]
+        public IEnumerator RouteFinsOpenTheHighStep()
+        {
+            yield return Absorb(SelectTrait(Spores().First(), "RushFins"));
+            PlacePlayer(new Vector3(32.9f, 1.6f, 0), Vector3.right);
+            yield return new WaitForSeconds(.3f);
+            var controller = _player.GetComponent("NetworkPlayerController");
+            var move = controller.GetType().GetMethod("RequestMove", BindingFlags.Instance | BindingFlags.NonPublic);
+            move.Invoke(controller, new object[] { Vector2.right, false, true });
+            yield return new WaitForSeconds(.79f);
+            move.Invoke(controller, new object[] { Vector2.zero, false, false });
+            yield return new WaitForSeconds(.4f);
+            Assert.That(Position().x, Is.GreaterThan(34.4f));
+            Assert.That(_player.transform.position.y, Is.InRange(3f, 3.2f));
+        }
+
+        [UnityTest]
+        public IEnumerator RouteFruitLostAtSeaReturnsWithSameIdentity()
+        {
+            var fruit = Seed();
+            var id = fruit.NetworkObjectId;
+            var body = fruit.GetComponent<Rigidbody>();
+            body.position = new Vector3(1, -6, -12);
+            body.linearVelocity = Vector3.forward * 6f;
+            yield return new WaitForSeconds(.8f);
+            Assert.That(Seed().NetworkObjectId, Is.EqualTo(id));
+            Assert.That(Vector3.Distance(body.position, new Vector3(37.4f, 2.35f, 0)), Is.LessThan(.05f));
+            Assert.That(body.linearVelocity.magnitude, Is.LessThan(.1f));
+            Assert.That(body.isKinematic, Is.False);
         }
 
         [UnityTest]
         public IEnumerator HostJumpBlendsBackToASupportedLanding()
         {
             var controller = _player.GetComponent("NetworkPlayerController");
-            var move = controller.GetType().GetMethod("MoveRpc", BindingFlags.Instance | BindingFlags.NonPublic);
+            var move = controller.GetType().GetMethod("RequestMove", BindingFlags.Instance | BindingFlags.NonPublic);
             var animator = _player.GetComponentInChildren<Animator>();
             var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
             Assert.That(_player.GetComponent<Unity.Netcode.Components.NetworkAnimator>().Animator, Is.EqualTo(animator));
@@ -168,8 +1062,10 @@ namespace SporeSlop.Tests.PlayMode
         {
             var movement = _player.GetComponent("PlayerMovement");
             var controller = _player.GetComponent("NetworkPlayerController");
-            var sendMove = controller.GetType().GetMethod("MoveRpc", BindingFlags.Instance | BindingFlags.NonPublic);
+            var sendMove = controller.GetType().GetMethod("RequestMove", BindingFlags.Instance | BindingFlags.NonPublic);
             var fill = Bar("Stamina");
+            var animator = _player.GetComponentInChildren<Animator>();
+            Assert.That(animator.GetFloat("Exertion"), Is.Zero);
             float maximum = Value(movement, "MaxStamina");
             Assert.That(Value(movement, "CurrentStamina"), Is.EqualTo(maximum));
             Assert.That(fill.anchorMax.x, Is.EqualTo(1f));
@@ -182,11 +1078,13 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(Value(movement, "TargetMoveSpeed"), Is.EqualTo(Value(movement, "SprintSpeed")));
             yield return Until(() => fill.anchorMax.x == 0f, "Stamina reaches zero");
             Assert.That(Value(movement, "CurrentStamina"), Is.Zero);
+            Assert.That(animator.GetFloat("Exertion"), Is.EqualTo(1f));
             Assert.That(Value(movement, "TargetMoveSpeed"), Is.EqualTo(Value(movement, "WalkSpeed")));
 
             sendMove.Invoke(controller, new object[] { Vector2.zero, true, false });
             yield return Until(() => fill.anchorMax.x == 1f, "Rest fills the host's HUD bar");
             Assert.That(Value(movement, "CurrentStamina"), Is.EqualTo(maximum));
+            Assert.That(animator.GetFloat("Exertion"), Is.Zero);
         }
 
         [UnityTest]
@@ -224,7 +1122,9 @@ namespace SporeSlop.Tests.PlayMode
             float fullSatiety = Value(vitals, "MaxSatiety");
 
             Assert.That(panel.gameObject.activeSelf, Is.False);
-            yield return Until(() => satiety.anchorMax.x < 1f, "Hunger drains satiety");
+            Assert.That(Value(vitals, "Satiety"), Is.EqualTo(fullSatiety), "Passive hunger is suspended until food is playable");
+            SetRate(vitals, "hungerPerSecond", 1f);
+            yield return Until(() => satiety.anchorMax.x < 1f, "Explicitly enabled hunger drains satiety");
             Assert.That(Value(vitals, "Health"), Is.EqualTo(fullHp));
             SetRate(vitals, "hungerPerSecond", 0f);
             yield return TogglePanel();
@@ -250,11 +1150,21 @@ namespace SporeSlop.Tests.PlayMode
 
             SetRate(vitals, "starvationDamagePerSecond", 1000f);
             removeFood.onClick.Invoke();
-            yield return Until(() => health.anchorMax.x == 0f, "Starvation stops at zero HP");
-            Assert.That(Value(vitals, "Health"), Is.Zero);
-            yield return TogglePanel();
+            var oldBody = _player.GetComponent<NetworkObject>();
+            var genes = _player.GetComponent("NetworkGenes");
+            var id = genes.GetType().GetProperty("CreatureId");
+            var previousId = id.GetValue(genes);
+            yield return Until(() => _network.LocalClient.PlayerObject != null &&
+                _network.LocalClient.PlayerObject != oldBody, "Starvation starts a new line");
+            _player = _network.LocalClient.PlayerObject.gameObject;
+            yield return null;
+            var founder = _player.GetComponent("NetworkGenes");
+            Assert.That(id.GetValue(founder), Is.Not.EqualTo(previousId));
+            Assert.That(founder.GetType().GetProperty("Generation").GetValue(founder), Is.EqualTo(1));
+            Assert.That(Value(_player.GetComponent("CreatureVitals"), "Health"), Is.EqualTo(fullHp));
+            Assert.That(health.anchorMax.x, Is.EqualTo(1f));
             Assert.That(panel.gameObject.activeSelf, Is.False);
-            Assert.That(input.enabled, Is.True);
+            Assert.That(((Behaviour)_player.GetComponent("LocalPlayerInput")).enabled, Is.True);
         }
 
         RectTransform Bar(string name) => (RectTransform)_hud.Find(name + "/Track/Fill");
@@ -289,6 +1199,7 @@ namespace SporeSlop.Tests.PlayMode
         [UnityTearDown]
         public IEnumerator StopRun()
         {
+            Environment.SetEnvironmentVariable(ProfileOverride, _oldProfileDirectory);
             if (_keyboard != null)
                 InputSystem.RemoveDevice(_keyboard);
             if (_network != null)
@@ -302,6 +1213,8 @@ namespace SporeSlop.Tests.PlayMode
             Application.runInBackground = _runInBackground;
             if (_scene.IsValid() && _scene.isLoaded)
                 yield return SceneManager.UnloadSceneAsync(_scene);
+            if (System.IO.Directory.Exists(_testDirectory))
+                System.IO.Directory.Delete(_testDirectory, true);
         }
     }
 }

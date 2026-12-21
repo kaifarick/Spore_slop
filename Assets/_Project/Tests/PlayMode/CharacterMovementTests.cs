@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections;
 using NUnit.Framework;
+using SporeSlop.Genetics;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -59,9 +60,425 @@ namespace SporeSlop.Tests.PlayMode
 
         void Jump() => _movement.GetType().GetMethod("TryJump").Invoke(_movement, null);
         bool Grounded => (bool)_movement.GetType().GetProperty("IsGrounded").GetValue(_movement);
+        AudioSource Speaker(string part) => _animator.transform.Find("Plyukh " + part).GetComponent<AudioSource>();
         float Height => _player.transform.position.y - _start.y;
         float HandSpan => Vector3.Distance(_animator.GetBoneTransform(HumanBodyBones.LeftHand).position,
             _animator.GetBoneTransform(HumanBodyBones.RightHand).position);
+
+        [UnityTest]
+        public IEnumerator FlatSprintStopsAtTheSameDistanceAcrossFrameRates()
+        {
+            foreach (float step in new[] { 0.01f, 0.02f, 0.04f })
+            {
+                Time.captureDeltaTime = step;
+                var runner = SpawnPlayer(_start + Vector3.right * (step * 150f), Quaternion.identity);
+                var motor = runner.GetComponent("PlayerMovement");
+                var input = motor.GetType().GetMethod("SetWorldMoveInput");
+                input.Invoke(motor, new object[] { Vector2.up, true });
+                yield return new WaitForSeconds(0.65f);
+                float start = runner.transform.position.z;
+                input.Invoke(motor, new object[] { Vector2.zero, false });
+                yield return new WaitForSeconds(0.45f);
+                float distance = runner.transform.position.z - start;
+                Debug.Log($"[Locomotion] dt={step:F3} sprint stop={distance:F3}");
+                Assert.That(distance, Is.EqualTo(7f * 7f / (2f * 27f)).Within(0.015f));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator StrideMatchesTravelAndStature()
+        {
+            var look = _animator.GetComponent("PlyukhAppearance");
+            var apply = look.GetType().GetMethod("Apply");
+            float previous = 0f;
+            foreach (var sample in new[] { (0.175f, 1f), (1f, 1.25f), (1f, 1f), (1f, 0.8f) })
+            {
+                var (input, size) = sample;
+                apply.Invoke(look, new object[] { size, 0f, 0f, 0f, 0f });
+                Move(Vector2.up * input);
+                yield return new WaitForSeconds(0.25f);
+                float start = _animator.GetCurrentAnimatorStateInfo(0).normalizedTime;
+                float z = _player.transform.position.z;
+                for (int i = 0; i < 30; i++)
+                    yield return null;
+                float rate = 2f * (_animator.GetCurrentAnimatorStateInfo(0).normalizedTime - start) / 0.6f;
+                Debug.Log($"[Locomotion] input={input:F3} stature={size:F2} steps/s={rate:F2}");
+                Assert.That(_player.transform.position.z - z, Is.EqualTo(4f * input * 0.6f).Within(0.02f));
+                Assert.That(rate, Is.GreaterThan(previous + 0.2f));
+                if (input < 1f)
+                    Assert.That(rate, Is.InRange(1.4f, 2.2f));
+                else if (size == 1f)
+                    Assert.That(rate, Is.InRange(3f, 3.8f));
+                previous = rate;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator EmptyInteractLeavesTheWalkingPoseAlone()
+        {
+            var grab = _player.GetComponent("PlayerGrab");
+            var interact = grab.GetType().GetMethod("Interact");
+            int layer = _animator.GetLayerIndex("UpperBody");
+            for (int i = 0; i < 95; i++)
+            {
+                if (i == 15)
+                    Move(Vector2.up);
+                if (i == 0 || i == 35 || i == 47)
+                    interact.Invoke(grab, null);
+                yield return null;
+                Assert.That(_animator.GetBool("IsHolding"), Is.False);
+                Assert.That(_animator.GetLayerWeight(layer), Is.Zero);
+            }
+            Assert.That(_player.transform.position.z - _start.z, Is.GreaterThan(5f));
+        }
+
+        [UnityTest]
+        public IEnumerator OnlyAVisiblePasserGetsTheReadyGesture()
+        {
+            var grab = _player.GetComponent("PlayerGrab");
+            var interact = grab.GetType().GetMethod("Interact");
+            var sender = SpawnPasser();
+            var wall = Block("Partition", _start + Vector3.forward * 1.5f, new Vector3(3f, 3f, 0.1f));
+            Physics.SyncTransforms();
+            interact.Invoke(grab, null);
+            yield return new WaitForSeconds(0.16f);
+            Assert.That(_animator.GetBool("IsHolding"), Is.False);
+            wall.enabled = false;
+            interact.Invoke(grab, null);
+            yield return new WaitForSeconds(0.16f);
+            Assert.That(_animator.GetBool("IsHolding"), Is.True);
+            Assert.That(grab.GetType().GetProperty("Held").GetValue(grab), Is.Null);
+            yield return new WaitForSeconds(0.7f);
+            Assert.That(_animator.GetLayerWeight(_animator.GetLayerIndex("UpperBody")), Is.Zero);
+            sender.GetType().GetMethod("Interact").Invoke(sender, null);
+            interact.Invoke(grab, null);
+            yield return new WaitForSeconds(0.16f);
+            Assert.That(_animator.GetBool("IsHolding"), Is.False);
+        }
+
+        void UseGrebnik(ushort appearance, ushort inverse = 0, ushort strong = 0)
+        {
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/NetworkPlayer.prefab");
+            var genes = prefab.GetComponent("NetworkGenes");
+            var rules = genes.GetType().GetMethod("CreateRules", flags).Invoke(genes, null);
+            var look = _animator.GetComponent("PlyukhAppearance");
+            look.GetType().GetMethod("BindForm", flags).Invoke(look, new[] { "grebnik", rules });
+            look.GetType().GetMethod("Show", flags).Invoke(look, new object[] { rules, new BodyExpression(appearance, inverse, strong), 0f });
+        }
+
+        Transform Displayed(HumanBodyBones id)
+        {
+            var name = _animator.GetBoneTransform(id).name;
+            var skin = System.Array.Find(_animator.GetComponentsInChildren<SkinnedMeshRenderer>(),
+                s => s.name == "Plyukh Skin");
+            return System.Array.Find(skin.bones, bone => bone.name == "Skin " + name || bone.name == name);
+        }
+
+        [UnityTest]
+        public IEnumerator ProportionsPreserveFootSupportAndHandContactWhileRunningAndThrowing() =>
+            CarryWithProportions(0, 0, 1.29f);
+
+        [UnityTest]
+        public IEnumerator VariationShortLimbsKeepHeavyPropAndFootContacts() =>
+            CarryWithProportions(480, 480, .69f);
+
+        [UnityTest]
+        public IEnumerator VariationLongLimbsKeepHeavyPropAndFootContacts() =>
+            CarryWithProportions(0, 480, 1.41f);
+
+        IEnumerator CarryWithProportions(ushort inverse, ushort strong, float headScale)
+        {
+            UseGrebnik(511, inverse, strong);
+            yield return null;
+            var skin = Displayed(HumanBodyBones.Head);
+            Assert.That(skin.localScale.x, Is.EqualTo(headScale).Within(.001f));
+            var walk = _player.GetComponent<CharacterController>();
+            var dims = (walk.radius, walk.height, walk.center);
+            var grab = _player.GetComponent("PlayerGrab");
+            var prop = PickUp(grab);
+            var mesh = prop.GetComponentInChildren<MeshRenderer>().transform;
+            yield return new WaitForSeconds(.52f);
+            Move(Vector2.up);
+            var wrist = Displayed(HumanBodyBones.RightHand);
+            var left = Displayed(HumanBodyBones.LeftHand);
+            var ankle = Displayed(HumanBodyBones.LeftFoot);
+            var other = Displayed(HumanBodyBones.RightFoot);
+            float worst = 0, elbowStep = 0;
+            var elbow = Displayed(HumanBodyBones.RightLowerArm);
+            var prev = elbow.position - _player.transform.position;
+            for (int i = 0; i < 80; i++)
+            {
+                yield return null;
+                Vector3 location = elbow.position - _player.transform.position;
+                elbowStep = Mathf.Max(elbowStep, Vector3.Distance(location, prev));
+                prev = location;
+                foreach (var hand in new[] { left, wrist })
+                {
+                    var v = Quaternion.Inverse(mesh.rotation) * (hand.position - mesh.position);
+                    worst = Mathf.Max(worst, Mathf.Abs((hand == left ? -v.x : v.x) - .3f));
+                }
+                Assert.That(Vector3.Distance(ankle.position, _animator.GetBoneTransform(HumanBodyBones.LeftFoot).position),
+                    Is.LessThan(.002f));
+                Assert.That(Vector3.Distance(other.position, _animator.GetBoneTransform(HumanBodyBones.RightFoot).position),
+                    Is.LessThan(.002f));
+            }
+            Debug.Log($"[Proportions] worst grip error={worst:F3} elbow step={elbowStep:F3}");
+            Assert.That(worst, Is.LessThan(.08f));
+            Assert.That(elbowStep, Is.LessThan(.13f));
+            grab.GetType().GetMethod("Throw").Invoke(grab, null);
+            yield return new WaitForSeconds(.65f);
+            Assert.That(prop.GetComponent<Rigidbody>().isKinematic, Is.False);
+            Assert.That((walk.radius, walk.height, walk.center), Is.EqualTo(dims));
+            Assert.That(Vector3.Distance(wrist.position, _animator.GetBoneTransform(HumanBodyBones.RightHand).position),
+                Is.GreaterThan(.06f));
+        }
+
+        [UnityTest]
+        public IEnumerator ProportionsSurviveRagdollAndRecoveryWithoutScalingRigidbodies()
+        {
+            UseGrebnik(480);
+            yield return PartialRagdollYieldsToFullRagdollAndRecovery();
+            Assert.That(_animator.GetBoneTransform(HumanBodyBones.Head).localScale, Is.EqualTo(Vector3.one));
+            Assert.That(Displayed(HumanBodyBones.Head).localScale.y, Is.EqualTo(1.29f).Within(.001f));
+            Assert.That(Displayed(HumanBodyBones.LeftLowerArm).GetComponent<Rigidbody>(), Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator ProportionsKeepRescueContactAndDoNotCreateHeavyState()
+        {
+            UseGrebnik(480);
+            yield return RescueAtHeight(1f, 1f);
+            var rescue = _player.GetComponent("LedgeRescue");
+            Assert.That(rescue.GetType().GetProperty("IsHeavy").GetValue(rescue), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator ProportionsKeepPassContacts()
+        {
+            UseGrebnik(480);
+            yield return Pass(true);
+            Assert.That(Vector3.Distance(Displayed(HumanBodyBones.RightHand).position,
+                _animator.GetBoneTransform(HumanBodyBones.RightHand).position), Is.LessThan(.002f));
+        }
+
+        [UnityTest]
+        public IEnumerator ProportionsKeepPickupInterruption()
+        {
+            UseGrebnik(480);
+            yield return InterruptedPickupRestoresTheFreePropAndReleasesTheHands();
+            Assert.That(Displayed(HumanBodyBones.LeftUpperArm).localScale.y, Is.EqualTo(1.3f).Within(.003f));
+        }
+
+        [UnityTest]
+        public IEnumerator ModularGrebnikCatchesPassFromOchre()
+        {
+            UseGrebnik(0);
+            yield return Pass(true);
+        }
+
+        [UnityTest]
+        public IEnumerator ModularGrebnikKeepsBothHandsOnPropWithTailAndCrest()
+        {
+            UseGrebnik(17);
+            yield return ScaledHandsStayOnThePassPropUntilRelease();
+        }
+
+        [UnityTest]
+        public IEnumerator ModularGrebnikAndOchreShareTurnJumpAndFootContacts() => CompareTraversal(0);
+
+        [UnityTest]
+        public IEnumerator ProportionsKeepTurnJumpAndFootContacts() => CompareTraversal(480);
+
+        [UnityTest]
+        public IEnumerator VariationShortLegsKeepTurnJumpAndFootContacts() => CompareTraversal(480, 480, 480);
+
+        [UnityTest]
+        public IEnumerator VariationShortArmsRemainAttachedOnRescue()
+        {
+            UseGrebnik(480, 32, 480);
+            yield return RescueAtHeight(1f, 1f);
+            Assert.That(_player.GetComponent("LedgeRescue").GetType().GetProperty("IsHeavy")
+                .GetValue(_player.GetComponent("LedgeRescue")), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator VariationMixedExtremesRecoverAfterRagdoll()
+        {
+            UseGrebnik(480, 96, 480);
+            yield return PartialRagdollYieldsToFullRagdollAndRecovery();
+            Assert.That(Displayed(HumanBodyBones.LeftUpperArm).localScale.y, Is.EqualTo(.69f).Within(.003f));
+            Assert.That(Displayed(HumanBodyBones.Head).localScale.y, Is.EqualTo(1.41f).Within(.001f));
+        }
+
+        IEnumerator CompareTraversal(ushort mask, ushort inverse = 0, ushort strong = 0)
+        {
+            UseGrebnik(mask, inverse, strong);
+            var other = SpawnPlayer(_start + Vector3.right * 3f, Quaternion.identity);
+            var ochre = other.GetComponentInChildren<Animator>();
+            var motor = other.GetComponent("PlayerMovement");
+            yield return new WaitForSeconds(.3f);
+            float peak = 0;
+            for (int i = 0; i < 95; i++)
+            {
+                var move = i < 18 ? Vector2.up : i < 68 ? Vector2.left : Vector2.zero;
+                Move(move);
+                motor.GetType().GetMethod("SetWorldMoveInput").Invoke(motor, new object[] { move, false });
+                if (i == 25)
+                {
+                    Jump();
+                    motor.GetType().GetMethod("TryJump").Invoke(motor, null);
+                }
+                yield return null;
+                peak = Mathf.Max(peak, _player.transform.position.y - _start.y);
+                Assert.That(Vector3.Distance(_player.transform.position + Vector3.right * 3f,
+                    other.transform.position), Is.LessThan(.02f));
+            }
+            Assert.That(peak, Is.GreaterThan(.85f));
+            Assert.That(Grounded, Is.True);
+            foreach (var foot in new[] { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot })
+                Assert.That(Displayed(foot).position.y,
+                    Is.EqualTo(ochre.GetBoneTransform(foot).position.y).Within(.045f));
+        }
+
+        [UnityTest]
+        public IEnumerator ScaledHandsStayOnThePassPropUntilRelease()
+        {
+            var look = _animator.GetComponent("PlyukhAppearance");
+            var apply = look.GetType().GetMethod("Apply");
+            var grab = _player.GetComponent("PlayerGrab");
+            var prop = PickUp(grab);
+            Transform mesh = prop.GetComponentInChildren<MeshRenderer>().transform;
+            int layer = _animator.GetLayerIndex("UpperBody");
+            yield return null;
+            yield return null;
+            Assert.That(_animator.GetLayerWeight(layer), Is.InRange(0.01f, 0.99f));
+            var left = _animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            var right = _animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            Move(Vector2.up);
+            foreach (float height in new[] { 1f, 0.8f, 1.25f })
+            {
+                apply.Invoke(look, new object[] { height, 1f, 0f, 0f, 0f });
+                yield return new WaitForSeconds(0.2f);
+                float error = 0f, leftLead = 0f, rightLead = 0f;
+                for (int i = 0; i < 40; i++)
+                {
+                    yield return null;
+                    float stride = Vector3.Dot(left.position - right.position, _animator.transform.forward);
+                    leftLead = Mathf.Max(leftLead, stride);
+                    rightLead = Mathf.Max(rightLead, -stride);
+                    foreach (var hand in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+                    {
+                        Vector3 wrist = _animator.GetBoneTransform(hand).position;
+                        Vector3 local = Quaternion.Inverse(mesh.rotation) * (wrist - mesh.position);
+                        float side = hand == HumanBodyBones.LeftHand ? -1f : 1f;
+                        error = Mathf.Max(error, Mathf.Abs(side * local.x - 0.3f),
+                            Mathf.Abs(local.y) - 0.3f, Mathf.Abs(local.z) - 0.3f);
+                    }
+                }
+                Debug.Log($"[Locomotion] stature={height:F2} worst wrist offset={error:F3} stride={leftLead:F3}/{rightLead:F3}");
+                Assert.That(error, Is.LessThan(0.08f));
+                Assert.That(Mathf.Min(leftLead, rightLead), Is.GreaterThan(0.3f), "Both feet must pass each other while carrying.");
+            }
+            grab.GetType().GetMethod("Interact").Invoke(grab, null);
+            yield return new WaitForSeconds(0.2f);
+            Assert.That(_animator.GetLayerWeight(layer), Is.Zero);
+            Assert.That(prop.GetComponent<Rigidbody>().isKinematic, Is.False);
+            yield return new WaitForSeconds(0.2f);
+            Assert.That(mesh.localPosition, Is.EqualTo(Vector3.zero));
+        }
+
+        [UnityTest]
+        public IEnumerator FloorPickupReachesBeforeLiftingAndFollowsTheThrow()
+        {
+            var grab = _player.GetComponent("PlayerGrab");
+            var hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
+            var left = _animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            var right = _animator.GetBoneTransform(HumanBodyBones.RightHand);
+            float rest = hips.position.y;
+            var prop = PickUp(grab, -0.78f);
+            var mesh = prop.GetComponentInChildren<MeshRenderer>().transform;
+            var body = prop.GetComponent<Rigidbody>();
+            Assert.That(body.isKinematic, Is.True);
+            yield return new WaitForSeconds(0.15f);
+            Assert.That(mesh.position.y, Is.InRange(0.28f, 0.36f));
+            Assert.That(rest - hips.position.y, Is.GreaterThan(0.22f));
+            Assert.That(left.position.x, Is.LessThan(mesh.position.x - 0.24f));
+            Assert.That(right.position.x, Is.GreaterThan(mesh.position.x + 0.24f));
+            Assert.That(Mathf.Max(left.position.y, right.position.y), Is.LessThan(0.65f));
+            yield return new WaitForSeconds(0.15f);
+            Assert.That(mesh.position.y, Is.InRange(0.5f, 1.07f));
+            yield return new WaitForSeconds(0.42f);
+            Assert.That(mesh.position.y, Is.InRange(1.05f, 1.26f));
+            float before = left.position.z;
+            grab.GetType().GetMethod("Throw").Invoke(grab, null);
+            Assert.That(body.isKinematic, Is.False);
+            Assert.That(prop.GetComponent<Collider>().enabled, Is.True);
+            yield return new WaitForSeconds(0.12f);
+            Assert.That(body.linearVelocity.z, Is.GreaterThan(8f));
+            Assert.That(left.position.z - before, Is.GreaterThan(0.19f));
+            Assert.That(mesh.localPosition, Is.EqualTo(Vector3.zero));
+            yield return new WaitForSeconds(0.35f);
+            Assert.That(_animator.GetLayerWeight(_animator.GetLayerIndex("UpperBody")), Is.Zero);
+            Assert.That(Vector3.Distance(_player.transform.position, _start), Is.LessThan(0.01f));
+        }
+
+        [UnityTest]
+        public IEnumerator HeavyPropLiftsLaterAndRestsLowerThanALightOne()
+        {
+            var other = SpawnPlayer(_start + Vector3.right * 4f, Quaternion.identity);
+            yield return new WaitForSeconds(0.2f);
+            var light = PickUp(_player.GetComponent("PlayerGrab"), -0.78f, 0.25f);
+            var heavy = PickUp(other.GetComponent("PlayerGrab"), -0.78f, 4f);
+            var a = light.GetComponentInChildren<MeshRenderer>().transform;
+            var b = heavy.GetComponentInChildren<MeshRenderer>().transform;
+            yield return new WaitForSeconds(0.32f);
+            Assert.That(a.position.y - b.position.y, Is.GreaterThan(0.12f));
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(a.position.y - b.position.y, Is.GreaterThan(0.055f));
+            Assert.That(light.transform.position.y, Is.EqualTo(heavy.transform.position.y).Within(0.01f));
+        }
+
+        [UnityTest]
+        public IEnumerator InterruptedPickupRestoresTheFreePropAndReleasesTheHands()
+        {
+            var grab = _player.GetComponent("PlayerGrab");
+            var prop = PickUp(grab, -0.78f);
+            var mesh = prop.GetComponentInChildren<MeshRenderer>().transform;
+            yield return new WaitForSeconds(0.1f);
+            ((Behaviour)grab).enabled = false;
+            Assert.That(prop.transform.parent, Is.Null);
+            Assert.That(prop.GetComponent<Rigidbody>().isKinematic, Is.False);
+            Assert.That(prop.GetComponent<Collider>().enabled, Is.True);
+            yield return new WaitForSeconds(0.2f);
+            Assert.That(mesh.position.y, Is.LessThan(0.37f), "Interrupting the reach must not lift the prop.");
+            yield return new WaitForSeconds(0.4f);
+            Assert.That(mesh.localPosition, Is.EqualTo(Vector3.zero));
+            Assert.That(_animator.GetLayerWeight(_animator.GetLayerIndex("UpperBody")), Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator RunningTouchdownKeepsAFootUnderTheBody()
+        {
+            Move(Vector2.up, true);
+            yield return new WaitForSeconds(0.6f);
+            var left = _animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            var right = _animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            Jump();
+            yield return new WaitForSeconds(0.4f);
+            Assert.That(Grounded, Is.False);
+            for (int i = 0; i < 30 && !Grounded; i++)
+                yield return null;
+            Assert.That(Grounded, Is.True);
+            float clearance = 0f;
+            for (int i = 0; i < 5; i++)
+            {
+                yield return null;
+                clearance = Mathf.Max(clearance, Mathf.Min(left.position.y, right.position.y));
+            }
+            Assert.That(clearance, Is.LessThan(0.23f), "Both ankles rose during the Air to Locomotion blend");
+        }
 
         [UnityTest]
         public IEnumerator SprintBrakesAndReverses()
@@ -75,7 +492,10 @@ namespace SporeSlop.Tests.PlayMode
             {
                 yield return null;
                 furthest = Mathf.Max(furthest, _player.transform.position.z);
+                if (i == 2)
+                    Assert.That(Vector3.Angle(Vector3.forward, _animator.transform.forward), Is.LessThan(35f));
             }
+            Assert.That(Vector3.Angle(Vector3.back, _animator.transform.forward), Is.LessThan(5f));
             float reversal = furthest - start;
             float coastStart = _player.transform.position.z;
             Move(Vector2.zero);
@@ -255,15 +675,24 @@ namespace SporeSlop.Tests.PlayMode
         [UnityTest]
         public IEnumerator PreparedCatchAvoidsStagger() => Pass(true);
 
-        GameObject PickUp(Component grab)
+        GameObject PickUp(Component grab, float verticalOffset = 0f, float mass = 1f)
         {
             var prop = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/TestProp.prefab"),
-                grab.transform.position + grab.transform.forward * 0.7f, Quaternion.identity);
+                grab.transform.position + grab.transform.forward * 0.7f + Vector3.up * verticalOffset, Quaternion.identity);
+            prop.GetComponent<Rigidbody>().mass = mass;
             SceneManager.MoveGameObjectToScene(prop, _scene);
             Physics.SyncTransforms();
             grab.GetType().GetMethod("Interact").Invoke(grab, null);
             Assert.That(grab.GetType().GetProperty("Held").GetValue(grab), Is.Not.Null);
             return prop;
+        }
+
+        Component SpawnPasser()
+        {
+            var sender = SpawnPlayer(_player.transform.position + Vector3.forward * 3f, Quaternion.Euler(0, 180, 0));
+            var grab = sender.GetComponent("PlayerGrab");
+            PickUp(grab);
+            return grab;
         }
 
         IEnumerator Pass(bool ready)
@@ -290,10 +719,12 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(sender.transform.position.z, Is.EqualTo(3f).Within(0.01f));
             if (ready)
             {
+                Assert.That(Speaker("Body").clip, Is.Null, "A clean catch is not a hit.");
                 Assert.That(held.GetValue(receive), Is.SameAs(prop.GetComponent("Grabbable")));
                 Assert.That(shift, Is.EqualTo(0f).Within(0.01f));
                 yield break;
             }
+            Assert.That(Speaker("Body").clip.name, Is.EqualTo("Prop"));
             Assert.That(shift, Is.InRange(0.2f, 0.29f));
             Assert.That(peak - hand.position.y, Is.GreaterThan(0.28f));
             Assert.That(hips.position.y - low, Is.GreaterThan(0.07f));
@@ -398,9 +829,24 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator LedgeBumpCanBeRescuedWithInteract()
+        public IEnumerator LedgeBumpCanBeRescuedWithInteract() => RescueAtHeight(1f, 1f);
+
+        [UnityTest]
+        public IEnumerator SmallHelperCanReachLargePartner() => RescueAtHeight(0.8f, 1.25f);
+
+        [UnityTest]
+        public IEnumerator LargeHelperCanReachSmallPartner() => RescueAtHeight(1.25f, 0.8f);
+
+        IEnumerator RescueAtHeight(float helper, float hanging)
         {
             var other = StartLedgeBump();
+            void SetHeight(GameObject player, float value)
+            {
+                var look = player.GetComponentInChildren<Animator>().GetComponent("PlyukhAppearance");
+                look.GetType().GetMethod("Apply").Invoke(look, new object[] { value, 0f, 0f, 0f, 0f });
+            }
+            SetHeight(_player, helper);
+            SetHeight(other, hanging);
             yield return StopAfterContact(other);
             Debug.Log($"[Locomotion] ledge contact runner={_player.transform.position.z:F3} target={other.transform.position:F3}");
             Assert.That(other.transform.position.z, Is.GreaterThan(3.25f));
@@ -408,19 +854,20 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(RescuePhase(other), Is.EqualTo("Hanging"));
             var rig = other.GetComponentInChildren<Animator>();
             var palm = rig.GetBoneTransform(HumanBodyBones.RightHand);
+            Debug.Log($"[Locomotion] hanging={hanging:F2} wrist above lip={palm.position.y:F3}");
             Assert.That(palm.position.y, Is.EqualTo(0f).Within(0.13f));
             var grab = _player.GetComponent("PlayerGrab");
             grab.GetType().GetMethod("Interact").Invoke(grab, null);
             Assert.That(RescuePhase(other), Is.EqualTo("Climbing"));
             Assert.That(RescuePhase(_player), Is.EqualTo("Helping"));
             float gap = float.PositiveInfinity;
+            var visibleHand = Displayed(HumanBodyBones.LeftHand);
             for (int i = 0; i < 60; i++)
             {
                 yield return null;
-                gap = Mathf.Min(gap, Vector3.Distance(_animator.GetBoneTransform(HumanBodyBones.LeftHand).position,
-                    palm.position));
+                gap = Mathf.Min(gap, Vector3.Distance(visibleHand.position, palm.position));
             }
-            Debug.Log($"[Locomotion] rescue grip distance={gap:F3} returned={other.transform.position:F3}");
+            Debug.Log($"[Locomotion] helper={helper:F2} rescue grip distance={gap:F3} returned={other.transform.position:F3}");
             Assert.That(gap, Is.LessThan(0.21f));
             Assert.That(RescuePhase(other), Is.EqualTo("Free"));
             Assert.That(RescuePhase(_player), Is.EqualTo("Free"));
@@ -848,6 +1295,49 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator LateEdgeJumpUsesOneBoundedAllowance()
+        {
+            SetEdge(2f);
+            Move(Vector2.up, true);
+            for (int i = 0; i < 40 && Grounded; i++)
+                yield return null;
+            Assert.That(Grounded, Is.False);
+            for (int i = 0; i < 6; i++)
+                yield return null;
+
+            // At 50 Hz the last support was 140 ms ago. Normal local grace is over.
+            Jump();
+            yield return null;
+            var capsule = _player.GetComponent<CharacterController>();
+            Assert.That(capsule.velocity.y, Is.LessThan(0));
+            var request = _movement.GetType().GetMethod("QueueJump",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            request.Invoke(_movement, new object[] { .16f });
+            yield return null;
+            Assert.That(capsule.velocity.y, Is.GreaterThan(5f));
+            float rising = capsule.velocity.y;
+            request.Invoke(_movement, new object[] { .16f });
+            yield return null;
+            Assert.That(capsule.velocity.y, Is.LessThan(rising));
+        }
+
+        [UnityTest]
+        public IEnumerator LateEdgeJumpCannotSaveADeepFall()
+        {
+            SetEdge(2f);
+            Move(Vector2.up, true);
+            for (int i = 0; i < 40 && Grounded; i++)
+                yield return null;
+            Assert.That(Grounded, Is.False);
+            yield return new WaitForSeconds(.25f);
+            _movement.GetType().GetMethod("QueueJump",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(_movement, new object[] { 10f });
+            yield return null;
+            Assert.That(_player.GetComponent<CharacterController>().velocity.y, Is.LessThan(0));
+        }
+
+        [UnityTest]
         public IEnumerator SprintPastLedgeCanStillJump()
         {
             SetEdge(2f);
@@ -1032,6 +1522,481 @@ namespace SporeSlop.Tests.PlayMode
             Jump();
             yield return new WaitForSeconds(0.2f);
             Assert.That(Grounded, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator PlyukhSoundFollowsFootTransfersAndStopsInAir()
+        {
+            var feet = Speaker("Feet");
+            yield return new WaitForSeconds(0.8f);
+            Assert.That(feet.clip, Is.Null);
+            Move(Vector2.up * 0.42f);
+            int steps = 0;
+            AudioClip last = null;
+            for (int i = 0; i < 110; i++)
+            {
+                yield return null;
+                if (feet.clip == last) continue;
+                last = feet.clip;
+                Assert.That(last.name, Does.StartWith("Step"));
+                steps++;
+            }
+            Assert.That(steps, Is.InRange(3, 5));
+            Jump();
+            yield return new WaitForSeconds(0.12f);
+            Assert.That(Grounded, Is.False);
+            last = feet.clip;
+            for (int i = 0; i < 18; i++)
+            {
+                yield return null;
+                Assert.That(feet.clip, Is.SameAs(last));
+            }
+            Move(Vector2.zero);
+            yield return new WaitForSeconds(0.68f);
+            Assert.That(Grounded, Is.True);
+            Assert.That(feet.clip.name, Is.EqualTo("Landing"));
+        }
+
+        [UnityTest]
+        public IEnumerator PlyukhSoundAlternatesPantingThenReturnsToQuietBreaths()
+        {
+            var voice = Speaker("Voice");
+            var settings = new SerializedObject(_movement);
+            settings.FindProperty("sprintDrainPerSecond").floatValue = 100f;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            Move(Vector2.up, true);
+            yield return new WaitForSeconds(1.1f);
+            Move(Vector2.zero);
+            yield return new WaitForSeconds(0.62f);
+            bool inhale = false, exhale = false;
+            for (int i = 0; i < 65; i++)
+            {
+                yield return null;
+                if (voice.clip == null) continue;
+                inhale |= voice.clip.name.StartsWith("PantIn") && voice.volume > 0.12f;
+                exhale |= voice.clip.name.StartsWith("PantOut") && voice.volume > 0.15f;
+            }
+            Assert.That(inhale && exhale, Is.True);
+            yield return new WaitForSeconds(6f);
+            Assert.That(voice.volume, Is.LessThan(0.15f));
+            Assert.That(voice.clip.name, Does.Not.StartWith("Pant"));
+            ((Behaviour)_animator.GetComponent("PlyukhSound")).enabled = false;
+            yield return new WaitForSeconds(2f);
+            Assert.That(voice.clip, Is.Null);
+            Assert.That(Speaker("Feet").clip, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator PlyukhSoundStartlesOncePerLedgeApproach()
+        {
+            var voice = Speaker("Voice");
+            SetEdge(0.25f);
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(voice.clip.name, Does.StartWith("Startle"));
+            voice.clip = null;
+            yield return new WaitForSeconds(1.6f);
+            Assert.That(voice.clip, Is.Null, "No repeated cry while balancing.");
+            SetEdge(15f);
+            yield return new WaitForSeconds(0.55f);
+            SetEdge(0.25f);
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(voice.clip.name, Does.StartWith("Startle"));
+        }
+
+        [UnityTest]
+        public IEnumerator PlyukhCatchesHisBreathAfterExhaustionAndStandsUpGradually()
+        {
+            _floor.size = new Vector3(20f, 1f, 120f);
+            var skin = System.Array.Find(_animator.GetComponentsInChildren<SkinnedMeshRenderer>(), s => s.enabled);
+            int chest = skin.sharedMesh.GetBlendShapeIndex("Inhale");
+            int gills = skin.sharedMesh.GetBlendShapeIndex("GillHigh");
+            var head = _animator.GetBoneTransform(HumanBodyBones.Head);
+            var hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
+            float rest = head.position.y;
+            Move(Vector2.up, true);
+            yield return new WaitForSeconds(6.9f);
+            Assert.That(_animator.GetFloat("Exertion"), Is.EqualTo(1f));
+            Move(Vector2.zero);
+            yield return new WaitForSeconds(0.62f);
+            Vector3 stop = _player.transform.position;
+            float low = rest, peakGills = 0f, recovery = 0f, peakPitch = 0f, sway = 0f;
+            int breaths = 0;
+            bool rising = false;
+            for (int i = 0; i < 300; i++)
+            {
+                yield return null;
+                float inhale = skin.GetBlendShapeWeight(chest);
+                if (i < 136 && inhale > 75f && !rising)
+                {
+                    breaths++;
+                    rising = true;
+                }
+                if (inhale < 25f)
+                    rising = false;
+                if (i < 65)
+                {
+                    low = Mathf.Min(low, head.position.y);
+                    peakPitch = Mathf.Max(peakPitch, -head.forward.y);
+                    peakGills = Mathf.Max(peakGills, skin.GetBlendShapeWeight(gills));
+                    sway = Mathf.Max(sway, Mathf.Abs(hips.position.x - stop.x));
+                }
+                if (i == 80)
+                    recovery = _animator.GetFloat("Exertion");
+                if (i > 240)
+                {
+                    Assert.That(head.position.y, Is.EqualTo(rest).Within(0.055f));
+                    Assert.That(skin.GetBlendShapeWeight(gills), Is.LessThan(46f));
+                }
+            }
+            Debug.Log($"[Recovery] breaths={breaths} gills={peakGills:F1} dip={rest-low:F3} sway={sway:F3} intermediate={recovery:F2}");
+            Assert.That(breaths, Is.InRange(2, 4));
+            Assert.That(peakGills, Is.GreaterThan(80f));
+            Assert.That(rest - low, Is.InRange(0.12f, 0.26f));
+            Assert.That(peakPitch, Is.GreaterThan(0.22f));
+            Assert.That(sway, Is.LessThan(0.035f));
+            Assert.That(recovery, Is.InRange(0.25f, 0.75f));
+            Assert.That(_animator.GetFloat("Exertion"), Is.Zero);
+            Assert.That(Vector3.Distance(_player.transform.position, stop), Is.LessThan(0.002f));
+        }
+
+        [UnityTest]
+        public IEnumerator PlyukhCanCatchMoveAndJumpWhileOutOfBreath()
+        {
+            var settings = new SerializedObject(_movement);
+            settings.FindProperty("sprintDrainPerSecond").floatValue = 100f;
+            settings.FindProperty("restRecoveryPerSecond").floatValue = 5f;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            Move(Vector2.up);
+            yield return new WaitForSeconds(0.4f);
+            Assert.That(_animator.GetFloat("Exertion"), Is.Zero);
+            Move(Vector2.up, true);
+            yield return new WaitForSeconds(1.1f);
+            Move(Vector2.zero);
+            yield return new WaitForSeconds(0.8f);
+            var head = _animator.GetBoneTransform(HumanBodyBones.Head);
+            float tired = head.position.y;
+            SpawnPasser();
+            var grab = _player.GetComponent("PlayerGrab");
+            grab.GetType().GetMethod("Interact").Invoke(grab, null);
+            yield return new WaitForSeconds(0.2f);
+            Assert.That(_animator.GetBool("IsHolding"), Is.True);
+            Assert.That(head.position.y, Is.GreaterThan(tired + 0.035f));
+            yield return new WaitForSeconds(0.95f);
+            Assert.That(_animator.GetBool("IsHolding"), Is.False);
+            Assert.That(_animator.GetFloat("Exertion"), Is.GreaterThan(0.8f));
+            Move(Vector2.left);
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(_player.GetComponent<CharacterController>().velocity.x, Is.LessThan(-3f));
+            Jump();
+            yield return new WaitForSeconds(0.16f);
+            Assert.That(Grounded, Is.False);
+            var skin = System.Array.Find(_animator.GetComponentsInChildren<SkinnedMeshRenderer>(), s => s.enabled);
+            Assert.That(skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex("Inhale")), Is.Zero);
+            Move(Vector2.zero);
+            yield return new WaitForSeconds(1.5f);
+            Assert.That(Grounded, Is.True);
+            Assert.That(_animator.GetFloat("Exertion"), Is.GreaterThan(0.75f));
+        }
+
+        [UnityTest]
+        public IEnumerator PlyukhBreathesAndUnloadsEachHeelWithoutChangingMutations()
+        {
+            var skin = System.Array.Find(_animator.GetComponentsInChildren<SkinnedMeshRenderer>(), s => s.enabled);
+            var look = _animator.GetComponent("PlyukhAppearance");
+            look.GetType().GetMethod("Apply").Invoke(look, new object[] { 1f, 0f, 0f, 0.6f, 1f });
+            float Shape(string key) => skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex(key));
+            Transform hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
+            Transform left = _animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            Transform right = _animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            Vector3 l = left.position, r = right.position;
+            float inhale = 0f, exhale = 100f, leftUp = 0f, rightUp = 0f, drift = 0f, gills = 0f;
+            for (int i = 0; i < 261; i++)
+            {
+                yield return null;
+                inhale = Mathf.Max(inhale, Shape("Inhale"));
+                exhale = Mathf.Min(exhale, Shape("Inhale"));
+                gills = Mathf.Max(gills, Shape("GillHigh"));
+                float shift = hips.position.x - _start.x;
+                if (shift > 0.045f)
+                    leftUp = Mathf.Max(leftUp, left.position.y - l.y);
+                if (shift < -0.045f)
+                    rightUp = Mathf.Max(rightUp, right.position.y - r.y);
+                drift = Mathf.Max(drift, Mathf.Min(Vector3.Distance(left.position, l), Vector3.Distance(right.position, r)));
+            }
+            Debug.Log($"[Idle] inhale={exhale:F1}..{inhale:F1} gills={gills:F1} heel={leftUp:F3}/{rightUp:F3} support={drift:F3}");
+            Assert.That(inhale - exhale, Is.GreaterThan(90f));
+            Assert.That(gills, Is.InRange(35f, 45f));
+            Assert.That(Mathf.Min(leftUp, rightUp), Is.GreaterThan(0.022f));
+            Assert.That(drift, Is.LessThan(0.025f));
+            Assert.That(Vector3.Distance(_player.transform.position, _start), Is.LessThan(0.002f));
+            SpawnPasser();
+            var grab = _player.GetComponent("PlayerGrab");
+            grab.GetType().GetMethod("Interact").Invoke(grab, null);
+            yield return new WaitForSeconds(0.18f);
+            Assert.That(_animator.GetBool("IsHolding"), Is.True);
+            Assert.That(Shape("Inhale") + Shape("GillHigh") + Shape("GillMid") + Shape("GillLow"), Is.Zero);
+            yield return new WaitForSeconds(0.98f);
+            Assert.That(_animator.GetBool("IsHolding"), Is.False);
+            Move(Vector2.up);
+            yield return new WaitForSeconds(0.28f);
+            Assert.That(Shape("Inhale") + Shape("GillHigh") + Shape("GillMid") + Shape("GillLow"), Is.Zero);
+            Assert.That(Shape("GillFan"), Is.EqualTo(100f));
+            Assert.That(Shape("Girth"), Is.EqualTo(60f).Within(0.01f));
+        }
+
+        [Test]
+        public void PlyukhGillNormalsStayLocalToEachPair()
+        {
+            var skin = System.Array.Find(_animator.GetComponentsInChildren<SkinnedMeshRenderer>(), s => s.enabled);
+            Mesh mesh = skin.sharedMesh;
+            var positions = new Vector3[mesh.vertexCount];
+            var normals = new Vector3[mesh.vertexCount];
+            foreach (string key in new[] { "GillHigh", "GillMid", "GillLow" })
+            {
+                int index = mesh.GetBlendShapeIndex(key);
+                Assert.That(index, Is.GreaterThanOrEqualTo(0));
+                mesh.GetBlendShapeFrameVertices(index, 0, positions, normals, null);
+                int changed = System.Array.FindAll(normals, n => n.sqrMagnitude > 0.0001f).Length;
+                Assert.That(changed, Is.InRange(1, mesh.vertexCount / 20), key + " should not relight the torso.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PlyukhNoticesAVisiblePartnerOnceAndKeepsFocusWhenFacesCross()
+        {
+            var skin = System.Array.Find(_animator.GetComponentsInChildren<SkinnedMeshRenderer>(), s => s.enabled);
+            float Shape(string key) => skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex(key));
+            var head = _animator.GetBoneTransform(HumanBodyBones.Head);
+            var wall = Block("Screen", _start + new Vector3(0.64f, 0f, 1.1f), new Vector3(1.1f, 3f, 0.15f));
+            var first = SpawnPlayer(_start + new Vector3(1.3f, 0f, 2.2f), Quaternion.identity);
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(Shape("GillHigh"), Is.LessThan(45f));
+            wall.enabled = false;
+            yield return new WaitForSeconds(0.16f);
+            Assert.That(Speaker("Voice").clip.name, Does.StartWith("Snuffle"));
+            Assert.That(Shape("GillHigh"), Is.GreaterThan(85f));
+            Assert.That(Shape("GillLow"), Is.LessThan(75f));
+            yield return new WaitForSeconds(0.14f);
+            Assert.That(Shape("GillLow"), Is.GreaterThan(85f));
+            yield return new WaitForSeconds(1.7f);
+            SpawnPlayer(_start + new Vector3(-1.28f, 0f, 2.14f), Quaternion.identity);
+            yield return new WaitForSeconds(0.45f);
+            Assert.That(head.forward.x, Is.GreaterThan(0.24f));
+            Assert.That(Shape("GillHigh"), Is.LessThan(45f), "No repeated flare while watching the same partner.");
+            first.SetActive(false);
+            yield return new WaitForSeconds(0.18f);
+            Assert.That(Shape("GillHigh"), Is.GreaterThan(85f));
+            yield return new WaitForSeconds(0.25f);
+            Assert.That(head.forward.x, Is.LessThan(-0.2f));
+            Jump();
+            yield return new WaitForSeconds(0.1f);
+            Assert.That(Shape("Inhale") + Shape("GillHigh") + Shape("GillMid") + Shape("GillLow"), Is.Zero);
+        }
+
+        static void SetLook(Animator rig, Vector3 shapes, Vector2 ornaments, bool react)
+        {
+            var look = rig.GetComponent("PlyukhAppearance");
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            if (react)
+                look.GetType().GetMethod("BeginGrowth", flags).Invoke(look, new object[] { shapes, ornaments, 0.65f });
+            look.GetType().GetMethod("SetTraits", flags).Invoke(look, new object[] { shapes, ornaments });
+        }
+
+        [UnityTest]
+        public IEnumerator MutationPoseChangesStrideOnEachRigWithoutMovingTheRoot()
+        {
+            var traits = new[] { (Vector3.zero, Vector2.zero), (Vector3.right, Vector2.zero),
+                (Vector3.up, Vector2.zero), (Vector3.forward, Vector2.zero),
+                (Vector3.zero, Vector2.right), (Vector3.zero, Vector2.up), (Vector3.one, Vector2.one) };
+            var rigs = new Animator[traits.Length];
+            var actors = new GameObject[rigs.Length];
+            var offsets = new Vector3[rigs.Length];
+            for (int i = 0; i < rigs.Length; ++i)
+            {
+                offsets[i] = Vector3.right * (2f * i - 6f);
+                actors[i] = SpawnPlayer(_start + offsets[i] + Vector3.forward * 3f, Quaternion.identity);
+                rigs[i] = actors[i].GetComponentInChildren<Animator>();
+                SetLook(rigs[i], traits[i].Item1, traits[i].Item2, false);
+                Assert.That(rigs[i].transform.Find("Plyukh Body").GetComponent<AudioSource>().clip, Is.Null,
+                    "A settled appearance must not replay the swallow");
+                var motor = actors[i].GetComponent("PlayerMovement");
+                motor.GetType().GetMethod("SetWorldMoveInput").Invoke(motor, new object[] { Vector2.up * 0.45f, false });
+            }
+            yield return new WaitForSeconds(0.5f);
+            Vector3 Bone(int i, HumanBodyBones id) => rigs[i].GetBoneTransform(id).position - offsets[i];
+            float arm = 0f, chin = 0f, belly = 0f, toe = 0f, shell = 0f, plant = 0f;
+            for (int n = 0; n < 72; ++n)
+            {
+                yield return null;
+                var foot = Bone(0, HumanBodyBones.LeftFoot);
+                for (int i = 1; i < rigs.Length; ++i)
+                {
+                    Assert.That(Vector3.Distance(actors[i].transform.position - offsets[i],
+                            actors[0].transform.position - offsets[0]),
+                        Is.LessThan(0.003f));
+                    if (foot.y < 0.16f)
+                        plant = Mathf.Max(plant, (foot - Bone(i, HumanBodyBones.LeftFoot)).magnitude);
+                }
+                arm = Mathf.Max(arm, Bone(1, HumanBodyBones.RightHand).x - Bone(0, HumanBodyBones.RightHand).x);
+                chin = Mathf.Max(chin, Quaternion.Angle(rigs[0].GetBoneTransform(HumanBodyBones.Head).rotation,
+                    rigs[2].GetBoneTransform(HumanBodyBones.Head).rotation));
+                belly = Mathf.Max(belly, Bone(0, HumanBodyBones.Hips).y - Bone(3, HumanBodyBones.Hips).y);
+                toe = Mathf.Max(toe, Bone(4, HumanBodyBones.LeftFoot).y - foot.y);
+                shell = Mathf.Max(shell, Bone(5, HumanBodyBones.Neck).z - Bone(0, HumanBodyBones.Neck).z);
+            }
+            Debug.Log($"[MutationPose] arm={arm:F3} chin={chin:F1} belly={belly:F3} toe={toe:F3} shell={shell:F3} plant={plant:F3}");
+            Assert.That(arm, Is.GreaterThan(0.045f));
+            Assert.That(chin, Is.GreaterThan(3f));
+            Assert.That(belly, Is.InRange(0.032f, 0.09f));
+            Assert.That(toe, Is.InRange(0.018f, 0.095f));
+            Assert.That(shell, Is.GreaterThan(0.025f));
+            Assert.That(plant, Is.LessThan(0.04f));
+        }
+
+        [UnityTest]
+        public IEnumerator MutationPoseLetsBothHandsGrabDuringTheRecoil()
+        {
+            SetLook(_animator, Vector3.right, Vector2.zero, true);
+            yield return new WaitForSeconds(0.31f);
+            var grab = _player.GetComponent("PlayerGrab");
+            var prop = PickUp(grab);
+            var mesh = prop.GetComponentInChildren<MeshRenderer>().transform;
+            Move(Vector2.up * 0.45f);
+            yield return new WaitForSeconds(0.3f);
+            // This overlaps the interval in which the unoccupied arms would lift to eye level.
+            for (int i = 0; i < 29; ++i)
+            {
+                yield return null;
+                foreach (var hand in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+                {
+                    Vector3 local = Quaternion.Inverse(mesh.rotation) * (_animator.GetBoneTransform(hand).position - mesh.position);
+                    Assert.That(local.x, Is.EqualTo(hand == HumanBodyBones.LeftHand ? -0.3f : 0.3f).Within(0.08f));
+                    Assert.That(Mathf.Max(Mathf.Abs(local.y), Mathf.Abs(local.z)), Is.LessThan(0.38f));
+                }
+            }
+            grab.GetType().GetMethod("Interact").Invoke(grab, null);
+            yield return new WaitForSeconds(0.45f);
+            Assert.That(prop.GetComponent<Rigidbody>().isKinematic, Is.False);
+            Assert.That(_animator.GetBool("IsHolding"), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator MutationPoseRaisesOnlyTheFreeHeelForFinsAndAnImpactOverridesTheSound()
+        {
+            var left = _animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            var right = _animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            var planted = left.position;
+            float start = right.position.y;
+            SetLook(_animator, Vector3.zero, Vector2.right, true);
+            yield return new WaitForSeconds(0.82f);
+            Assert.That(Speaker("Body").clip.name, Is.EqualTo("GrowFins"));
+            Assert.That(right.position.y - start, Is.InRange(0.032f, 0.1f));
+            Assert.That(Vector3.Distance(planted, left.position), Is.LessThan(0.035f));
+            _movement.GetType().GetMethod("HitByProp", System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Instance).Invoke(_movement, new object[] { Vector3.forward, 5f });
+            Assert.That(Speaker("Body").clip.name, Is.EqualTo("Prop"));
+            yield return new WaitForSeconds(0.32f);
+            Assert.That(right.position.y - start, Is.LessThan(0.03f));
+        }
+
+        [UnityTest]
+        public IEnumerator MutationPoseYieldsToJumpAndResumesWithoutASecondGulp()
+        {
+            SetLook(_animator, Vector3.forward, Vector2.zero, true);
+            yield return new WaitForSeconds(0.16f);
+            var speaker = Speaker("Body");
+            Assert.That(speaker.clip.name, Is.EqualTo("GrowBelly"));
+            speaker.Stop();
+            speaker.clip = null;
+            Jump();
+            Move(Vector2.up);
+            yield return new WaitForSeconds(0.22f);
+            Assert.That(Grounded, Is.False);
+            Assert.That(Height, Is.GreaterThan(0.4f));
+            var gait = _animator.GetComponent("PlyukhGait");
+            var drive = gait.GetType().GetProperty("GrowthInertia",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(drive.GetValue(gait), Is.EqualTo(0f));
+            yield return new WaitForSeconds(1.35f);
+            Assert.That(Grounded, Is.True);
+            Assert.That(_player.transform.position.z - _start.z, Is.GreaterThan(3f));
+            Assert.That(speaker.clip, Is.Null);
+            SetLook(_animator, Vector3.zero, Vector2.up, true);
+            Assert.That(speaker.clip.name, Is.EqualTo("GrowPlates"));
+            ((Behaviour)_animator.GetComponent("PlyukhSound")).enabled = false;
+            Assert.That(speaker.clip, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator PlyukhRollsOverBothFeetWithoutMovingTheController()
+        {
+            Vector3 spacing = Vector3.right * 6.28f;
+            Vector3 origin = _start + new Vector3(-3.14f, 0f, -3f);
+            // Both rigs must start the same clip on the same frame.
+            var live = SpawnPlayer(origin, Quaternion.identity);
+            var rig = live.GetComponentInChildren<Animator>();
+            var other = SpawnPlayer(origin + spacing, Quaternion.identity);
+            Animator reference = other.GetComponentInChildren<Animator>();
+            ((Behaviour)reference.GetComponent("PlyukhGait")).enabled = false;
+            yield return new WaitForSeconds(0.2f);
+            Vector2 walk = Vector2.up * 0.42f;
+            foreach (var actor in new[] { live, other })
+            {
+                var motor = actor.GetComponent("PlayerMovement");
+                motor.GetType().GetMethod("SetWorldMoveInput").Invoke(motor, new object[] {walk, false});
+            }
+            float left = 0f, right = 0f, twist = 0f, drift = 0f, arc = 0f;
+            for (int i = 0; i < 80; i++)
+            {
+                yield return null;
+                Assert.That(Vector3.Distance(live.transform.position + spacing, other.transform.position),
+                    Is.LessThan(0.002f));
+                if (i < 12)
+                    continue;
+                float sway = rig.GetBoneTransform(HumanBodyBones.Hips).position.x - origin.x;
+                left = Mathf.Min(left, sway);
+                right = Mathf.Max(right, sway);
+                var chest = rig.GetBoneTransform(HumanBodyBones.UpperChest);
+                twist = Mathf.Max(twist, Quaternion.Angle(chest.localRotation,
+                    reference.GetBoneTransform(HumanBodyBones.UpperChest).localRotation));
+                var foot = rig.GetBoneTransform(HumanBodyBones.LeftFoot);
+                var source = reference.GetBoneTransform(HumanBodyBones.LeftFoot);
+                Vector3 delta = foot.position + spacing - source.position;
+                if (source.position.y < 0.18f)
+                    drift = Mathf.Max(drift, delta.magnitude);
+                if (source.position.y > 0.26f)
+                    arc = Mathf.Max(arc, -delta.x);
+            }
+            Debug.Log($"[Gait] pelvis={left:F3}..{right:F3} chest={twist:F1} planted foot delta={drift:F3} swing={arc:F3}");
+            Assert.That(left, Is.LessThan(-0.045f));
+            Assert.That(right, Is.GreaterThan(0.045f));
+            Assert.That(twist, Is.InRange(4f, 16f));
+            Assert.That(drift, Is.LessThan(0.04f));
+            Assert.That(arc, Is.InRange(0.04f, 0.12f));
+        }
+
+        [UnityTest]
+        public IEnumerator PlyukhLooksTowardAPartnerThenReleasesTheGazeOnJump()
+        {
+            var skin = System.Array.Find(_animator.GetComponentsInChildren<SkinnedMeshRenderer>(), s => s.enabled);
+            float Eye(string key) => skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex(key));
+            Transform head = _animator.GetBoneTransform(HumanBodyBones.Head);
+            yield return new WaitForSeconds(0.15f);
+            var partner = SpawnPlayer(_start + new Vector3(1.7f, 0f, 2f), Quaternion.identity);
+            yield return new WaitForSeconds(0.08f);
+            float first = head.forward.x;
+            Assert.That(Eye("LookRight"), Is.GreaterThan(50f));
+            Assert.That(Eye("LookLeft"), Is.Zero);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(head.forward.x, Is.GreaterThan(first + 0.08f));
+            Assert.That(head.forward.x, Is.GreaterThan(0.3f));
+            Assert.That(_animator.transform.forward, Is.EqualTo(Vector3.forward));
+            partner.SetActive(false);
+            Jump();
+            yield return new WaitForSeconds(0.14f);
+            Assert.That(Grounded, Is.False);
+            Assert.That(Eye("LookRight") + Eye("LookLeft") + Eye("LookUp") + Eye("LookDown"), Is.Zero);
         }
 
         [UnityTest]

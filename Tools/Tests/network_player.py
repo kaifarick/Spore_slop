@@ -20,11 +20,13 @@ foreach (var obj in UnityEngine.Object.FindObjectsByType(nt, UnityEngine.FindObj
 {
     var t = ((UnityEngine.Component)obj).transform;
     var animator = t.GetComponentInChildren<UnityEngine.Animator>();
-    var clip = animator.GetCurrentAnimatorClipInfo(0).OrderByDescending(c => c.weight).FirstOrDefault().clip;
+    var clips = animator.GetCurrentAnimatorClipInfo(0);
+    var authored = animator.runtimeAnimatorController.animationClips;
+    float Weight(int index) => clips.Where(c => c.clip == authored[index]).Sum(c => c.weight);
     var eye = UnityEngine.Camera.main;
     var screen = eye.WorldToViewportPoint(t.position);
     players.Add(string.Join(";", nt.GetProperty("OwnerClientId").GetValue(obj), t.position.ToString("F3"),
-        t.Find("Visual").eulerAngles.y, animator.GetFloat("Speed"), System.Array.IndexOf(animator.runtimeAnimatorController.animationClips, clip),
+        t.Find("Visual").eulerAngles.y, animator.GetFloat("Speed"), Weight(1), Weight(2),
         ((UnityEngine.Behaviour)t.GetComponent("LocalPlayerInput")).enabled,
         t.GetComponent<UnityEngine.CharacterController>().enabled, follow == t.Find("CameraTarget"),
         screen.x > 0 && screen.x < 1 && screen.y > 0 && screen.y < 1 && screen.z > 0));
@@ -58,8 +60,8 @@ def check_characters(work, launch, command, evaluate, until, player_prop=False):
         focus, local, yaw, rows = evaluate(peer, "characters").split("|")
         players = {}
         for row in filter(None, rows.split("~")):
-            actor, pos, facing, speed, clip, inp, motor, camera, visible = row.split(";")
-            players[actor] = dict(pos=xyz(pos), facing=float(facing), speed=float(speed), clip=clip,
+            actor, pos, facing, speed, walk, run, inp, motor, camera, visible = row.split(";")
+            players[actor] = dict(pos=xyz(pos), facing=float(facing), speed=float(speed), walk=float(walk), run=float(run),
                                   input=inp == "True", motor=motor == "True", follow=camera == "True", visible=visible == "True")
         return dict(focus=focus, local=local, yaw=float(yaw), players=players)
 
@@ -89,6 +91,14 @@ def check_characters(work, launch, command, evaluate, until, player_prop=False):
     until(lambda: snapshot("host"), lambda s: len(s["players"]) == 1, "playing host")
     if player_prop:
         from network_player_prop import press, check_prop
+        # Isolate hand placement and late join from the trip to the far bank.
+        (work / "prop_setup.cs").write_text("""
+var body=UnityEngine.GameObject.Find("NetworkTestProp(Clone)").GetComponent<UnityEngine.Rigidbody>();
+body.position=new UnityEngine.Vector3(-.84f,.55f,0f);
+body.WakeUp();
+return true;
+""")
+        evaluate("host", "prop_setup")
         press(work, evaluate, "host", "E")
     processes["guest"] = launch("guest")
     focus("guest")
@@ -154,7 +164,7 @@ return true;
         assert min(peaks) > 0.5 and abs(peaks[0] - peaks[1]) < 0.25, peaks
         print("Guest jump height on both peers", peaks, flush=True)
 
-        # Controller clip 1 is the authored Walking.fbx; all imported clips share the name mixamo.com.
+        # Full directional input blends Walking (1) and Run (2) at 4 m/s.
         for peer, other in (("guest", "host"), ("host", "guest")):
             focus(peer)
             before = observe()
@@ -167,8 +177,9 @@ return true;
                 moving = until(observe, lambda views: all(
                     dist(s["players"][owner]["pos"], before[n]["players"][owner]["pos"]) > 0.55 and
                     angle(s["players"][owner]["facing"], before[n]["players"][owner]["facing"]) > 18 and
-                    s["players"][owner]["speed"] > 1 and s["players"][owner]["clip"] == "1"
-                    for n,s in views.items()), "walk, turn and walk clip on both peers", timeout=5)
+                    s["players"][owner]["speed"] > 3.6 and s["players"][owner]["walk"] > 0.3 and
+                    s["players"][owner]["run"] > 0.45
+                    for n,s in views.items()), "turn and jog blend on both peers", timeout=5)
             finally:
                 key(peer, "A", "up")
             stopped = until(observe, lambda views: all(s["players"][owner]["speed"] < 0.05 for s in views.values())
@@ -178,7 +189,7 @@ return true;
             for n in peers:
                 assert dist(stopped[n]["players"][bystander]["pos"], before[n]["players"][bystander]["pos"]) < 0.05
             print(peer, "camera", before[peer]["yaw"], looked[peer]["yaw"], "walk",
-                  [s["players"][owner]["clip"] for s in moving.values()], "stopped",
+                  [(s["players"][owner]["walk"], s["players"][owner]["run"]) for s in moving.values()], "stopped",
                   [s["players"][owner]["pos"] for s in stopped.values()], flush=True)
 
         # Release the pointer to switch windows, then recapture and sprint with the owner's controls.
@@ -199,7 +210,7 @@ return true;
         key("host", "LeftShift", "down")
         key("host", "S", "down")
         try:
-            until(observe, lambda pair: all(s["players"][actor]["speed"] > 5 and s["players"][actor]["clip"] == "2"
+            until(observe, lambda pair: all(s["players"][actor]["speed"] > 5 and s["players"][actor]["run"] > 0.95
                                             for s in pair.values()), "both peers see the run clip")
             (work / "stamina_bar.cs").write_text('return ((UnityEngine.RectTransform)UnityEngine.GameObject.Find("PlayerHUD")'
                                                  '.transform.Find("Stamina/Track/Fill")).anchorMax.x;')

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using SporeSlop.NetworkPlay;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
@@ -14,11 +15,15 @@ namespace SporeSlop.NetworkPickup
     {
         [SerializeField] NetworkBehaviour itemPrefab;
         [SerializeField] Transform itemStart;
+        [SerializeField] NetworkObject evolugenPrefab;
+        [SerializeField] Transform evolugenStart;
+        [SerializeField] Transform[] additionalEvolugenStarts = Array.Empty<Transform>();
         [SerializeField] Transform[] playerStarts;
 
         readonly Dictionary<ulong, int> _seats = new();
         NetworkManager _network;
         PickupProfile _profile;
+        internal ProfileSession Profiles { get; private set; }
         public PickupProfile LocalProfile => _profile ??= new PickupProfile();
 
         public bool HasPickupItem => itemPrefab is NetworkPickupItem;
@@ -28,9 +33,14 @@ namespace SporeSlop.NetworkPickup
         void Start()
         {
             _network = GetComponent<NetworkManager>();
+            var prefab = _network.NetworkConfig.PlayerPrefab;
+            if (prefab != null && prefab.TryGetComponent<NetworkGenes>(out var genes))
+            {
+                _network.NetworkConfig.ProtocolVersion = 4; // Signed proportions and two private allele planes.
+                Profiles = new ProfileSession(_network, this, genes);
+            }
             _network.ConnectionApprovalCallback = Approve;
-            if (itemPrefab != null)
-                _network.OnServerStarted += SpawnItem;
+            _network.OnServerStarted += SpawnItems;
             _network.OnClientDisconnectCallback += FreeSeat;
             _network.OnServerStopped += ClearSeats;
 
@@ -82,10 +92,11 @@ namespace SporeSlop.NetworkPickup
 
         void OnDestroy()
         {
+            Profiles?.Dispose();
             if (_network == null)
                 return;
             _network.ConnectionApprovalCallback = null;
-            _network.OnServerStarted -= SpawnItem;
+            _network.OnServerStarted -= SpawnItems;
             _network.OnClientDisconnectCallback -= FreeSeat;
             _network.OnServerStopped -= ClearSeats;
         }
@@ -96,9 +107,16 @@ namespace SporeSlop.NetworkPickup
             {
                 if (_seats.ContainsValue(i))
                     continue;
+                if (Profiles != null && !Profiles.AcceptFounder(request.ClientNetworkId, request.Payload))
+                {
+                    response.Approved = false;
+                    response.Reason = "Неизвестная основа персонажа";
+                    return;
+                }
                 _seats.Add(request.ClientNetworkId, i);
                 response.Approved = true;
-                response.CreatePlayerObject = true;
+                // NetworkPlayer waits for the private profile before spawning its one body.
+                response.CreatePlayerObject = Profiles == null;
                 response.Position = playerStarts[i].position;
                 response.Rotation = playerStarts[i].rotation;
                 return;
@@ -107,9 +125,29 @@ namespace SporeSlop.NetworkPickup
             response.Reason = "All pickup stations are occupied.";
         }
 
-        void SpawnItem() => Instantiate(itemPrefab, itemStart.position, itemStart.rotation).NetworkObject.Spawn();
+        void SpawnItems()
+        {
+            if (itemPrefab != null)
+                Instantiate(itemPrefab, itemStart.position, itemStart.rotation).NetworkObject.Spawn();
+            if (evolugenPrefab != null)
+            {
+                Instantiate(evolugenPrefab, evolugenStart.position, evolugenStart.rotation).Spawn();
+                foreach (var point in additionalEvolugenStarts)
+                    if (point != null)
+                        Instantiate(evolugenPrefab, point.position, point.rotation).Spawn();
+            }
+        }
 
-        void FreeSeat(ulong clientId) => _seats.Remove(clientId);
-        void ClearSeats(bool wasHost) => _seats.Clear();
+        void FreeSeat(ulong clientId)
+        {
+            _seats.Remove(clientId);
+            Profiles?.Forget(clientId);
+        }
+
+        void ClearSeats(bool wasHost)
+        {
+            _seats.Clear();
+            Profiles?.ClearFounders();
+        }
     }
 }

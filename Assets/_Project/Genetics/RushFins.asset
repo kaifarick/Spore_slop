@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0970c17cffc5941148b8d2dfeb90305f, type: 3}
+  m_Name: RushFins
+  m_EditorClassIdentifier: SporeSlop.Genetics::SporeSlop.Genetics.LocusDefinition
+  id: rush-fins
+  alleleIds:
+  - A
+  - a
+  displayName: "\u0411\u0435\u0433\u043E\u0432\u044B\u0435 \u043F\u043B\u0430\u0432\u043D\u0438\u043A\u0438"
+  description: "\u0411\u0435\u0436\u0438\u0448\u044C \u0431\u044B\u0441\u0442\u0440\u0435\u0435
+    \u0438 \u043F\u0440\u044B\u0433\u0430\u0435\u0448\u044C \u0432\u044B\u0448\u0435"
+  forearms: 0
+  gillFan: 0
+  girth: 0
+  fins: 1
+  plates: 0
+  throwFactor: 1
+  sprintFactor: 1.25
+  jumpFactor: 1.5
+  drainFactor: 1
+  staggerFactor: 1

@@ -14,29 +14,54 @@ namespace SporeSlop.NetworkPlay
         [SerializeField] Camera output;
         [SerializeField] PlayerVitalsHUD hud;
         CheatPanel _cheats;
+        NetworkGenes _local;
         bool _panelWasOpen;
         bool _cursorFree;
+        Vector2? _lastOrbit;
 
-        public bool AcceptsInput => Application.isFocused && !_cursorFree && !_cheats.IsOpen;
+        bool _readingFamily;
+        public bool AcceptsInput => Application.isFocused && !_cursorFree && !_readingFamily && !_cheats.IsOpen;
+
+        internal void SetFamilyOpen(bool open)
+        {
+            if (_readingFamily == open) return;
+            _readingFamily = open;
+            if (look.enabled)
+                look.SetMenuOpen(open || _cursorFree || _panelWasOpen);
+        }
 
         public void Bind(LocalPlayerInput input, Transform target, float heading)
         {
             var reserves = input.GetComponent<NetworkPlayerVitals>();
+            _local = input.GetComponent<NetworkGenes>();
             hud.Bind(input.GetComponent<PlayerMovement>(), reserves.ReadReserves, reserves.AdjustSatiety,
-                input.GetComponent<NetworkPlayerController>().ToggleHeavyRpc);
+                input.GetComponent<NetworkPlayerController>().ToggleHeavyRpc, _local.Hint, _local.NestMessage, reserves.AgeLabel);
             _cheats = hud.GetComponent<CheatPanel>();
             _panelWasOpen = false;
             hud.gameObject.SetActive(true);
             followCamera.Follow = target;
             look.BindPlayer(input);
-            look.SetMenuOpen(false);
+            look.SetMenuOpen(_readingFamily);
             look.enabled = true;
-            look.PanTilt.PanAxis.Value = heading;
+            // PlayerCameraInput.OnEnable recenters both axes. Restore them after it runs.
+            if (_local.IsDescendant && _lastOrbit is Vector2 orbit)
+            {
+                look.PanTilt.PanAxis.Value = orbit.x;
+                look.PanTilt.TiltAxis.Value = orbit.y;
+            }
+            else
+                look.PanTilt.PanAxis.Value = heading;
+            _lastOrbit = null;
             _cursorFree = false;
         }
 
-        public void Unbind()
+        public void Unbind(LocalPlayerInput previous)
         {
+            // A late despawn of the old body must not detach the new one's camera or HUD.
+            if (_local != previous.GetComponent<NetworkGenes>())
+                return;
+            _lastOrbit = new Vector2(look.PanTilt.PanAxis.Value, look.PanTilt.TiltAxis.Value);
+            _local = null;
             hud.gameObject.SetActive(false);
             hud.Bind(null, null, null);
             look.enabled = false;
@@ -52,7 +77,7 @@ namespace SporeSlop.NetworkPlay
 
         void Update()
         {
-            if (!look.enabled || !Application.isFocused)
+            if (!look.enabled || !Application.isFocused || _readingFamily)
                 return;
             if (_panelWasOpen != _cheats.IsOpen)
             {
@@ -62,6 +87,25 @@ namespace SporeSlop.NetworkPlay
             }
             if (_panelWasOpen)
                 return;
+            if (AcceptsInput && _local != null && Keyboard.current != null)
+            {
+                var keys = Keyboard.current;
+                if (_local.Prompt.Action == NestAction.Choosing)
+                {
+                    if (keys.gKey.wasPressedThisFrame) _local.UseEgg(EggAction.Cancel);
+                    else if (keys.zKey.wasPressedThisFrame) _local.UseEgg(EggAction.Previous);
+                    else if (keys.xKey.wasPressedThisFrame) _local.UseEgg(EggAction.Next);
+                    else if (keys.yKey.wasPressedThisFrame) _local.UseEgg(EggAction.Confirm);
+                }
+                else if (keys.qKey.wasPressedThisFrame)
+                    _local.DrinkRpc();
+                else if (keys.bKey.wasPressedThisFrame)
+                    _local.UseEgg(EggAction.Browse);
+                else if (keys.gKey.wasPressedThisFrame)
+                    _local.AnswerNest(true);
+                else if (keys.fKey.wasPressedThisFrame)
+                    _local.AnswerNest(false);
+            }
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 _cursorFree = true;
             else if (_cursorFree && Mouse.current?.leftButton.wasPressedThisFrame == true)

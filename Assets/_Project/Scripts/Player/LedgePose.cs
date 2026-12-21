@@ -159,6 +159,10 @@ namespace SporeSlop.Player
             _roll = kick * 8f;
             _bodyOffset = _model.right * (0.045f * kick) - _model.forward * (0.105f * swing)
                 - Vector3.up * (0.07f * Arc(_swing / 0.31f) * grip);
+            // While hanging, scale around the hands. Fade back to the soles as
+            // the front knee takes the load, or through Release on a lost grip.
+            Vector3 toLip = _rescue.Lip - _model.position;
+            _bodyOffset += toLip * ((1f - _model.localScale.y) * grip * drop / _rig.humanScale);
             var foot = kick > 0f ? AvatarIKGoal.LeftFoot : AvatarIKGoal.RightFoot;
             Aim(foot, _rig.GetIKPosition(foot) + Vector3.up * 0.25f - _model.forward * 0.22f,
                 Mathf.Abs(kick) * 0.85f);

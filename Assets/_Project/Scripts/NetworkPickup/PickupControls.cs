@@ -19,6 +19,8 @@ namespace SporeSlop.NetworkPickup
         PickupMovement _movement;
         Vector2 _lastDirection;
         PickupSession _session;
+        SporeSlop.UI.LineagePanel _lineage;
+        SporeSlop.NetworkPlay.NetworkPlayerView _view;
         bool _wasRemoteClient;
 
         string _notice;
@@ -29,6 +31,7 @@ namespace SporeSlop.NetworkPickup
         void Awake()
         {
             _session = network.GetComponent<PickupSession>();
+            _view = network.GetComponent<SporeSlop.NetworkPlay.NetworkPlayerView>();
             hostButton.onClick.AddListener(Host);
             joinButton.onClick.AddListener(Join);
             network.OnClientStopped += ClientStopped;
@@ -42,7 +45,7 @@ namespace SporeSlop.NetworkPickup
 
         void Host()
         {
-            if (network.IsListening || network.ShutdownInProgress)
+            if (network.IsListening || network.ShutdownInProgress || _session.Profiles?.Available == false)
                 return;
             _startFrame = Time.frameCount;
             _joinAddress = null;
@@ -58,7 +61,7 @@ namespace SporeSlop.NetworkPickup
 
         void JoinAddress(string text)
         {
-            if (network.IsListening || network.ShutdownInProgress)
+            if (network.IsListening || network.ShutdownInProgress || _session.Profiles?.Available == false)
                 return;
             if (!IPAddress.TryParse(text, out var address) || address.AddressFamily != AddressFamily.InterNetwork ||
                 address.ToString() != text || address.Equals(IPAddress.Any) || address.GetAddressBytes()[0] >= 224)
@@ -78,7 +81,9 @@ namespace SporeSlop.NetworkPickup
         {
             if (wasHost)
                 return;
-            if (_wasRemoteClient)
+            if (!string.IsNullOrEmpty(network.DisconnectReason))
+                _notice = network.DisconnectReason;
+            else if (_wasRemoteClient)
                 _notice = "Связь с хостом потеряна. Забег завершён.";
             else if (_joinAddress != null)
                 _notice = $"Не удалось подключиться к {_joinAddress}. Проверьте IP и доступ к локальной сети.";
@@ -96,13 +101,51 @@ namespace SporeSlop.NetworkPickup
         {
             var keys = Keyboard.current;
             bool showMenu = !network.IsListening && !network.ShutdownInProgress;
-            if (sessionMenu.activeSelf != showMenu)
-                sessionMenu.SetActive(showMenu);
+            var profiles = _session.Profiles;
+            if (profiles?.Available == true)
+            {
+                _lineage ??= new SporeSlop.UI.LineagePanel(status, profiles.Local);
+                _lineage.Tick(addressField.isFocused ? null : keys);
+                _view.SetFamilyOpen(_lineage.Open);
+            }
+            bool menuVisible = showMenu && _lineage?.Open != true;
+            if (sessionMenu.activeSelf != menuVisible)
+                sessionMenu.SetActive(menuVisible);
             if (showMenu)
             {
                 string unlock = _session.HasPickupItem ? UnlockStatus() : "";
+                if (profiles != null)
+                {
+                    hostButton.interactable = joinButton.interactable = profiles.Available;
+                    if (menuVisible && keys != null && !addressField.isFocused)
+                        for (int i = 0; i < Mathf.Min(9, profiles.Forms.Length); i++)
+                            if (keys[Key.Digit1 + i].wasPressedThisFrame) profiles.SelectFounder(i);
+
+                    var person = profiles.Local?.Active?.Family;
+                    unlock = person == null ? $"Профиль {profiles.Number}   ·   Новый Плюх" :
+                        $"Профиль {profiles.Number}   ·   Плюх {SporeSlop.NetworkPlay.NetworkGenes.Short(person.Id)}   ·   Поколение {person.Generation}   ·   L   Родословная";
+                    if (person != null)
+                    {
+                        var body = profiles.Local.Active;
+                        int left = Mathf.Max(0, Mathf.CeilToInt((float)(body.LifespanSeconds - body.AgeSeconds)));
+                        unlock += left <= 600
+                            ? $"\n<color=#FFBA82>Осталось жизни {left / 60}:{left % 60:00}   ·   Возьмите напарника</color>"
+                            : $"\nОсталось жизни   ·   {(left + 59) / 60} мин";
+                    }
+                    if (profiles.Notice != null) unlock += "\n" + profiles.Notice;
+                    else if (profiles.Available)
+                    {
+                        unlock += person == null ? "\nОснова Плюха" : "\nСледующий основатель";
+                        for (int i = 0; i < profiles.Forms.Length; i++)
+                        {
+                            var form = profiles.Forms[i];
+                            string label = $"{i + 1}  {form.displayName}";
+                            unlock += "     " + (profiles.NextFounder == form.id ? $"<color=#F6CF83>[{label}]</color>" : label);
+                        }
+                    }
+                }
                 status.text = string.IsNullOrEmpty(_notice) ? unlock : $"{_notice}\n{unlock}";
-                if (keys != null && !addressField.isFocused)
+                if (menuVisible && keys != null && !addressField.isFocused)
                 {
                     if (keys.hKey.wasPressedThisFrame) Host();
                     else if (keys.jKey.wasPressedThisFrame)
@@ -129,7 +172,9 @@ namespace SporeSlop.NetworkPickup
             if (!_session.HasPickupItem)
             {
                 string address = network.IsHost ? $"IP хоста: {_hostAddresses}\n" : "";
-                status.text = $"{address}Игрок {network.LocalClientId}     WASD · Shift · Пробел     Esc — курсор\nE — взять / отпустить     ЛКМ / Enter — бросить";
+                status.text = $"{address}Игрок {network.LocalClientId}     WASD · Shift · Пробел     Esc — курсор\nE — взять / отпустить     ЛКМ / Enter — бросить     L — родословная";
+                if (profiles?.SaveFailed == true)
+                    status.text = profiles.Notice + "\n" + status.text;
                 return;
             }
             if (_movement == null && network.LocalClient.PlayerObject != null)

@@ -9,10 +9,15 @@ namespace SporeSlop.Player
         int _index;
         float _delay;
 
-        void OnEnable()
+        internal void BindSkin()
         {
             _skin = GetComponent<SkinnedMeshRenderer>();
             _index = _skin.sharedMesh == null ? -1 : _skin.sharedMesh.GetBlendShapeIndex("Blink");
+        }
+
+        void OnEnable()
+        {
+            BindSkin();
             // Stagger players without advancing the simulation's random sequence.
             _delay = 0.8f + Mathf.Repeat(GetInstanceID() * 0.013f, 2.4f);
         }

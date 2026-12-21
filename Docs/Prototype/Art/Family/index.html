@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Плюх · шесть поколений</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f3eb;color:#213b39;font:16px/1.5 system-ui,-apple-system,sans-serif}
+main{width:min(1120px,94%);margin:0 auto 60px}h1,h2,p{margin:0} header,.tools,nav,.switch,.headrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.headrow{justify-content:space-between}header{padding:24px 0 16px}h1{font-size:clamp(23px,3vw,34px);line-height:1.1;letter-spacing:-.04em}
+.eyebrow{font-size:11px;font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:#62726b;margin-bottom:6px}
+button{color:inherit;background:transparent;border:1px solid #c8cfc6;border-radius:20px;cursor:pointer;font:inherit;font-weight:600;font-size:14px;padding:7px 15px;min-height:36px}
+button:hover{background:#e2e8de}button[aria-pressed=true]{background:#184540;color:white;border-color:#184540}
+button:focus-visible,summary:focus-visible{outline:3px solid #c86832;outline-offset:3px}
+nav{padding:0 0 14px;gap:6px}nav button{flex-grow:1}.switch{gap:4px;padding-top:8px}
+figure{margin:0;border-radius:17px;background:#153e3d;color:#fff;overflow:hidden}img,video{display:block;width:100%;height:auto} [hidden]{display:none!important}
+#labels{display:grid;align-items:center;padding:11px 0;font-weight:600;font-size:14px;text-align:center;letter-spacing:.01em}
+#labels small{color:#c6ddd6;font-weight:400;font-size:12px;display:block}
+#labels .kid{color:#ffdc95}#labels .kid small{color:#ffd698}
+.caption{margin:18px auto 22px;display:grid;grid-template-columns:30% auto;gap:24px}
+h2{font-size:clamp(20px,2.1vw,25px);line-height:1.23;letter-spacing:-.03em}.caption p{max-width:760px;text-wrap:pretty}
+#profiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:22px}
+.profile{padding:15px 16px;border:1px solid #d5dad0;border-radius:13px;background:#fffdf7}.profile.kid{background:#f9e9cc;border-color:#e8c78c}
+.profile b{display:block;margin-bottom:5px}.profile span{font-size:14px}.mut{display:inline-block;margin:2px 6px 1px 0}
+.mut.same{font-weight:680;color:#056761;background:#deeee3;border-radius:6px;padding:1px 5px}
+.hiddenGene{display:block;color:#89471a;margin-top:8px;font-size:13px}
+#profiles.many{grid-template-columns:repeat(3,1fr)}.info{font-size:14px;color:#516560;margin:-6px 0 20px}
+details{border-block:1px solid #cfd7cb;padding:15px 0}summary{cursor:pointer;font-weight:650}details p{margin:10px 0;max-width:880px}
+table{width:100%;border-collapse:collapse;text-align:center;font-size:14px;margin:12px 0}th,td{border-bottom:1px solid #d8dbd2;padding:7px 6px}th:first-child{text-align:left}td{font-variant-numeric:tabular-nums}td.conflict{color:#9e4e10;background:#f8e6c6;font-weight:bold}
+.scroller{overflow:auto}.foot{margin-top:20px;color:#546a65;font-size:14px;max-width:900px}
+@media(min-width:950px){figure img.trio{max-height:55vh;width:100%;object-fit:contain;background:#173634}figure:has(img.trio){max-width:min(100%,110vh);margin:auto}}
+@media(max-width:750px){header{padding-top:16px}.caption{grid-template-columns:1fr;gap:7px;margin:13px 0}.caption p{font-size:15px}#profiles,#profiles.many{grid-template-columns:1fr;gap:7px}.profile{padding:10px 13px}#labels{font-size:12px}#labels small{font-size:10px}button{font-size:13px;padding:6px 11px}nav{gap:4px}.tools{margin-top:5px}#labels .long{display:none}.switch{padding:0}#labels{padding:8px 0}}
+</style>
+<main>
+<header>
+<div><div class="eyebrow">NetworkPlayer &nbsp; / &nbsp; Наблюдения в Unity</div><h1>Плюх · шесть поколений</h1></div>
+<div class="tools"><div class="switch" aria-label="Ракурс"><button id="front">Спереди</button><button id="reverse">Со спины</button></div></div>
+</header>
+<nav aria-label="Сравнить поколения"></nav>
+<figure>
+<img id="photo" src="Line.jpg" alt="Шесть поколений слева направо">
+<video id="film" controls muted loop playsinline preload="none" hidden src="Walk.mp4" poster="Line.jpg"></video>
+<figcaption id="labels"></figcaption>
+</figure>
+<section aria-live="polite">
+<div class="caption"><h2 id="heading"></h2><p id="summary"></p></div>
+<p class="info" id="key"></p><div id="profiles"></div>
+</section>
+<details><summary>Посмотреть унаследованные копии</summary>
+<p>Для пропорций A увеличивает размер, B уменьшает. Строчная a означает исходный вариант. Если встречаются A и B, на первом месте записано проявившееся направление. Обе копии могут передаться дальше. Для остальных мутаций достаточно одной A.</p>
+<div class="scroller"><table id="copies"></table></div>
+</details>
+<div class="foot">
+<p>Основатель и первые четыре партнёра получили по пять заданных мутаций. Последний партнёр пришёл без мутаций. Для каждого перехода два локальных игрока в Unity создали одно яйцо. Перерождения шли подряд, без новых спор и отбора потомков.</p>
+<p style="margin-top:9px">На снимках сохранённые особи поставлены рядом в PlayMode. Четыре дополнительных варианта для третьего поколения рассчитаны отдельно по тем же правилам. В игре содержимое яйца до выбора остаётся скрытым.</p>
+</div>
+</main>
+<script>
+const data={"B":[1,"Aa","aa","aa","aa","Aa","Aa","Aa","aa","Ba"],"C":[0,"Aa","aa","Aa","aa","aa","aa","Ba","Aa","Aa"],"D":[1,"aa","Aa","aa","aa","Aa","aa","Aa","Aa","Ba"],"E":[0,"Aa","aa","Aa","Aa","aa","Ba","aa","Ba","aa"],"F1":[0,"aa","Aa","aa","Aa","aa","Ba","Ba","aa","Aa"],"F2":[1,"aa","aa","aa","Aa","aa","aA","BA","aa","Aa"],"F3":[0,"aa","aa","aA","aa","aa","Aa","Ba","aa","Aa"],"F4":[0,"aa","aa","aa","aa","aA","Aa","aA","aA","aa"],"F5":[0,"aa","aa","aa","aa","aa","BA","aa","BA","aa"],"F6":[1,"aa","aa","aa","aa","aa","Aa","aa","Ba","aa"],"N":[1,"aa","aa","aa","aa","aa","aa","aa","aa","aa"],"S1":[1,"aA","aa","aa","Aa","aa","aa","Aa","aA","Aa"],"S2":[1,"aA","aa","aA","Aa","aa","Aa","Aa","aa","aa"],"S3":[1,"aa","aa","aa","aa","aa","Aa","AB","aa","aa"],"S4":[1,"aA","aa","aa","Aa","aa","Aa","AB","aa","Aa"]};
+const list=['F1','F2','F3','F4','F5','F6'];
+const partner=['B','C','D','E','N'];
+const names=['Вся линия','F2','F3','F4','F5','F6','Одна пара','▶ Прогулка'];
+const headings=['Одна линия, шесть силуэтов','Корпус одного, руки другого','Тот же силуэт, другой окрас','Резкий скачок в росте','Два скрытых варианта','Длинные руки вернулись','Пять потомков одной пары','Вся семья в движении'];
+const notes=[
+'Слева направо от основателя до шестого поколения. Выберите поколение, чтобы поставить потомка между родителями и сравнить их признаки. Вкладка «Одна пара» показывает ещё четыре возможных исхода для F3.',
+'Потомок получил от левого родителя короткие ноги, широкий корпус и тяжёлое брюхо. От правого ему достались длинные руки и модель Гребника. Длинные ноги сохранились в скрытом виде.',
+'Все четыре пропорции совпали с F2. Второй родитель передал охристую основу и панцирь. У обоих родителей были короткие ноги и широкий корпус, но здесь соответствующие изменённые копии пришли от F2. Разверните семью, чтобы увидеть пластины.',
+'От F3 остались охристая основа и длинные руки. От второго родителя пришли длинные ноги, большая голова и беговые плавники. Хорошо видны со спины. Панцирь и широкий корпус исчезли.',
+'У потомка видны короткие руки и маленькая голова правого родителя. От F4 он получил длинные руки и большую голову. Оба варианта остались скрыты, хотя ни один не потерян.',
+'Правый родитель — Гребник без мутаций. От F5 пришли маленькая голова и скрытый вариант длинных рук. Получился Плюх с руками F4 и размером головы F5.',
+'Первый — реальный F3 из забега, дальше четыре дополнительных потомка тех же родителей. Оба родителя коротконогие, но у F2 был скрыт вариант длинных ног. На 10 000 отдельных скрещиваний он проявился в 37,65% случаев.',
+'Порядок от F1 до F6 сохраняется при повороте. На спине третьего виден панцирь, на ногах четвёртого — плавники. Шестой шагает на обычных ногах и размахивает длинными руками. Ролик записан без звука.'
+];
+const rows=['Жабры','Сила лап','Панцирь','Брюхо','Плавники','Длина рук','Длина ног','Размер головы','Комплекция'];
+const primary=['Жабры-веера','Мощные лапы','Панцирь','Тяжёлое брюхо','Беговые плавники','Длинные руки','Длинные ноги','Большая голова','Широкий корпус'];
+const opposite=['','','','','','Короткие руки','Короткие ноги','Маленькая голова','Узкий корпус'];
+const model=id=>data[id][0]?'Гребник':'Охристый';
+const pairs=id=>data[id].slice(1);
+const nameAt=(p,i)=>p==='aa'?'':p.replace('a','')[0]==='A'?primary[i]:opposite[i];
+const tags=id=>pairs(id).map(nameAt).filter(Boolean);
+const $=id=>document.getElementById(id);
+let index=0, back=false;
+const nav=document.querySelector('nav');
+names.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s;b.onclick=()=>{index=i;render()};nav.append(b)});
+$('front').onclick=()=>{back=false;render()};
+$('reverse').onclick=()=>{back=true;render()};
+function render(){
+ const trio=index>=1&&index<=5, movie=index===7, siblings=index===6;
+ const ids=trio?[list[index-1],list[index],partner[index-1]]:siblings?['F3','S1','S2','S3','S4']:list;
+ const label=(id,i)=>trio?[id+' · Родитель',id+' · Потомок','Партнёр '+id][i]:siblings&&i?'Вариант '+i:id;
+ [...nav.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+ document.querySelector('.tools').hidden=movie;
+ $('front').setAttribute('aria-pressed',String(!back));$('reverse').setAttribute('aria-pressed',String(back));
+ $('film').hidden=!movie;$('photo').hidden=movie;
+ if(movie){$('film').play().catch(()=>{})}else{
+ $('film').pause();$('photo').className=trio?'trio':'';
+ $('photo').src=(trio?'Trio'+(index+1):siblings?'Siblings':'Line')+(back?'Back':'')+(siblings?'.png':'.jpg');
+ $('photo').alt=ids.map(label).join(', ')+(back?' со спины':' спереди');
+ }
+ $('labels').style.gridTemplateColumns='repeat('+ids.length+',1fr)';
+ $('labels').innerHTML=ids.map((id,i)=>'<div class="'+(trio&&i===1?'kid':'')+'">'+label(id,i)+'<small class="'+(trio?'':'long')+'">'+model(id)+'</small></div>').join('');
+ $('heading').textContent=headings[index];$('summary').textContent=notes[index];
+ $('key').textContent=trio?'Зелёным отмечены одинаково проявившиеся признаки родителя и потомка. Общий исходный размер в совпадения не входит.':'';
+ $('profiles').className=trio?'':'many';
+ $('profiles').innerHTML=ids.map((id,i)=>{
+   const inherited=tags(id), kid=trio&&i===1;
+   const hidden=pairs(id).map((p,j)=>p==='AB'?opposite[j]:p==='BA'?primary[j]:'').filter(Boolean);
+   const other=trio?(kid?[...tags(ids[0]),...tags(ids[2])]:tags(ids[1])):[];
+   return '<div class="profile '+(kid?'kid':'')+'"><b>'+label(id,i)+' · '+model(id)+'</b>'+
+     (inherited.map(x=>'<span class="mut '+(other.includes(x)?'same':'')+'">'+x+'</span>').join(' ')||'Без мутаций')+
+     (hidden.length?'<span class="hiddenGene">Скрыто · '+hidden.join(', ').toLowerCase()+'</span>':'')+'</div>';
+ }).join('');
+ $('copies').innerHTML='<thead><tr><th>Признак</th>'+ids.map((id,i)=>'<th>'+label(id,i)+'</th>').join('')+'</tr></thead><tbody>'+
+ rows.map((row,j)=>'<tr><th>'+row+'</th>'+ids.map(id=>{const x=pairs(id)[j];return '<td class="'+(x==='AB'||x==='BA'?'conflict':'')+'">'+x+'</td>'}).join('')+'</tr>').join('')+'</tbody>';
+}
+render();
+</script>
+</html>

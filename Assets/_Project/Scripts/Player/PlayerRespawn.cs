@@ -15,6 +15,10 @@ namespace SporeSlop.Player
         PlayerMovement _movement;
         PlayerRagdoll _ragdoll;
         float _respawnTimer;
+        bool _keepInitialPosition;
+
+        // A hatch starts at the nest. Falling out of bounds still uses the assigned recovery point.
+        public void KeepInitialPosition() => _keepInitialPosition = true;
 
         void Awake()
         {
@@ -26,7 +30,7 @@ namespace SporeSlop.Player
 
         void Start()
         {
-            if (spawnPoint != null)
+            if (spawnPoint != null && !_keepInitialPosition)
                 _movement.ResetState(spawnPoint.position, spawnPoint.rotation);
         }
 

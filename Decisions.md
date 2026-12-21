@@ -247,7 +247,7 @@ The playing host lets the team test cooperative gameplay without operating serve
 
 ## ADR-018 — Local player progress and fresh runs
 
-**Accepted for the prototype, 2026-12-04.** The playing host runs the shared world. Each player keeps their own progress in a local profile on their device. The client records progress as it receives confirmation from the host, so entries already saved survive the host leaving and carry over when the player joins a different host. The team will decide which progress goes into the profile before implementation. [Playing host](#adr-017--playing-host-and-independent-server-simulation) · [Session requirements](Docs/Prototype/SPEC.md#r01--сессия-steam)
+**Accepted for the prototype, 2026-12-04.** The playing host runs the shared world. Each player keeps their own progress in a local profile on their device. The client records progress as it receives confirmation from the host, so entries already saved survive the host leaving and carry over when the player joins a different host. The original question of which progress to keep was resolved in [ADR-030](#adr-030--characters-and-lineage-across-sessions). [Playing host](#adr-017--playing-host-and-independent-server-simulation) · [Session requirements](Docs/Prototype/SPEC.md#r01--сессия-steam)
 
 When the host leaves or loses its connection, the run ends and clients return to the menu with a reason. Any participant can host a fresh run with a new world and their existing local profile. Host migration is deferred.
 
@@ -263,7 +263,7 @@ Run scene-level gameplay checks through the NetworkPlayer host and use a separat
 
 **Accepted, 2026-12-15.** Author several base creature prefabs and apply visible mutations to each. Keep the shared rig, controller, collision dimensions and interaction rules from R02. This lets artists vary silhouettes while a single movement and item simulation serves the group. Gameplay modifiers come from expressed traits or effects. [Character requirements](Docs/Prototype/SPEC.md#r02--базовые-модели-и-управление)
 
-The shared skeleton limits limb proportions. Check foot placement, hand contact and mutation attachments on two different silhouettes first. Revisit the constraint if an approved creature design needs different contact points or traversal. Base selection and inheritance remain open.
+The shared skeleton limits limb proportions. Check foot placement, hand contact and mutation attachments on two different silhouettes first. Revisit the constraint if an approved creature design needs different contact points or traversal. [ADR-041](#adr-041--founder-choice-and-inherited-body-form) resolves the previously open selection and inheritance questions.
 
 ## ADR-021 — One-press teammate rescue after a ledge impact
 
@@ -286,3 +286,137 @@ This preserves hand targets and controller authority without synchronizing bone 
 ## ADR-024 — Preview local shape changes and stature separately
 
 **Playtest experiment, 2026-12-16.** The owner wants both local scaling and whole-creature growth in addition to cosmetic traits. For the art test, use independent mesh channels for the forearms, abdomen and gills. Uniform scale belongs at the rig's foot origin. Preserve the shared character controller and default physical dimensions under ADR-020. This allows rapid comparisons and keeps the existing hand targets, but a larger or smaller visual rig can miss contacts or clip geometry. Revisit grip, ledge clearance, capsule resizing, recovery and network authority before connecting growth to gameplay. The Inspector ranges are preview limits only.
+
+## ADR-025 — Show prop weight without delaying possession
+
+**Playtest experiment, 2026-12-16.** To keep quick passes and interrupted pickups responsive, the server grants and releases the prop on the existing input and reach checks. The wrists, body and visible mesh share a local lift and throw pose. The prop's physics root still follows HoldPoint under ADR-006 and the network rules above. Only the starting pose and release kind travel with a holder change. This lets a heavier prop settle lower without delaying the throw or streaming bones. The mesh can briefly differ from the collider during release, especially on an immediate throw. Revisit before making the lift interruptible by other players, using reach to clear tight obstacles, or introducing asymmetric cargo.
+
+## ADR-026 — First heritable mutation
+
+**Playtest experiment, 2026-12-16.** The owner delegated the first effect and inheritance model for a trial. In NetworkPlayer a change from 5 to 7.5 m/s moved first ground contact from 2.84 to 4.71 m beyond the release point. A 1.2 to 1.8 m jump also worked, but needs a route designed around the new clearance. Start with the throw so two players can repeat a familiar exchange. The prepared catch can still succeed at short range.
+
+Start each trial locus with two recessive copies. Replacing one with the dominant variant immediately expresses the trait. Each parent supplies a random copy per locus. Resolve effects afresh on the server. Use the strongest contribution per visible shape and multiply speed factors, capped at 0.5–2 times the prefab speed. Only the owner receives the two bits per locus, sorted by stable ID. Both ends must use the same authored set. The shared collider, reach and rescue weight stay independent of these three genes under ADR-020 and ADR-024.
+
+One predictable spore makes repeat measurements possible. Revisit after a human pair tries the same delivery twice, before adding random outcomes, and before deciding harmful variants, physical growth or inheritance at birth.
+
+## ADR-027 — Random spores
+
+**Playtest experiment, 2026-12-16.** The owner requested random outcomes and an occasional strictly harmful mutation. This supersedes the predictable live source in [ADR-026](#adr-026--first-heritable-mutation). Its one-copy rule and the fixed dose for isolated tests remain. No change to physical size, rescue weight, reproduction or temporary effects.
+
+Place five shared sources along the NetworkPlayer approach. The host chooses uniformly among allowed traits the recipient has yet to express. A first draw can grant stronger arms, fan gills, running fins, reef plates or a heavy belly. The belly lowers sprint speed and jump height without compensation. The main route remains walkable. Each player rolls independently. The [values and route](Docs/Prototype/Mutations.md) are trial settings.
+
+Avoiding duplicates guarantees visible feedback and lets one player test all combinations in a run. It also makes the last draw predictable and guarantees the downside for anyone taking all five. Revisit the odds and source count after observing whether pairs choose to share, change roles or avoid the remaining spores. Hidden recessive defects remain a separate decision.
+
+## ADR-028 — Express a visible mutation on the displayed rig
+
+**Playtest experiment, 2026-12-21.** The owner wants each transformation to have a physical response, a voice and a persistent way of moving. Keep the existing host decision and stat timing. Let the displayed rig react once to a new visible trait. Use the same public weights to derive the lasting posture, swing-foot arc and sound character. A late join gets the current gait immediately. A hidden copy cannot generate a public cue through this path.
+
+The weight shift precedes foot IK. The upper body moves before the free limbs simulate. This gives follow-through without moving the controller or adding network messages. Hands, support and impacts take priority. A later impact may cut off a mutation sound and another mutation can replace the inspection. The local timing and voice pitch may differ slightly between peers. Revisit if multiple traits are granted at once, if the roster adds a rig with different proportions, or if players miss the onset during movement.
+
+## ADR-029 — Up to four players
+
+**Owner clarification, 2026-12-21.** The co-op group has up to four people including the host. A pair, trio or full party can play. Each new run can have a different host and a different set of friends. Four accounts remain the full-capacity acceptance case in [ADR-013](#adr-013--four-player-steam-slice-and-preserved-physics-sandbox). This keeps play possible when some friends are unavailable.
+
+[ADR-018](#adr-018--local-player-progress-and-fresh-runs) still applies. Changing the next roster leaves late join and host migration outside the slice. Solo start and continuation alone after a disconnect are open. Check pair compatibility before P4. The proposal to carry characters across sessions was accepted in [ADR-030](#adr-030--characters-and-lineage-across-sessions).
+
+## ADR-030 — Characters and lineage across sessions
+
+**Accepted by the project owner, 2026-12-21.** Only player characters and their family trees persist between sessions. A returning player can bring the same creature, with its appearance, genetic traits and ancestry, to a different host or group. Each run creates a fresh world even when everyone returns. Switching creatures within a run leaves that world intact.
+
+This resolves the scope of [ADR-018](#adr-018--local-player-progress-and-fresh-runs). A family can continue without access to the previous host or the presence of the original group. Players give up continuity of shared stores, nest state and population viability. The same authored terrain can be reused.
+
+Before implementing the lifecycle, decide how many playable characters a profile can hold and how to handle offspring awaiting assignment. Revisit the boundary if playtests show that losing the shared nest prevents players from continuing a family. [GDD](Docs/Prototype/SPEC.md#персонажи-и-родословная-между-сессиями) · [Acceptance check](Docs/Prototype/Testing.md#host-exit-and-local-player-progress)
+
+## ADR-031 — Guest movement under packet loss
+
+**Playtest experiment, 2026-12-21.** In NetworkPlayer a delayed stop left the previous sprint active. When the first outgoing datagram after release was dropped, a 0.52 s sprint sometimes covered over 10 m. Keep the playing host in [ADR-017](#adr-017--playing-host-and-independent-server-simulation) authoritative. Send a reliable change and echo the latest input on the next two ticks independently of the reliable queue. Sequence movement and jump edges separately so a late command cannot undo braking or add another jump. Use NGO unreliable deltas for player position and facing. Keep object transfers and rescue decisions reliable.
+
+A running guest saw x = 15.26 m before a lip at 16 m. The host received that jump at x = 16.75 m with 167 ms RTT, just outside the original grace period. On the host, allow half its measured RTT for a guest press, capped at one extra ledge grace period (100 ms on this prefab). Use the most recent support once. A late successful jump starts from the actual height already reached. It can land farther down the trail.
+
+Allow the owning guest to show up to 24 cm of the first step and 31 cm of lift. Replicated motion, timeout, impact or a rescue clears this offset. The extra traffic and possible short visual correction buy a faster first response. Braking and contact still depend on the host. Use matching builds on every peer. Revisit if players misjudge the lip, collide through each other or see a second takeoff during a [latency playtest](Docs/Prototype/Testing.md#guest-movement-and-loss--2026-12-21).
+
+## ADR-032 — Any two players can form a pair
+
+**Accepted, 2026-12-21.** Remove mechanical sex from R08, the founder profile, offspring, network messages and eligibility. Any two distinct players at the nest can pair with mutual consent. A player can later customise their creature's appearance independently. This supersedes the former R08 requirement for two opposite sexes and the proposed lobby selection.
+
+Friends can continue their own characters across sessions without needing a substitute founder or changing appearance to form a pair. This removes one source of population pressure. Revisit how the group makes interesting decisions about pairing after testing inherited traits with two friends. [Growth, succession and the cost of leaving a parent](Docs/Prototype/Offspring.md) are separate decisions.
+
+## ADR-033 — Conceal the result of conception
+
+**Current experiment, 2026-12-21.** Stop the playable test at mutual consent and inheritance. Roll once at confirmation on the host. A later change of either parent leaves the record intact. Only show the number of conceptions, with no preview of the child or its abilities. This makes the inheritance outcome robust to later parental mutations and preserves the risk in choosing a partner.
+
+An earlier proposal showed the child to both parents before succession. They could then discard every inconvenient outcome. Concealment also removes a chance to bond with the child. Discuss a voluntary commitment before revealing the new body, reasons to give up a successful adult, repeated attempts and who gets to continue a lineage. Age, sacrifice, care, NPC children and assignment are still proposals. Revisit with [the first two-player observations](Docs/Prototype/Offspring.md).
+
+## ADR-034 — Finite lifespan and inherited longevity
+
+**Accepted by the project owner, 2026-12-21.** A creature that survives other hazards eventually dies of old age. Longevity is heritable. Players can extend a living creature’s remaining lifespan, but repeated extensions cannot keep it alive indefinitely. A new world or a different host cannot reset the lifetime of a saved creature. [ADR-030](#adr-030--characters-and-lineage-across-sessions) still defines the save boundary.
+
+With purely voluntary retirement, groups that obtained their ideal traits could stop experimenting with inheritance. Finite lives give even a successful pair a reason to plan for descendants. The cost is eventually losing a favourite creature. Extension gives the group a reason to help that creature live longer. Revisit the pacing if players avoid playing older characters with friends or feel obliged to spend every outing extending their lives.
+
+This supersedes optional mortality in the [earlier ageing proposal](Docs/Prototype/Aging.md) and resolves the age question in [ADR-033](#adr-033--conceal-the-result-of-conception). The current build still stops at conception. The clock, lifespan distribution, genetic model, ways to extend life, early retirement and [succession without an available child](Docs/Prototype/SPEC.md#если-нет-доступного-потомка) remain open.
+
+## ADR-035 — One offspring per conception and a new lineage on death without an heir
+
+**Accepted by the project owner, 2026-12-21.** Each successful conception creates exactly one offspring with two parents. Only one player can take control of that individual. If a player dies and cannot continue as their own offspring, they return as a new first-generation Plyukh while the run continues. The founder has a fresh identity and no parents. The previous family history stays intact. A child of another pair stays with that pair.
+
+This resolves the fallback left open in [ADR-034](#adr-034--finite-lifespan-and-inherited-longevity). It supersedes the shared queue and adoption proposals. Players can keep playing together without taking another pair’s offspring. The trade-off is that if both parents die with only one available child, one player must start a new line. Revisit priority between parents if this leads to a race to die first. [GDD and acceptance cases](Docs/Prototype/SPEC.md#если-нет-доступного-потомка)
+
+## ADR-036 — Personal ownership and voluntary rebirth
+
+**Accepted by the project owner, 2026-12-21.** A successful invitation creates exactly one offspring for the person who sent it. Both creatures are genetic parents. Before agreeing, the recipient sees who will own the egg. The recipient can make a separate invitation for their own egg. Each owner decides when to use their egg while their current creature is alive. No other player can activate it. The owner’s decision precedes disclosure of the offspring’s traits. “Egg” is a working name.
+
+If the owner dies before choosing rebirth, that opportunity is lost. No automatic hatch, posthumous choice or reassignment takes place. While the run continues, that player starts a new lineage with a founder. The other player’s eggs remain theirs. Consent, ownership and use are separate, so the order of deaths never decides who gets a shared child.
+
+This replaces the shared entitlement and priority question in [ADR-035](#adr-035--one-offspring-per-conception-and-a-new-lineage-on-death-without-an-heir) and resolves the early transition question in [ADR-034](#adr-034--finite-lifespan-and-inherited-longevity). It preserves one child per conception and the founder fallback. Two friends need two successful invitations to prepare for both players. Check that recipients understand whom they are helping. Revisit the invitation wording if anyone expects a second egg. [GDD](Docs/Prototype/SPEC.md#личное-перерождение)
+
+## ADR-037 — Unlimited eggs within a session
+
+**Accepted by the project owner, 2026-12-21.** Each accepted invitation adds one personal egg to the sender’s stock under [ADR-036](#adr-036--personal-ownership-and-voluntary-rebirth). There is no gameplay limit on how many eggs a player can hold in a run. At the end of the session all unused eggs expire. Every player starts the next run with zero eggs, even with the same host and group. A character already acquired through confirmed rebirth and their lineage persist under [ADR-030](#adr-030--characters-and-lineage-across-sessions).
+
+This replaces the proposed one-egg storage limit. Players can cooperate with several partners in a single run. Each new group has a reason to cooperate again. Watch for players feeling pressured to change creatures just before quitting. Revisit the session boundary if that pressure regularly drives rebirth. [GDD](Docs/Prototype/SPEC.md#личное-перерождение)
+
+## ADR-038 — World eggs and individual rebirth at the nest
+
+**Accepted by the project owner, 2026-12-21.** Each egg stays in the world at the nest. The sender’s living creature can inspect and select its eggs, each ready immediately. Only that player can confirm the transition at the nest. The new creature cannot use any of its predecessor’s other eggs. This clarifies [ADR-037](#adr-037--unlimited-eggs-within-a-session) and [ADR-036](#adr-036--personal-ownership-and-voluntary-rebirth). Both genetic parents remain in the lineage. Neither consent nor rebirth costs a shared life in this test.
+
+Choosing a pairing can matter even when the roll remains a surprise. The prototype shows the shell number, parent codes and generation. [ADR-033](#adr-033--conceal-the-result-of-conception) keeps the child’s appearance and genes hidden until commitment. On transition the chosen shell disappears and unused shells of the former individual darken. Death without commitment closes every choice for that individual. A departing partner leaves the sender’s choice intact. With no reconnect in the LAN test, the departing player’s own eggs become inactive. End of run clears every shell.
+
+This trades advance planning across multiple generations for a reason to cooperate again after each hatch. Revisit the presentation if people miss the warning about losing alternatives, or mistake a spent shell for a usable one. [Rules and controls](Docs/Prototype/SPEC.md#личное-перерождение)
+
+## ADR-039 — One living creature and an archive of past lines
+
+**Accepted by the project owner, 2026-12-21.** Each player has one living creature. A new founder has no ancestors. A successful hatch continues the lineage through both genetic parents. Death before rebirth moves the old line to a read-only archive and starts a fresh founder. Neither a former individual nor an archived line can be selected to play. This resolves the profile-size question in [ADR-030](#adr-030--characters-and-lineage-across-sessions).
+
+Players can follow a long but bounded succession in the UI. The first implementation shows the nearest 32 generations along a branch. It retains the full parent graph on disk, including shared ancestors. The archive stays local. Only the active body and its ancestry go to a new trusted host. An ancestor supplies identity and parent links without contributing a private allele list to the record.
+
+This keeps the consequences of death meaningful while allowing players to revisit earlier families. Reassess the 32-generation display and the size of the active graph after longer playtests. Steam identity and cloud synchronization remain separate from this local LAN check. [GDD](Docs/Prototype/SPEC.md#персонажи-и-родословная-между-сессиями)
+
+## ADR-040 — Active aging and a shared fruit
+
+**Implemented experiment, 2026-12-21.** The owner asked for the first clock and extension method to be selected after research. [ADR-034](#adr-034--finite-lifespan-and-inherited-longevity) remains binding. The owner paused passive hunger until food exists and reserved gene balance for separate research. The adjustment is a NetworkPlayer variant override. The general starvation simulation and manual tests still work.
+
+[The timing comparison](Docs/Prototype/Aging.md#выбор-темпа-для-networkplayer) puts a neutral lifespan at 120 active minutes, usually reaching a third meeting in a model of 30–60 minute sessions. The host pauses age after 90 seconds of inactivity. A ten-minute warning is also visible before joining. The host applies death once even with simultaneous zero HP. The two longevity copies are independent of spore loci. Old local profiles retain identity and receive neutral longevity.
+
+One shared serving from the far shore buys another 30 minutes once per body. The player holding the fruit can pass it or spend the juice. The seed remains playable. A new world replenishes the juice and preserves the personal limit. This gives a solo player a way to gain time and friends a reason to cooperate. It also lets a fast player spend the only serving. Revisit after observing who drinks, how many players return with very little time and how many lose their line despite trying to prepare. The figures remain [P]. [GDD](Docs/Prototype/SPEC.md#старость-и-долголетие)
+
+## ADR-041 — Founder choice and inherited body form
+
+**Accepted, 2026-12-22.** The player chooses each new founder's base. At conception the host picks one parent's whole base with equal probability. Matching parents guarantee that form. Each egg keeps the result privately alongside its genes until the owner's committed rebirth. A choice in the menu cannot change a living body or an existing egg. This resolves the open part of [ADR-020](#adr-020--multiple-creature-models-on-shared-player-physics) and preserves the commitment in [ADR-038](#adr-038--world-eggs-and-individual-rebirth-at-the-nest).
+
+An immediately playable founder gives each participant a recognizable silhouette. An unpredictable child gives the pair a reason to compare lineages. Stats still come from genes. A named base and a public mask of expressed loci select skinned meshes, morphs and optional bone chains on one controller. The first implementation lets players choose the next founder in the menu before a run. Revisit the timing if players die without realizing which form will appear. Revisit the rig when a desired body needs different hands, ground contacts or physical reach. [Examples and acceptance plan](Docs/Prototype/BodyForms.md)
+
+## ADR-042 — Visual proportions
+
+**Accepted, 2026-12-22.** The owner wants changes to arm and leg length, head size and build to affect appearance and motion only in this test. Preserve the same gameplay capabilities at equal values of the original five traits. This resolves the gameplay boundary for local proportions in [ADR-024](#adr-024--preview-local-shape-changes-and-stature-separately). Uniform stature is still an Inspector preview.
+
+Each new trait is inherited separately. All four use the same spore, conception, private allele and public expression paths as the original traits. Four cosmetic outcomes in a nine-trait pool reduce the odds of each existing outcome. Revisit the weighting after observing whether people still notice enough changes to the group's plans across five shared spores.
+
+The display uses a separate pose after IK and physical recovery. When a hand or foot is constrained, preserving its contact takes priority over exact length. This keeps collision, throws, ledge rescues, mass and jump timing consistent. The trade-off is that an enlarged silhouette may intersect scenery. Revisit before making physical size or reach heritable. [Examples](Docs/Prototype/BodyForms.md#пропорции-в-движении)
+
+## ADR-043 — Opposing proportions
+
+**Accepted, 2026-12-22.** The owner chose a random visible winner when a child receives opposing variants of one proportion. The other copy remains available to future children. Roll once at conception so inspecting the egg, joining another host or opening the profile cannot reroll the winner. Keep both copies private to the authority and the owner. The egg still conceals the result. This extends [ADR-042](#adr-042--visual-proportions) and supersedes the two-variant rule of ADR-026 for the four proportions alone.
+
+**Trial settings [P].** Keep nine equally weighted eligible loci. A spore on a fresh proportion rolls either direction equally. One active copy gives a medium change. Two matching variants give a stronger change. Two opposed variants give the medium grade of one direction with equal odds. Store that winner first in the existing ordered pair. Parent IDs keep their original order in the lineage. Neither hidden copies nor stronger proportions add physical effects. [Values](Docs/Prototype/BodyForms.md#степени-выраженности)
+
+This makes a grandchild's appearance less predictable. The visible grade can suggest two matching variants. A single visible dose cannot distinguish a hidden alternative from a neutral copy. Review after pairs try to identify the stronger grade in motion and explain an unexpected grandchild. Revisit the encoding before tracking which parent contributed each copy.

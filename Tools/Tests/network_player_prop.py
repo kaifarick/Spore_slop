@@ -38,6 +38,18 @@ var holdingPlayers=UnityEngine.Object.FindObjectsByType(actor.GetType(),UnityEng
 var holdings=holdingPlayers.Select(p=>actor.GetType().GetProperty("OwnerClientId").GetValue(p).ToString());
 float handError=holdingPlayers.Length==1 ? UnityEngine.Vector3.Distance(item.transform.position,
     holdingPlayers[0].GetComponentsInChildren<UnityEngine.Transform>().Single(t=>t.name=="HoldPoint").position) : -1;
+float wristError=-1;
+if (holdingPlayers.Length==1) {
+    var rig=holdingPlayers[0].GetComponentInChildren<UnityEngine.Animator>();
+    var mesh=item.GetComponentInChildren<UnityEngine.MeshRenderer>().transform;
+    float Gap(UnityEngine.HumanBodyBones bone, float side) {
+        var wrist=rig.GetBoneTransform(bone).position;
+        var offset=UnityEngine.Quaternion.Inverse(mesh.rotation)*(wrist-mesh.position);
+        return UnityEngine.Mathf.Max(UnityEngine.Mathf.Abs(offset.x-side*.30f),
+            UnityEngine.Mathf.Abs(offset.y)-.30f,UnityEngine.Mathf.Abs(offset.z)-.30f);
+    }
+    wristError=UnityEngine.Mathf.Max(Gap(UnityEngine.HumanBodyBones.LeftHand,-1),Gap(UnityEngine.HumanBodyBones.RightHand,1));
+}
 
 var eyes=UnityEngine.Camera.main.WorldToViewportPoint(item.transform.position);
 return string.Join("|",type.GetProperty("NetworkObjectId").GetValue(item),type.GetProperty("HolderClientId").GetValue(item),
@@ -46,7 +58,7 @@ return string.Join("|",type.GetProperty("NetworkObjectId").GetValue(item),type.G
     actor.GetType().GetProperty("OwnerClientId").GetValue(actor),actor.GetType().GetProperty("IsLocalPlayer").GetValue(actor),
     string.Join(",",bars),string.Join(",",holdings),vitals.transform.position.ToString("F3"),
     eyes.z>0 && eyes.x>0 && eyes.x<1 && eyes.y>0 && eyes.y<1,
-    item.transform.parent==null ? "root" : item.transform.parent.name, hud.transform.Find("CheatPanel").gameObject.activeSelf,handError);
+    item.transform.parent==null ? "root" : item.transform.parent.name, hud.transform.Find("CheatPanel").gameObject.activeSelf,handError,wristError);
 """
 
 # Walk with WASD. Back away first to give the character space to turn toward the box.
@@ -92,10 +104,11 @@ def check_prop(work, processes, evaluate, until, focus, click):
         values = evaluate(peer, "prop").split("|")
         if len(values) == 1:
             return dict(status=values[0])
-        item, holder, pos, kinematic, collider, sleeping, owner, local, bars, held, player, visible, parent, panel, hand_error = values
+        item, holder, pos, kinematic, collider, sleeping, owner, local, bars, held, player, visible, parent, panel, hand_error, wrist_error = values
         return dict(item=item, holder=holder, pos=xyz(pos), kinematic=kinematic == "True", collider=collider == "True",
                     sleeping=sleeping == "True", owner=owner, local=local == "True", bars=list(map(float, bars.split(","))),
-                    held=held, player=xyz(player), visible=visible == "True", parent=parent, panel=panel == "True", hand_error=float(hand_error))
+                    held=held, player=xyz(player), visible=visible == "True", parent=parent, panel=panel == "True",
+                    hand_error=float(hand_error), wrist_error=float(wrist_error))
 
     def walk(peer):
         focus(peer)
@@ -113,7 +126,8 @@ def check_prop(work, processes, evaluate, until, focus, click):
         def converge(holder):
             expected_anim = "" if holder == FREE else holder
             states = until(both, lambda states: all(s.get("holder") == holder and s["held"] == expected_anim and
-                           s["collider"] == (holder == FREE) for s in states.values()), f"replicas agree on holder {holder}")
+                           s["collider"] == (holder == FREE) and (holder == FREE or 0 <= s["wrist_error"] < .08)
+                           for s in states.values()), f"replicas agree on holder {holder} and wrist placement")
             assert states["host"]["item"] == states["guest"]["item"]
             return states
 

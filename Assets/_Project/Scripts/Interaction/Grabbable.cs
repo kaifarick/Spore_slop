@@ -7,27 +7,106 @@ namespace SporeSlop.Interaction
     /// Capability marker: this entity can be targeted for grab interactions.
     /// </summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(250)]
     public class Grabbable : MonoBehaviour
     {
+        [Tooltip("Optional mesh child. Only the visible object follows the reach and lift.")]
+        [SerializeField] Transform visual;
+        [Tooltip("An unmarked cube can use the nearest pair of faces without spinning through the hands.")]
+        [SerializeField] bool interchangeableFaces;
+        CarryPose _pose;
+        Vector3 _releasePosition, _dropOffset;
+        Quaternion _releaseRotation;
+        float _releaseTime, _returnDuration;
+
         public Rigidbody Body { get; private set; }
         public Collider[] Colliders { get; private set; }
         public bool IsHeld => Holder != null;
-        PlayerGrab _holder;
         PlayerGrab _thrower;
         bool _inFlight;
-        internal event System.Action<PlayerGrab> HolderChanged;
-        internal PlayerGrab Holder
+        internal event System.Action<PlayerGrab, bool> HolderChanged;
+        internal PlayerGrab Holder { get; private set; }
+        internal RagdollWaistCarry WaistCarry { get; set; }
+
+        internal void SetHolder(PlayerGrab holder, bool thrown = false)
         {
-            get => _holder;
-            set
+            Holder = holder;
+            _inFlight = false;
+            _thrower = null;
+            Present(holder, thrown, transform.position, transform.rotation);
+            HolderChanged?.Invoke(holder, thrown);
+        }
+
+        internal void Present(PlayerGrab holder, bool thrown, Vector3 start, Quaternion rotation, bool settled = false)
+        {
+            if (visual == null)
+                return;
+            if (_pose != null)
             {
-                _holder = value;
-                _inFlight = false;
-                _thrower = null;
-                HolderChanged?.Invoke(value);
+                _releasePosition = visual.position;
+                _releaseRotation = visual.rotation;
+                _dropOffset = thrown ? Vector3.zero : _releasePosition - transform.position;
+                _releaseTime = Time.time;
+                // On an interrupted low lift the collider can still be a full metre above
+                // the mesh. Allow it to fall that far without making the prop jump up.
+                float fall = Mathf.Sqrt(Mathf.Max(0f, -2f * _dropOffset.y) / Mathf.Max(0.1f, -Physics.gravity.y));
+                _returnDuration = thrown ? 0.115f : Mathf.Max(0.31f, fall);
+                _pose.Release(thrown);
+                _pose = null;
+            }
+            if (holder == null)
+                return;
+            if (_returnDuration > 0f && !settled)
+            {
+                start = visual.position;
+                rotation = visual.rotation;
+            }
+            _returnDuration = 0f;
+            if (interchangeableFaces)
+            {
+                var local = Quaternion.Inverse(rotation) * holder.HoldPoint.rotation;
+                var up = NearestAxis(local * Vector3.up);
+                var forward = NearestAxis(Vector3.ProjectOnPlane(local * Vector3.forward, up));
+                rotation *= Quaternion.LookRotation(forward, up);
+            }
+            _pose = holder.Pose;
+            _pose.Take(holder.HoldPoint, start, rotation, Body != null ? Body.mass : 1f, settled);
+        }
+
+        static Vector3 NearestAxis(Vector3 direction)
+        {
+            var d = new Vector3(Mathf.Abs(direction.x), Mathf.Abs(direction.y), Mathf.Abs(direction.z));
+            if (d.x >= d.y && d.x >= d.z) return Vector3.right * Mathf.Sign(direction.x);
+            return d.y >= d.z ? Vector3.up * Mathf.Sign(direction.y) : Vector3.forward * Mathf.Sign(direction.z);
+        }
+
+        void LateUpdate()
+        {
+            if (visual == null)
+                return;
+            if (_pose != null)
+            {
+                if (_pose.SampleFrame == Time.frameCount)
+                    visual.SetPositionAndRotation(_pose.Center, _pose.Rotation);
+                else
+                    visual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                return;
+            }
+            if (_returnDuration <= 0f)
+                return;
+            float t = Mathf.Clamp01((Time.time - _releaseTime) / _returnDuration);
+            float blend = Mathf.SmoothStep(0f, 1f, t);
+            Vector3 position = _dropOffset == Vector3.zero
+                ? Vector3.Lerp(_releasePosition, transform.position, blend)
+                : transform.position + _dropOffset * (1f - t * t);
+            visual.SetPositionAndRotation(position,
+                Quaternion.Slerp(_releaseRotation, transform.rotation, blend));
+            if (blend >= 1f)
+            {
+                visual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                _returnDuration = 0f;
             }
         }
-        internal RagdollWaistCarry WaistCarry { get; set; }
 
         void Awake()
         {
@@ -63,10 +142,17 @@ namespace SporeSlop.Interaction
 
         void OnDisable()
         {
+            // The holder handles its own shutdown. Unity forbids detaching children
+            // from HoldPoint while the hierarchy is being deactivated.
+            if (Holder != null && (transform.parent == null || transform.parent.gameObject.activeInHierarchy))
+                Holder.ForceRelease();
+            _pose?.Release(false);
+            _pose = null;
+            _returnDuration = 0f;
+            if (visual != null)
+                visual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             _inFlight = false;
             _thrower = null;
-            if (WaistCarry != null && Holder != null)
-                Holder.ForceRelease();
         }
     }
 }

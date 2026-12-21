@@ -21,10 +21,6 @@ namespace SporeSlop.EditorTools
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
         const string ModelChildName = "Model";
 
-        // Locomotion blend thresholds match PlayerMovement walkSpeed / sprintSpeed.
-        const float WalkSpeed = 4f;
-        const float RunSpeed = 7f;
-
         [MenuItem("SporeSlop/Setup Player Animation")]
         public static void Run()
         {
@@ -132,6 +128,7 @@ namespace SporeSlop.EditorTools
             controller.AddParameter("IsRagdolled", AnimatorControllerParameterType.Bool);
             controller.AddParameter("IsGettingUp", AnimatorControllerParameterType.Bool);
             controller.AddParameter("IsHolding", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Exertion", AnimatorControllerParameterType.Float);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
@@ -140,8 +137,13 @@ namespace SporeSlop.EditorTools
             tree.blendParameter = "Speed";
             tree.useAutomaticThresholds = false;
             tree.AddChild(idle, 0f);
-            tree.AddChild(walk, WalkSpeed);
-            tree.AddChild(run, RunSpeed);
+            tree.AddChild(walk, PlayerAnimation.WalkThreshold);
+            tree.AddChild(run, PlayerAnimation.RunThreshold);
+            var gait = tree.children;
+            gait[0].timeScale = PlayerAnimation.IdleTimeScale;
+            // Line up first heel contact between Walking and Run.
+            gait[2].cycleOffset = -0.055f;
+            tree.children = gait;
             machine.defaultState = locomotion;
             locomotion.speedParameterActive = true;
             locomotion.speedParameter = "CycleSpeed";

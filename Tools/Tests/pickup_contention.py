@@ -116,6 +116,26 @@ def run(args, work, cleanup):
     def observe():
         return dict(zip(peers, pool.map(snapshot, peers)))
 
+    if args.lineage:
+        from network_lineage import check_lineage
+        check_lineage(work, launch, evaluate, until)
+        return
+
+    if args.generations:
+        from network_generations import check_generations
+        check_generations(work, launch, evaluate, until)
+        return
+
+    if args.latency:
+        from network_latency import check_latency
+        check_latency(work, launch, evaluate, until, args.latency)
+        return
+
+    if args.mutations:
+        from network_mutations import check_mutations
+        check_mutations(work, launch, evaluate, until)
+        return
+
     if args.characters or args.player_prop:
         from network_player import check_characters
         check_characters(work, launch, command, evaluate, until, args.player_prop)
@@ -227,6 +247,11 @@ if __name__ == "__main__":
     scenarios.add_argument("--lan-ip", help="click the LAN menu and test host-to-client throw at this machine's LAN IPv4")
     scenarios.add_argument("--characters", action="store_true", help="exercise two windowed NetworkPlayer characters and cameras on macOS")
     scenarios.add_argument("--player-prop", action="store_true", help="exercise the authored TestProp, PlayerGrab and PlayerHUD in two windows")
+    scenarios.add_argument("--lineage", action="store_true", help="carry a descendant through host loss and new NetworkPlayer runs")
+    scenarios.add_argument("--generations", action="store_true", help="check consent and inherited traits at the nest with three local players")
+    scenarios.add_argument("--mutations", action="store_true", help="check a shared evolugen and private alleles in headless NetworkPlayer processes")
+    scenarios.add_argument("--latency", choices=("motion", "interactions", "stop", "group", "gap", "all"),
+                           help="run NetworkPlayer clients over a loopback-only delayed link")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="pickup-race-") as directory, ExitStack() as cleanup:
         try:

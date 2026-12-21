@@ -58,8 +58,10 @@ namespace SporeSlop.Player
 
         [Header("Rotation")]
         [SerializeField] float rotationSpeed = 12f;
+        [SerializeField, Min(1f)] float pivotDegreesPerSecond = 900f;
         [Tooltip("Usually the Visual child — not the player root (Cinemachine follows the root).")]
         [SerializeField] Transform rotationTarget;
+        internal Quaternion Facing => rotationTarget.rotation;
 
         [Header("References")]
         [SerializeField] Transform cameraTransform;
@@ -92,6 +94,7 @@ namespace SporeSlop.Player
         float _verticalVelocity;
         float _jumpRequestedUntil = float.NegativeInfinity;
         float _ledgeGraceUntil = float.NegativeInfinity;
+        float _jumpTransit;
         bool _grounded = true;
         bool _locomotionEnabled = true;
         bool _hasMoveInput;
@@ -102,7 +105,15 @@ namespace SporeSlop.Player
         public float HorizontalSpeed { get; private set; }
         public bool IsGrounded => _grounded;
         public float WalkSpeed => walkSpeed;
-        public float SprintSpeed => sprintSpeed;
+        // Server-side modifiers always start from prefab values, including after a second mutation.
+        internal float SprintFactor { get; set; } = 1f;
+        internal float JumpFactor { get; set; } = 1f;
+        internal float DrainFactor { get; set; } = 1f;
+        internal float StaggerFactor { get; set; } = 1f;
+        public float SprintSpeed => sprintSpeed * SprintFactor;
+        public float JumpHeight => jumpHeight * JumpFactor;
+        public float SprintDrain => sprintDrainPerSecond * DrainFactor;
+        public float StaggerDistance => maxStaggerDistance * StaggerFactor;
         public float CurrentStamina { get; private set; }
         public float MaxStamina => maxStamina;
         /// <summary>True while Move stick/keys are pressed (even if velocity is still ramping).</summary>
@@ -146,30 +157,36 @@ namespace SporeSlop.Player
             if (!_locomotionEnabled)
                 return;
 
-            bool jump = Time.time <= _jumpRequestedUntil && (_grounded || Time.time <= _ledgeGraceUntil);
+            bool jump = Time.time <= _jumpRequestedUntil &&
+                        (_grounded || Time.time <= _ledgeGraceUntil + _jumpTransit);
             if (_rescue != null && _rescue.Phase != LedgePhase.Free &&
                 _rescue.Tick(GetCameraRelativeDirection(_moveInput), jump))
                 return;
             if (jump)
             {
-                _verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+                _verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * gravity);
                 _grounded = false;
                 if (_braceNormal != Vector3.zero)
                     _staggerTime = 0f;
                 ClearJumpTimers();
             }
 
-            MoveHorizontal();
-            ApplyMovement();
+            Vector3 travel = MoveHorizontal();
+            ApplyMovement(travel);
             ResolveGround();
             if (_grounded)
                 _ledgeGraceUntil = Time.time + ledgeGraceSeconds;
         }
 
-        public void TryJump()
+        public void TryJump() => QueueJump(0f);
+
+        internal void QueueJump(float transitSeconds)
         {
-            if (_locomotionEnabled && (_rescue == null || !_rescue.Busy))
-                _jumpRequestedUntil = Time.time + jumpBufferSeconds;
+            if (!_locomotionEnabled || (_rescue != null && _rescue.Busy))
+                return;
+            // Only a recent real support can qualify. Never extend the deadline cumulatively.
+            _jumpTransit = Mathf.Clamp(transitSeconds, 0f, ledgeGraceSeconds);
+            _jumpRequestedUntil = Time.time + jumpBufferSeconds;
         }
 
         void OnDisable() => _rescue?.Interrupt();
@@ -202,18 +219,19 @@ namespace SporeSlop.Player
 
         void ClearJumpTimers()
         {
+            _jumpTransit = 0f;
             _jumpRequestedUntil = float.NegativeInfinity;
             _ledgeGraceUntil = float.NegativeInfinity;
         }
 
-        void MoveHorizontal()
+        Vector3 MoveHorizontal()
         {
             Vector2 moveInput = _moveInput;
             _hasMoveInput = moveInput.sqrMagnitude >= 0.01f;
             Vector3 moveDirection = GetCameraRelativeDirection(moveInput);
             bool sprinting = _sprintRequested && CurrentStamina > 0f;
             float inputAmount = _hasMoveInput ? Mathf.Clamp01(moveInput.magnitude) : 0f;
-            _targetMoveSpeed = inputAmount * (sprinting ? sprintSpeed : walkSpeed);
+            _targetMoveSpeed = inputAmount * (sprinting ? SprintSpeed : walkSpeed);
             Vector3 targetVelocity = moveDirection * _targetMoveSpeed;
 
             float rate = _hasMoveInput ? acceleration : deceleration;
@@ -223,15 +241,21 @@ namespace SporeSlop.Player
                 rate = reverseBraking;
             else if (!_hasMoveInput)
             {
-                Vector3 travel = _horizontalVelocity.normalized;
-                float descent = Mathf.Max(0f, Vector3.Dot(travel, _groundNormal));
-                float outward = Mathf.Max(0f, Vector3.Dot(travel, _edge));
+                Vector3 direction = _horizontalVelocity.normalized;
+                float descent = Mathf.Max(0f, Vector3.Dot(direction, _groundNormal));
+                float outward = Mathf.Max(0f, Vector3.Dot(direction, _edge));
                 rate *= Mathf.Lerp(1f - descent * downhillMomentum, edgeBraking, outward);
             }
+            Vector3 previous = _horizontalVelocity;
             _horizontalVelocity = Vector3.MoveTowards(
                 _horizontalVelocity,
                 targetVelocity,
                 rate * Time.deltaTime);
+
+            // Integrate the ramp only until the target is reached, then coast.
+            // Using the end speed for the entire frame shortens stops at low FPS.
+            float rampTime = rate > 0f ? Mathf.Min(Time.deltaTime, (targetVelocity - previous).magnitude / rate) : 0f;
+            Vector3 travel = _horizontalVelocity * Time.deltaTime + (previous - _horizontalVelocity) * (0.5f * rampTime);
 
             // While the first foot finds support, ease back into pressure on the other
             // player. A sidestep or retreat gets full acceleration straight away.
@@ -239,19 +263,35 @@ namespace SporeSlop.Player
             {
                 float inward = Mathf.Min(0f, Vector3.Dot(_horizontalVelocity, _braceNormal));
                 _horizontalVelocity -= _braceNormal * (inward * _staggerTime);
+                travel = _horizontalVelocity * Time.deltaTime;
             }
 
             if (moveDirection.sqrMagnitude > 0.01f)
+                FaceMovement(moveDirection);
+            return travel;
+        }
+
+        void FaceMovement(Vector3 intent)
+        {
+            var carry = CarriedBody;
+            float turnLimit = pivotDegreesPerSecond;
+            Vector3 facing = intent;
+            if (carry != null)
+                turnLimit = carry.TurnRate;
+            else if (_grounded)
             {
-                Quaternion targetRotation = Quaternion.LookRotation(moveDirection);
-                Quaternion step = Quaternion.Slerp(
-                    rotationTarget.rotation,
-                    targetRotation,
-                    1f - Mathf.Exp(-rotationSpeed * Time.deltaTime));
-                var carry = CarriedBody;
-                rotationTarget.rotation = carry == null ? step :
-                    Quaternion.RotateTowards(rotationTarget.rotation, step, carry.TurnRate * Time.deltaTime);
+                // Lead a sweeping turn, but save the fast half-turn for the plant.
+                float backwards = -Vector3.Dot(_horizontalVelocity, intent);
+                if (backwards > 0f)
+                    turnLimit *= Mathf.Lerp(1f, 0.22f, Mathf.InverseLerp(0f, walkSpeed, backwards));
+                else if (_horizontalVelocity.sqrMagnitude > 1f)
+                    facing = Vector3.RotateTowards(_horizontalVelocity.normalized, intent, 24f * Mathf.Deg2Rad, 0f);
             }
+
+            Quaternion current = rotationTarget.rotation;
+            Quaternion step = Quaternion.Slerp(current, Quaternion.LookRotation(facing),
+                1f - Mathf.Exp(-rotationSpeed * Time.deltaTime));
+            rotationTarget.rotation = Quaternion.RotateTowards(current, step, turnLimit * Time.deltaTime);
         }
 
         Vector3 GetCameraRelativeDirection(Vector2 moveInput)
@@ -281,9 +321,8 @@ namespace SporeSlop.Player
             return Quaternion.LookRotation(forward.normalized);
         }
 
-        void ApplyMovement()
+        void ApplyMovement(Vector3 motion)
         {
-            Vector3 motion = _horizontalVelocity * Time.deltaTime;
             // A blow starts at peak speed. A failed grip accelerates as support gives way.
             if (_staggerTime > 0f)
             {
@@ -359,7 +398,7 @@ namespace SporeSlop.Player
             _nextBump = Time.time + bumpRecovery;
             if (Vector3.Dot(_horizontalVelocity, direction) < 0f)
                 _horizontalVelocity = Vector3.ProjectOnPlane(_horizontalVelocity, direction);
-            _staggerTravel = direction * (maxStaggerDistance * strength);
+            _staggerTravel = direction * (StaggerDistance * strength);
             _braceNormal = kind == ImpactKind.Stumble ? direction : Vector3.zero;
             _staggerTime = 1f;
             if (kind == ImpactKind.Stumble && _edge != Vector3.zero)
@@ -410,7 +449,7 @@ namespace SporeSlop.Player
             bool moving = velocity.x * velocity.x + velocity.z * velocity.z > restSpeed * restSpeed;
             float rate = 0f;
             if (moving && _hasMoveInput && _sprintRequested)
-                rate = -sprintDrainPerSecond;
+                rate = -SprintDrain;
             else if (!moving && !_hasMoveInput)
                 rate = restRecoveryPerSecond;
             CurrentStamina = Mathf.Clamp(CurrentStamina + rate * Time.deltaTime, 0f, maxStamina);
