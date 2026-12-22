@@ -25,7 +25,7 @@ namespace SporeSlop.Player
 
         readonly RaycastHit[] _obstacles = new RaycastHit[24];
         [Tooltip("Angular damping of the supported body while lifting and carrying.")]
-        [SerializeField, Min(0f)] float supportedAngularDamping = 6f;
+        [SerializeField, Min(0f)] float supportedAngularDamping = 10f;
 
         Rigidbody[] _parts;
         float[] _freeAngularDamping;
@@ -275,12 +275,16 @@ namespace SporeSlop.Player
                     continue;
 
                 Vector3 extentAxis = new Vector3(Mathf.Abs(normal.x), 0f, Mathf.Abs(normal.z));
+                // A turn can swing the passenger's hand into the wall even after
+                // forward travel stops. Allow a small sidestep while sliding along it.
+                float slide = (travel + normal * inward).magnitude;
+                float retreat = Mathf.Min(inward, slide * 0.5f);
                 float free = inward;
                 foreach (Collider bone in _bones)
                 {
                     Bounds bounds = bone.bounds;
                     float gap = Vector3.Dot(bounds.center - hit.point, normal) - Vector3.Dot(bounds.extents, extentAxis);
-                    free = Mathf.Min(free, Mathf.Max(0f, gap - 0.2f));
+                    free = Mathf.Min(free, Mathf.Max(-retreat, gap - 0.2f));
                 }
                 travel += normal * (inward - free);
             }

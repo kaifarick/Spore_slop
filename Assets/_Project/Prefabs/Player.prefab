@@ -229,7 +229,7 @@ MonoBehaviour:
     waistTorque: 250
     backDepthToShoulderWidth: 0.25
     torsoClearance: 0.32
-    supportedAngularDamping: 6
+    supportedAngularDamping: 10
     turnRate: 180
     releaseDistance: 0.65
 --- !u!114 &8842133114065843166

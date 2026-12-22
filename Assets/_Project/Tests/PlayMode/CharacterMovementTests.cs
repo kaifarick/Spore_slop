@@ -156,7 +156,10 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(_animator.GetBool("IsHolding"), Is.False);
         }
 
-        void UseGrebnik(ushort appearance, ushort inverse = 0, ushort strong = 0)
+        void UseGrebnik(ushort appearance, ushort inverse = 0, ushort strong = 0) =>
+            UseForm("grebnik", appearance, inverse, strong);
+
+        void UseForm(string model, ushort appearance, ushort inverse = 0, ushort strong = 0)
         {
             const System.Reflection.BindingFlags flags =
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
@@ -164,7 +167,7 @@ namespace SporeSlop.Tests.PlayMode
             var genes = prefab.GetComponent("NetworkGenes");
             var rules = genes.GetType().GetMethod("CreateRules", flags).Invoke(genes, null);
             var look = _animator.GetComponent("PlyukhAppearance");
-            look.GetType().GetMethod("BindForm", flags).Invoke(look, new[] { "grebnik", rules });
+            look.GetType().GetMethod("BindForm", flags).Invoke(look, new[] { model, rules });
             look.GetType().GetMethod("Show", flags).Invoke(look, new object[] { rules, new BodyExpression(appearance, inverse, strong), 0f });
         }
 
@@ -288,6 +291,19 @@ namespace SporeSlop.Tests.PlayMode
         [UnityTest]
         public IEnumerator ModularGrebnikAndOchreShareTurnJumpAndFootContacts() => CompareTraversal(0);
 
+        static readonly string[] ClayForms = { "soft-plyukh", "longsnout", "stout" };
+
+        [UnityTest]
+        public IEnumerator ModularClayFormsShareTurnJumpAndFootContacts([ValueSource(nameof(ClayForms))] string model) =>
+            CompareTraversal(0, model: model);
+
+        [UnityTest]
+        public IEnumerator ModularClayFormsKeepGripWithFiveMutations([ValueSource(nameof(ClayForms))] string model)
+        {
+            UseForm(model, 31);
+            yield return ScaledHandsStayOnThePassPropUntilRelease();
+        }
+
         [UnityTest]
         public IEnumerator ProportionsKeepTurnJumpAndFootContacts() => CompareTraversal(480);
 
@@ -312,9 +328,9 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(Displayed(HumanBodyBones.Head).localScale.y, Is.EqualTo(1.41f).Within(.001f));
         }
 
-        IEnumerator CompareTraversal(ushort mask, ushort inverse = 0, ushort strong = 0)
+        IEnumerator CompareTraversal(ushort mask, ushort inverse = 0, ushort strong = 0, string model = "grebnik")
         {
-            UseGrebnik(mask, inverse, strong);
+            UseForm(model, mask, inverse, strong);
             var other = SpawnPlayer(_start + Vector3.right * 3f, Quaternion.identity);
             var ochre = other.GetComponentInChildren<Animator>();
             var motor = other.GetComponent("PlayerMovement");

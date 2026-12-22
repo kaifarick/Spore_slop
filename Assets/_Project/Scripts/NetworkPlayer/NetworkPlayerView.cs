@@ -20,7 +20,8 @@ namespace SporeSlop.NetworkPlay
         Vector2? _lastOrbit;
 
         bool _readingFamily;
-        public bool AcceptsInput => Application.isFocused && !_cursorFree && !_readingFamily && !_cheats.IsOpen;
+        internal System.Func<bool> HasFocus = static () => Application.isFocused;
+        public bool AcceptsInput => HasFocus() && !_cursorFree && !_readingFamily && !_cheats.IsOpen;
 
         internal void SetFamilyOpen(bool open)
         {
@@ -77,7 +78,7 @@ namespace SporeSlop.NetworkPlay
 
         void Update()
         {
-            if (!look.enabled || !Application.isFocused || _readingFamily)
+            if (!look.enabled || !HasFocus() || _readingFamily)
                 return;
             if (_panelWasOpen != _cheats.IsOpen)
             {

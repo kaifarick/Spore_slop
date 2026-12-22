@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Три основы Плюха · Сравнение моделей</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f3eb;color:#173c38;font:16px/1.4 "Segoe UI",sans-serif}
+main{width:min(94%,1350px, max(940px,150vh));margin:auto;padding:20px 0}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,figure,p{margin:0}
+h1{font-size:clamp(28px,3.8vw,46px);letter-spacing:-.05em;line-height:1.15}
+.eyebrow{letter-spacing:.16em;font-size:12px;color:#96562d;font-weight:700}
+a{color:inherit;text-underline-offset:4px}
+header a{font-size:14px;font-weight:600}
+nav{margin:18px 0 12px;justify-content:flex-start;gap:6px}
+nav label{cursor:pointer;border:1px solid #c5c6bb;border-radius:22px;padding:8px 14px;font-weight:600;font-size:15px}
+nav label:hover{background:#fffcf5}
+input{position:absolute;opacity:0;width:1px;height:1px}
+input:checked+label{color:#fff;background:#1a4945;border-color:#1a4945}
+input:focus-visible+label,a:focus-visible{outline:3px solid #ca6336;outline-offset:3px}
+@supports selector(main:has(input)){figure{display:none}}
+main:has(#base:checked) .base,main:has(#traits:checked) .traits,main:has(#face:checked) .face,main:has(#back:checked) .back,main:has(#shape:checked) .shape{display:block}
+img{display:block;width:100%;height:auto;border-radius:14px}
+.shape img{max-height:68vh;object-fit:contain;background:#f5f3ef}
+figcaption{padding:10px 0 16px;font-size:15px;min-height:3em}
+footer{padding-top:12px;border-top:1px solid #c5c6bb;font-size:14px}
+footer div{display:flex;flex-wrap:wrap;gap:18px}
+@media(max-width:640px){nav label{font-size:13px;padding:6px 9px}figcaption{font-size:14px}}
+</style>
+<main>
+<header>
+<div><p class="eyebrow">SPORESLOP · МОДЕЛИ ИЗ BLENDER</p><h1>Три основы Плюха</h1></div>
+<div><a href="Styles/index.html">Шесть стилей</a>　<a href="Hybrids/index.html">Концепты семей</a></div>
+</header>
+<nav aria-label="Сравнить модели">
+<input type="radio" name="view" id="base" checked><label for="base">Обычные</label>
+<input type="radio" name="view" id="traits"><label for="traits">Мутации</label>
+<input type="radio" name="view" id="face"><label for="face">Черты лица</label>
+<input type="radio" name="view" id="back"><label for="back">Со спины</label>
+<input type="radio" name="view" id="shape"><label for="shape">Силуэты</label>
+</nav>
+<figure class="base">
+<a href="ClayForms.png"><img src="ClayForms.png" alt="Рядом стоят оранжевый Плюх, бирюзовый Длинноморд и сиреневый Крепыш"></a>
+<figcaption>Слева направо — Плюх, Длинноморд и Крепыш. У всех один скелет из 65 костей. Все три модели показаны в одном масштабе.</figcaption>
+</figure>
+<figure class="traits">
+<a href="ClayFormsMutated.png"><img src="ClayFormsMutated.png" alt="У всех троих выросли живот и предплечья, раскрылись жабры"></a>
+<figcaption>У всех троих раскрыты жабры, увеличены живот и предплечья. Пластины и плавники добавляются в Unity и здесь не показаны.</figcaption>
+</figure>
+<figure class="face">
+<a href="ClayFormsFaces.png"><img src="ClayFormsFaces.png" alt="Те же три модели с изменённой мордой, головой, глазами и бровями"></a>
+<figcaption>Для сравнения включены четыре ручные настройки — длина морды, ширина головы, размер глаз и наклон бровей. Пока эти черты не наследуются отдельно.</figcaption>
+</figure>
+<figure class="back">
+<a href="ClayFormsBack.png"><img src="ClayFormsBack.png" alt="Две полосы у Плюха, россыпь пятен у Длинноморда и шевроны у Крепыша"></a>
+<figcaption>Со спины Плюха можно узнать по полосам, Длинноморда по цепочке пятен, Крепыша по шевронам.</figcaption>
+</figure>
+<figure class="shape">
+<a href="ClayFormsSilhouettes.png"><img src="ClayFormsSilhouettes.png" alt="Три силуэта спереди и три в профиль, сверху обычные, снизу с мутациями"></a>
+<figcaption>Слева вид спереди, справа профиль. В каждой тройке идут Плюх, Длинноморд и Крепыш. Сверху исходные формы, снизу те же особи с тремя мутациями.</figcaption>
+</figure>
+<footer><span>Исходники Blender и клавиши выбора основателя</span><div>
+<a href="../../../Art/Characters/Creatures/SoftPlyukh/SoftPlyukh.blend">3　Плюх</a>
+<a href="../../../Art/Characters/Creatures/Longsnout/Longsnout.blend">4　Длинноморд</a>
+<a href="../../../Art/Characters/Creatures/Stout/Stout.blend">5　Крепыш</a>
+</div></footer>
+</main>
+</html>

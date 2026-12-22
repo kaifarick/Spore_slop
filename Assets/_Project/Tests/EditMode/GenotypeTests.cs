@@ -389,12 +389,15 @@ namespace SporeSlop.Tests.EditMode
             }
         }
 
-        [Test]
-        public void ModularFormsFreezeAtConceptionAndKeepTheModelThroughSaves()
+        [TestCase("grebnik", "plyukh-ochre")]
+        [TestCase("soft-plyukh", "longsnout")]
+        [TestCase("longsnout", "stout")]
+        [TestCase("stout", "soft-plyukh")]
+        public void ModularFormsFreezeAtConceptionAndKeepTheModelThroughSaves(string first, string second)
         {
-            var rules = new DiploidGenome(SporePool(), "plyukh-ochre", "grebnik");
-            var a = CreatureRecord.Founder(rules, model: "grebnik");
-            var b = CreatureRecord.Founder(rules);
+            var rules = new DiploidGenome(SporePool(), "plyukh-ochre", "grebnik", "soft-plyukh", "longsnout", "stout");
+            var a = CreatureRecord.Founder(rules, model: first);
+            var b = CreatureRecord.Founder(rules, model: second);
             var rng = new Random(814);
             int fromA = 0;
             for (int i = 0; i < 1000; i++)

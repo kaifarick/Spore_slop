@@ -1,12 +1,12 @@
 {
   "dependencies": {
     "com.unity.ai.inference": "2.6.1",
-    "com.unity.cinemachine": "3.1.8",
+    "com.unity.cinemachine": "https://github.com/Unity-Technologies/com.unity.cinemachine.git?path=/com.unity.cinemachine#d4eb4f2b90295cdd615a49d5cbbc89f9f0fa46d5",
     "com.unity.collab-proxy": "2.12.4",
     "com.unity.ide.rider": "3.0.40",
     "com.unity.inputsystem": "1.19.0",
     "com.unity.multiplayer.center": "1.0.1",
-    "com.unity.netcode.gameobjects": "2.13.1",
+    "com.unity.netcode.gameobjects": "https://github.com/Unity-Technologies/com.unity.netcode.gameobjects.git?path=/com.unity.netcode.gameobjects#d0ab9f1a485af14feff90b9a442eafc6d6350701",
     "com.unity.pipeline": "1.0.1",
     "com.unity.render-pipelines.universal": "17.3.0",
     "com.unity.test-framework": "1.6.0",

@@ -140,7 +140,7 @@ namespace SporeSlop.NetworkPickup
                         {
                             var form = profiles.Forms[i];
                             string label = $"{i + 1}  {form.displayName}";
-                            unlock += "     " + (profiles.NextFounder == form.id ? $"<color=#F6CF83>[{label}]</color>" : label);
+                            unlock += "   " + (profiles.NextFounder == form.id ? $"<color=#F6CF83>[{label}]</color>" : label);
                         }
                     }
                 }

@@ -25,6 +25,8 @@ The active prototype is a four-player cooperative PC game on Steam. Its playtest
 
 ## Unity and Blender assets and tools
 
+- For character models, rigs, shape keys and FBX exports, start with [character instructions](Art/Characters/AGENTS.md) and the [character guide](Art/Characters/CharacterGuide.md). Create new forms from the linked template and verify them against the common rig before importing.
+
 - Tell the project owner promptly when a task needs a tool you cannot access or when a different tool would materially improve the result. Name the tool, explain what it would improve or unblock, and say whether it needs installation, a connection, or access. Continue any useful work you can do with the tools already available.
 
 - Use Rider's semantic tools for C# symbols, usages, inspections and refactoring when available. Check Unity's serialized links separately when renaming fields or changing components. Preserve existing Inspector values, using a field migration such as `FormerlySerializedAs` where applicable.

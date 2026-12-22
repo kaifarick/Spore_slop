@@ -44,6 +44,11 @@ namespace SporeSlop.Tests.PlayMode
             SceneManager.SetActiveScene(_scene);
             _network = NetworkManager.Singleton;
             Assert.That(_network, Is.Not.Null);
+            // The test runner can lose window focus between key events. Only the
+            // virtual keyboard owned by this fixture gets focus in that case.
+            var view = _network.GetComponent("NetworkPlayerView");
+            view.GetType().GetField("HasFocus", NonPublic).SetValue(view,
+                (Func<bool>)(() => Application.isFocused || (_keyboard != null && Keyboard.current == _keyboard)));
             yield return null;
 
             // Let the OS choose a port so a standalone playtest can use the authored port.
@@ -109,7 +114,10 @@ namespace SporeSlop.Tests.PlayMode
                 void Show(int mask, float time) => type.GetMethod("Show", NonPublic).Invoke(look,
                     new object[] { rules, new BodyExpression((ushort)mask), time });
                 void Blend(float t) => type.GetMethod("Blend", NonPublic).Invoke(look, new object[] { t });
-                foreach (string model in new[] { "grebnik", "plyukh-ochre" })
+                var forms = (Array)type.GetField("forms").GetValue(look);
+                var ids = forms.Cast<object>().Select(f => (string)f.GetType().GetField("id").GetValue(f)).ToArray();
+                CollectionAssert.IsSubsetOf(new[] { "plyukh-ochre", "grebnik", "soft-plyukh", "longsnout", "stout" }, ids);
+                foreach (string model in ids)
                 {
                     type.GetMethod("BindForm", NonPublic).Invoke(look, new[] { model, rules });
                     for (int mask = 0; mask < 32; mask++)
@@ -155,8 +163,14 @@ namespace SporeSlop.Tests.PlayMode
             _network.Shutdown();
             yield return Until(() => !_network.IsListening && !_network.ShutdownInProgress, "Return to menu");
             yield return null;
-            yield return PressEggKey(Key.Digit2);
             var menu = GameObject.Find("Session and item").GetComponent<Text>();
+            yield return PressEggKey(Key.Digit3);
+            Assert.That(menu.text, Does.Contain("[3  Плюх]"));
+            yield return PressEggKey(Key.Digit4);
+            Assert.That(menu.text, Does.Contain("[4  Длинноморд]"));
+            yield return PressEggKey(Key.Digit5);
+            Assert.That(menu.text, Does.Contain("[5  Крепыш]"));
+            yield return PressEggKey(Key.Digit2);
             Assert.That(menu.text, Does.Contain("[2  Гребник]"));
             Assert.That(_network.StartHost(), Is.True);
             yield return Until(() => _network.LocalClient.PlayerObject != null, "Rejoin as the same creature");

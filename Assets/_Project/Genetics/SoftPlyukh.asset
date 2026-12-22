@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9f7845680b0b84be4bc975636eb403ce, type: 3}
+  m_Name: SoftPlyukh
+  m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.Player.CreatureForm
+  id: soft-plyukh
+  displayName: Плюх
+  source: {fileID: 8326709709061282404, guid: 3b11004476244879850843c5b23275c7, type: 3}
+  material: {fileID: 2100000, guid: 975c767df6d24197987c409694eb3c71, type: 2}
+  modules:
+  - trait: {fileID: 11400000, guid: 77aa30edc667248b084ca3ece25cd008, type: 2}
+    shapes:
+    - ForearmL
+    - ForearmR
+    sockets: []
+    strength: 1
+  - trait: {fileID: 11400000, guid: fb9f9563d8e4943a4bf61a478e718ee0, type: 2}
+    shapes:
+    - Girth
+    sockets: []
+    strength: 1
+  - trait: {fileID: 11400000, guid: 6686ff70867f44a5fb9d85424b692943, type: 2}
+    shapes:
+    - GillFan
+    sockets: []
+    strength: 1
+  - trait: {fileID: 11400000, guid: 4cacaa6abd2d04ba4857a13ab42e0356, type: 2}
+    shapes: []
+    sockets:
+    - back
+    strength: 1
+  - trait: {fileID: 11400000, guid: 20277060f5382427baac4ac407ba42c1, type: 2}
+    shapes: []
+    sockets:
+    - fin-l
+    - fin-r
+    strength: 1
+  - trait: {fileID: 11400000, guid: 915437b845743404294162e5ccfd618c, type: 2}
+    shapes: []
+    sockets: []
+    strength: 1
+  - trait: {fileID: 11400000, guid: 2356c83bbb09d4f5c8d15b0a866d4bd5, type: 2}
+    shapes: []
+    sockets: []
+    strength: 1
+  - trait: {fileID: 11400000, guid: 1688f9dffba304148af19c7d42d2568a, type: 2}
+    shapes: []
+    sockets: []
+    strength: 1
+  - trait: {fileID: 11400000, guid: cb0b28fda633043eb8929d0c8991c71a, type: 2}
+    shapes: []
+    sockets: []
+    strength: 1

@@ -24,14 +24,14 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.cinemachine": {
-      "version": "3.1.8",
+      "version": "https://github.com/Unity-Technologies/com.unity.cinemachine.git?path=/com.unity.cinemachine#d4eb4f2b90295cdd615a49d5cbbc89f9f0fa46d5",
       "depth": 0,
-      "source": "registry",
+      "source": "git",
       "dependencies": {
         "com.unity.splines": "2.0.0",
         "com.unity.modules.imgui": "1.0.0"
       },
-      "url": "https://packages.unity.com"
+      "hash": "d4eb4f2b90295cdd615a49d5cbbc89f9f0fa46d5"
     },
     "com.unity.collab-proxy": {
       "version": "2.12.4",
@@ -105,14 +105,14 @@
       }
     },
     "com.unity.netcode.gameobjects": {
-      "version": "2.13.1",
+      "version": "https://github.com/Unity-Technologies/com.unity.netcode.gameobjects.git?path=/com.unity.netcode.gameobjects#d0ab9f1a485af14feff90b9a442eafc6d6350701",
       "depth": 0,
-      "source": "registry",
+      "source": "git",
       "dependencies": {
-        "com.unity.transport": "2.6.0",
-        "com.unity.nuget.mono-cecil": "1.11.4"
+        "com.unity.nuget.mono-cecil": "1.11.4",
+        "com.unity.transport": "2.6.0"
       },
-      "url": "https://packages.unity.com"
+      "hash": "d0ab9f1a485af14feff90b9a442eafc6d6350701"
     },
     "com.unity.nuget.mono-cecil": {
       "version": "1.11.6",

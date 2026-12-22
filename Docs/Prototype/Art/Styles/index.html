@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Плюх · Шесть вариантов стиля</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#193a37;background:#f6f3eb;font:16px/1.35 "Segoe UI",sans-serif}
+body,figure,h1,p{margin:0}
+main{width:min(94%,1320px);margin:0 auto;padding:26px 0}
+header,nav,.toggle,figcaption,.selectors{display:flex;align-items:center}
+header,nav{justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1{font-size:clamp(28px,4vw,48px);font-weight:680;letter-spacing:-.05em;line-height:1.13}
+.brand{font-size:12px;letter-spacing:.18em;font-weight:750;color:#96603a;margin-bottom:5px}
+header a{color:inherit;font-weight:600;text-underline-offset:4px}
+nav{margin:22px 0 16px}
+.toggle{background:#e8e5db;border-radius:22px;padding:3px;gap:2px}
+button,select{font:inherit;font-size:15px;font-weight:600;cursor:pointer;color:inherit;border:0}
+button{border-radius:24px;padding:10px 17px;background:transparent}
+button[aria-pressed=true]{color:white;background:#1a4945}
+button[aria-pressed=false]:hover{background:#f9f8f2}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #c46330;outline-offset:3px}
+#gallery,.selectors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.pair #gallery,.selectors{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pair #gallery,.selectors{max-width:min(100%,1100px,155vh);margin:auto}
+.selectors{margin-bottom:12px}
+select{width:100%;padding:12px;border:1px solid #b6b9ae;border-radius:10px;background:#fffef9}
+.frame{display:block;width:100%;overflow:hidden;position:relative;aspect-ratio:4/5;border-radius:12px;background:#cbcdcf}
+.frame img{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}
+[data-size=face] .frame{aspect-ratio:1.45}
+[data-size=face] .frame img{width:145%;height:auto;left:-22.5%;top:-2%}
+[data-size=far] .frame{height:clamp(145px,22vh,215px);aspect-ratio:auto;background:linear-gradient(#c2c6c9,#c8cbce 55%,#e7e4df)}
+[data-size=far] .frame img{object-fit:contain}
+figcaption{gap:.65em;padding:9px 2px 3px;font-size:clamp(15px,1.45vw,22px);font-weight:650;letter-spacing:-.022em}
+.num{font-family:Consolas,monospace;font-size:.81em;color:#a85027}
+.hint{font-size:14px;color:#516963;margin:18px 0 0;text-align:center}
+[hidden]{display:none!important}
+@media(min-width:1220px) and (min-aspect-ratio: 3/2){
+  main{width:min(96%,1880px)}
+  body:not(.pair) #gallery{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+  body:not(.pair)[data-size=full] .frame{aspect-ratio:0.59}
+  figcaption{font-size:clamp(14px,1.1vw,20px)}
+}
+@media(max-width:680px){
+  main{padding-top:18px}
+  #gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .selectors,.pair #gallery{gap:9px}
+  header a{font-size:14px}
+  nav{margin-top:15px;gap:8px}
+  button,select{font-size:13px;padding:9px}
+  figcaption{font-size:14px;gap:6px;line-height:1.15}
+}
+.sheet main{width:100%;height:100vh;padding:2.4vw 3vw;display:flex;flex-direction:column}
+.sheet header{flex:none;padding-bottom:1.9vw;align-items:baseline}
+.sheet .brand{font-size:1.08vw;margin:0}
+.sheet h1{font-size:3.1vw}
+.sheet #gallery{flex:1;min-height:0;gap:1.35vw 1.15vw;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr)}
+.sheet figure{display:flex;flex-direction:column;min-height:0}
+.sheet .frame{flex:1;aspect-ratio:auto;min-height:0;border-radius:1vw}
+.sheet figcaption{font-size:1.94vw;line-height:1.2;padding:.71vw .15vw 0}
+.sheet nav,.sheet header a,.sheet .hint{display:none}
+</style>
+<body data-size="full">
+<main>
+<header>
+  <h1>Плюх · Шесть вариантов стиля</h1>
+  <div class="brand">SPORESLOP &nbsp; / &nbsp; ОХРИСТЫЙ</div>
+  <a href="Reference.png" target="_blank" rel="noopener">Исходная модель ↗</a>
+</header>
+<nav aria-label="Сравнение">
+  <div class="toggle" role="group" aria-label="Число вариантов">
+    <button data-mode="all" aria-pressed="true">Все шесть</button>
+    <button data-mode="pair" aria-pressed="false">Сравнить пару</button>
+  </div>
+  <div class="toggle" role="group" aria-label="Масштаб">
+    <button data-view="full" aria-pressed="true">Во весь рост</button>
+    <button data-view="face" aria-pressed="false">Лица</button>
+    <button data-view="far" aria-pressed="false">Издалека</button>
+  </div>
+</nav>
+<div class="selectors" hidden>
+  <select aria-label="Левый вариант"></select>
+  <select aria-label="Правый вариант"></select>
+</div>
+<div id="gallery"></div>
+<p class="hint">Нажми на изображение, чтобы открыть его в полном размере. В паре можно выбрать и исходную модель.</p>
+</main>
+<script>
+const styles = [
+  ['Faceted','Гранёный low-poly'],
+  ['Clay','Пластилин'],
+  ['Amphibian','Амфибия'],
+  ['Alien','Инопланетянин'],
+  ['Minimal','Минимализм'],
+  ['Grotesque','Гротеск'],
+  ['Reference','Исходная модель']
+];
+const body = document.body;
+const gallery = document.querySelector('#gallery');
+const selectors = document.querySelector('.selectors');
+const menus = [...selectors.querySelectorAll('select')];
+const number = i => i === 6 ? '00' : '0' + (i + 1);
+function draw(){
+  const ids = selectors.hidden ? [0,1,2,3,4,5] : menus.map(m => m.selectedIndex);
+  gallery.replaceChildren(...ids.map(i => {
+    const [file,label] = styles[i];
+    const fig = document.createElement('figure');
+    fig.innerHTML = '<a class="frame" target="_blank" rel="noopener" href="'+file+'.png"><img alt="Плюх · '+label+'" src="'+file+'.png"></a>'+
+      '<figcaption><span class="num">'+number(i)+'</span>'+label+'</figcaption>';
+    return fig;
+  }));
+}
+menus.forEach((menu,i)=>{
+  styles.forEach(([file,label],k)=>menu.add(new Option(number(k)+' · '+label, file)));
+  menu.selectedIndex = i ? 4 : 1;
+  menu.onchange = draw;
+});
+document.querySelectorAll('nav button').forEach(button => {
+  button.onclick = () => {
+    for(const other of button.parentElement.children) other.setAttribute('aria-pressed',other===button);
+    if(button.dataset.view) body.dataset.size = button.dataset.view;
+    if(button.dataset.mode) {
+      selectors.hidden = button.dataset.mode === 'all';
+      body.classList.toggle('pair',!selectors.hidden);
+      draw();
+    }
+  };
+});
+body.classList.toggle('sheet', location.hash === '#sheet');
+draw();
+</script>
+</body>
+</html>

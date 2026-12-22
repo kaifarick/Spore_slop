@@ -15,10 +15,8 @@ namespace SporeSlop.Tests.PlayMode
         [SetUp]
         public void RouteTestKeyboardToGame()
         {
-            if (!Application.isBatchMode)
-                return;
-
-            // Batch runs have no focused Game view and can advance thousands of frames per second.
+            // Editor-driven runs can also start without a focused Game view.
+            // Use the same input routing and simulation step for both test runners.
             _originalFrameStep = Time.captureDeltaTime;
             Time.captureDeltaTime = 1f / 60f;
             _original = InputSystem.settings;
