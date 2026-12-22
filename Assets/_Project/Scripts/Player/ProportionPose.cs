@@ -81,13 +81,13 @@ namespace SporeSlop.Player
                 foreach (var bone in _distal) bone.Copy(c - tip, Vector3.one);
             }
 
-            public void Arm(Transform rig, Vector3 rise, Vector4 delta, float pin, float support)
+            public void Arm(Transform rig, Vector3 rise, Vector4 delta, float pin, float support, float shoulders)
             {
                 var lateral = _side * rig.right;
-                var shoulder = lateral * (delta.w * .15f * rig.lossyScale.x);
+                var shoulder = lateral * ((shoulders + delta.w * .15f) * rig.lossyScale.x);
                 // Clear wide bellies and knees on the display skeleton only. Never
                 // widen the physical get-up pose or rotate an arm away from a grip.
-                float clearance = 19f * Mathf.Max(0, delta.w) + 7f * Mathf.Abs(delta.x)
+                float clearance = 45f * shoulders + 19f * Mathf.Max(0, delta.w) + 7f * Mathf.Abs(delta.x)
                     + 12f * Mathf.Max(0, -delta.w) + 30f * Mathf.Max(0, -delta.x) * Mathf.Max(0, delta.w);
                 var spread = Quaternion.AngleAxis(_side * clearance * (1f - pin) * support, rig.forward);
                 Pose(rise + shoulder, 1 + delta.x, 1 + .26f * delta.w, pin, lateral * .65f - rig.forward, spread);
@@ -191,7 +191,7 @@ namespace SporeSlop.Player
             Object.Destroy(_display[0].parent.gameObject);
         }
 
-        public void Apply(Vector4 delta)
+        public void Apply(Vector4 delta, float shoulders)
         {
             if (!_active)
             {
@@ -215,8 +215,8 @@ namespace SporeSlop.Player
             foreach (var bone in _trunk) bone.Copy(rise, girth);
             var headScale = Vector3.one * (1f + delta.z);
             foreach (var bone in _head) bone.Copy(rise, headScale);
-            _leftArm.Arm(_rig, rise, delta, _pin, _support);
-            _rightArm.Arm(_rig, rise, delta, _pin, _support);
+            _leftArm.Arm(_rig, rise, delta, _pin, _support, shoulders);
+            _rightArm.Arm(_rig, rise, delta, _pin, _support, shoulders);
             _leftLeg.Pose(rise, 1 + delta.y, 1 + .35f * delta.w, _support, _rig.forward, Quaternion.identity);
             _rightLeg.Pose(rise, 1 + delta.y, 1 + .35f * delta.w, _support, _rig.forward, Quaternion.identity);
             foreach (var mount in _mounts) mount.Follow();

@@ -20,6 +20,7 @@ namespace SporeSlop.NetworkPlay
         Vector2? _lastOrbit;
 
         bool _readingFamily;
+        internal bool CheatsOpen => _cheats != null && _cheats.IsOpen;
         internal System.Func<bool> HasFocus = static () => Application.isFocused;
         public bool AcceptsInput => HasFocus() && !_cursorFree && !_readingFamily && !_cheats.IsOpen;
 

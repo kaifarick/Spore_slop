@@ -13,9 +13,11 @@ MonoBehaviour:
   m_Name: Longsnout
   m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.Player.CreatureForm
   id: longsnout
-  displayName: Длинноморд
+  displayName: "\u0414\u043B\u0438\u043D\u043D\u043E\u043C\u043E\u0440\u0434"
+  portrait: {fileID: 2800000, guid: 3d2fe2113911c4564b7471259e9952af, type: 3}
   source: {fileID: 6030227026350982480, guid: 9069b5bdc4b24c09bb59a5b516759842, type: 3}
   material: {fileID: 2100000, guid: 3831bc0354c0450ea391b8e8e2f59588, type: 2}
+  shoulderOffsets: {x: 0, y: 0}
   modules:
   - trait: {fileID: 11400000, guid: 77aa30edc667248b084ca3ece25cd008, type: 2}
     shapes:

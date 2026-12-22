@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using SporeSlop.NetworkPlay;
+using SporeSlop.UI;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -19,6 +21,9 @@ namespace SporeSlop.NetworkPickup
         PickupMovement _movement;
         Vector2 _lastDirection;
         PickupSession _session;
+        ForageRoute _route;
+        FounderPanel _founders;
+        ControlsPanel _help;
         SporeSlop.UI.LineagePanel _lineage;
         SporeSlop.NetworkPlay.NetworkPlayerView _view;
         bool _wasRemoteClient;
@@ -31,6 +36,7 @@ namespace SporeSlop.NetworkPickup
         void Awake()
         {
             _session = network.GetComponent<PickupSession>();
+            _route = network.GetComponent<ForageRoute>();
             _view = network.GetComponent<SporeSlop.NetworkPlay.NetworkPlayerView>();
             hostButton.onClick.AddListener(Host);
             joinButton.onClick.AddListener(Join);
@@ -102,19 +108,35 @@ namespace SporeSlop.NetworkPickup
             var keys = Keyboard.current;
             bool showMenu = !network.IsListening && !network.ShutdownInProgress;
             var profiles = _session.Profiles;
+            var nest = _route != null ? _route.Nest : null;
+            bool choosing = network.IsConnectedClient && nest != null && nest.Choice != 0;
             if (profiles?.Available == true)
             {
                 _lineage ??= new SporeSlop.UI.LineagePanel(status, profiles.Local);
-                _lineage.Tick(addressField.isFocused ? null : keys);
-                _view.SetFamilyOpen(_lineage.Open);
+                _lineage.Bind(profiles.Local, choosing);
+                _help ??= new ControlsPanel(status.transform.parent);
+                _help.Tick(keys, !network.IsConnectedClient || choosing || _view.CheatsOpen || _lineage.Open);
+                if (!choosing && !_help.Open && !_view.CheatsOpen)
+                    _lineage.Tick(addressField.isFocused ? null : keys);
+                _view.SetFamilyOpen(_lineage.Open || _help.Open);
             }
-            bool menuVisible = showMenu && _lineage?.Open != true;
+            bool menuVisible = (showMenu || choosing) && _lineage?.Open != true;
             if (sessionMenu.activeSelf != menuVisible)
                 sessionMenu.SetActive(menuVisible);
+            if (menuVisible && profiles?.Persistent == false)
+            {
+                _founders ??= new FounderPanel(profiles, sessionMenu, hostButton, joinButton, addressField);
+                _founders.Tick(addressField.isFocused ? null : keys, choosing ? nest : null);
+                if (choosing)
+                {
+                    status.text = "";
+                    return;
+                }
+            }
             if (showMenu)
             {
                 string unlock = _session.HasPickupItem ? UnlockStatus() : "";
-                if (profiles != null)
+                if (profiles?.Persistent == true)
                 {
                     hostButton.interactable = joinButton.interactable = profiles.Available;
                     if (menuVisible && keys != null && !addressField.isFocused)
@@ -172,7 +194,8 @@ namespace SporeSlop.NetworkPickup
             if (!_session.HasPickupItem)
             {
                 string address = network.IsHost ? $"IP хоста: {_hostAddresses}\n" : "";
-                status.text = $"{address}Игрок {network.LocalClientId}     WASD · Shift · Пробел     Esc — курсор\nE — взять / отпустить     ЛКМ / Enter — бросить     L — родословная";
+                status.text = _help?.Open == true ? "" :
+                    $"{address}Игрок {network.LocalClientId}     WASD · Shift · Пробел     F1 — управление\nE — действие     ЛКМ / Enter — бросить     L — родословная";
                 if (profiles?.SaveFailed == true)
                     status.text = profiles.Notice + "\n" + status.text;
                 return;

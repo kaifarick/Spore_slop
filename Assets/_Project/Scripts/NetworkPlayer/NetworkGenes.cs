@@ -41,6 +41,7 @@ namespace SporeSlop.NetworkPlay
         bool _growing;
 
         internal CreatureForm[] Forms => GetComponentInChildren<PlyukhAppearance>(true).forms;
+        internal float GrowthSeconds => growthSeconds;
         internal DiploidGenome CreateRules() => new(loci, System.Array.ConvertAll(Forms, f => f.id));
         public string ModelId => _look.Value.Form.ToString();
 
@@ -234,13 +235,7 @@ namespace SporeSlop.NetworkPlay
         void Apply(Genotype genotype)
         {
             var expression = _rules.Appearance(genotype);
-            var traits = _rules.Resolve(expression);
-
-            _grab.ThrowFactor = traits.ThrowFactor;
-            _movement.SprintFactor = traits.SprintFactor;
-            _movement.JumpFactor = traits.JumpFactor;
-            _movement.DrainFactor = traits.DrainFactor;
-            _movement.StaggerFactor = traits.StaggerFactor;
+            ApplyTraits(_rules.Resolve(expression), _movement, _grab);
             _look.Value = new Appearance
             {
                 Form = new FixedString32Bytes(_individual.ModelId), Traits = expression
@@ -248,6 +243,15 @@ namespace SporeSlop.NetworkPlay
             _copies.Value = _rules.PackCopies(genotype);
             if (NetworkObject.IsPlayerObject)
                 NetworkManager.GetComponent<PickupSession>().Profiles?.Confirm(OwnerClientId, _individual);
+        }
+
+        internal static void ApplyTraits(Phenotype traits, PlayerMovement movement, PlayerGrab grab)
+        {
+            grab.ThrowFactor = traits.ThrowFactor;
+            movement.SprintFactor = traits.SprintFactor;
+            movement.JumpFactor = traits.JumpFactor;
+            movement.DrainFactor = traits.DrainFactor;
+            movement.StaggerFactor = traits.StaggerFactor;
         }
 
         void Grow(Appearance previous, Appearance current)

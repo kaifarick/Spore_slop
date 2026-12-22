@@ -13,9 +13,11 @@ MonoBehaviour:
   m_Name: Stout
   m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.Player.CreatureForm
   id: stout
-  displayName: Крепыш
+  displayName: "\u041A\u0440\u0435\u043F\u044B\u0448"
+  portrait: {fileID: 2800000, guid: 8cde604c00e5844d3967750ec8094674, type: 3}
   source: {fileID: -8432475432374067742, guid: f203cff092224f76be5330b308f929d3, type: 3}
   material: {fileID: 2100000, guid: 5057be9689b64a189eca5832267672d4, type: 2}
+  shoulderOffsets: {x: 0.108, y: 0.158}
   modules:
   - trait: {fileID: 11400000, guid: 77aa30edc667248b084ca3ece25cd008, type: 2}
     shapes:

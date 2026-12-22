@@ -7,10 +7,12 @@ namespace SporeSlop.Player
     {
         readonly Animator _rig;
         readonly LedgeRescue _rescue;
-        readonly Transform _model;
+        readonly Transform _model, _hips, _neck, _leftHand, _rightHand, _leftFinger, _rightFinger;
         LedgePhase _previous;
         Vector3 _left, _right, _bodyOffset, _handOffset;
         float _swing, _pitch, _roll, _release;
+        float _lookUp, _plantHands, _solvedHeight;
+        int _poseFrame = -1;
         bool _lostSupport;
 
         internal bool Releasing => _release > 0f;
@@ -20,6 +22,12 @@ namespace SporeSlop.Player
         {
             _rig = rig;
             _model = rig.transform;
+            _hips = rig.GetBoneTransform(HumanBodyBones.Hips);
+            _neck = rig.GetBoneTransform(HumanBodyBones.Neck);
+            _leftHand = rig.GetBoneTransform(HumanBodyBones.LeftHand);
+            _rightHand = rig.GetBoneTransform(HumanBodyBones.RightHand);
+            _leftFinger = rig.GetBoneTransform(HumanBodyBones.LeftMiddleProximal);
+            _rightFinger = rig.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
             _rescue = rescue;
         }
 
@@ -27,6 +35,7 @@ namespace SporeSlop.Player
         {
             _previous = LedgePhase.Free;
             _release = _swing = 0f;
+            _poseFrame = -1;
         }
 
         internal bool Apply(bool grounded, bool holding)
@@ -71,15 +80,18 @@ namespace SporeSlop.Player
             }
             else
             {
-                Dangle(phase, pull, grip);
+                Dangle(phase, pull, grip, lift);
                 if (phase == LedgePhase.Slipping)
-                    grip *= Ease((_rescue.SlipProgress - 0.25f) / 0.68f);
+                    grip *= Ease((_rescue.SlipProgress - 0.25f) / 0.38f);
+                _plantHands = grip * (1f - lift);
+                _solvedHeight = _model.position.y;
+                _poseFrame = Time.frameCount;
             }
 
             Torso(_bodyOffset, _pitch, _roll);
-            var hands = _rescue.Lip + Vector3.up * (0.04f + 1.33f * lift);
+            var hands = _rescue.Lip + Vector3.up * Mathf.Lerp(0.062f, 1.37f, lift);
             _handOffset = hands - _model.position;
-            Vector3 width = _model.right * (helperPose ? 0.21f : 0.18f);
+            Vector3 width = _model.right * 0.21f;
             Aim(AvatarIKGoal.LeftHand, hands - width, grip);
             Aim(AvatarIKGoal.RightHand, hands + width, grip);
             _previous = phase;
@@ -145,7 +157,7 @@ namespace SporeSlop.Player
             Aim(foot, plant + Vector3.up * (0.115f * height), 1f);
         }
 
-        void Dangle(LedgePhase phase, float pull, float grip)
+        void Dangle(LedgePhase phase, float pull, float grip, float lift)
         {
             // Keep the pendulum clock running across grip, struggle and lift.
             if (phase == LedgePhase.Slipping)
@@ -155,10 +167,16 @@ namespace SporeSlop.Player
             float drop = phase == LedgePhase.Slipping ? Ease(_rescue.SlipProgress) : 1f;
             float kick = Mathf.Sin(9.4f * _swing + 0.6f * Mathf.Sin(_swing * 4f)) * grip * drop;
             float swing = Mathf.Sin(8f * _swing) * Mathf.Exp(-2.8f * _swing) * grip;
-            _pitch = -12f * grip * drop - 15f * swing + 28f * Arc((pull - 0.5f) / 0.5f);
+            // Swing the hips out under anchored shoulders. Throwing the shoulders
+            // back with the hips takes the lip beyond the reach of both arms.
+            // Let the toes clear the rock before leaning back into the first swing.
+            float lean = Mathf.Lerp(2f, 6f, Ease(_swing / 0.14f));
+            _pitch = -lean * grip * drop + 10f * swing + 28f * Arc((pull - 0.5f) / 0.5f);
             _roll = kick * 8f;
-            _bodyOffset = _model.right * (0.045f * kick) - _model.forward * (0.105f * swing)
-                - Vector3.up * (0.07f * Arc(_swing / 0.31f) * grip);
+            float support = drop * (1f - lift);
+            _bodyOffset = _model.right * (0.045f * kick) - _model.forward * (0.055f * swing)
+                + (Vector3.up * (0.18f - 0.015f * Arc(_swing / 0.31f)) - _model.forward * 0.065f) * support;
+            _lookUp = 68f * Ease(drop / 0.8f) * (1f - lift);
             // While hanging, scale around the hands. Fade back to the soles as
             // the front knee takes the load, or through Release on a lost grip.
             Vector3 toLip = _rescue.Lip - _model.position;
@@ -177,10 +195,38 @@ namespace SporeSlop.Player
             }
         }
 
+        // NetworkTransform can lower the replica between IK and LateUpdate.
+        // Keep the solved skeleton at the lip for that frame, never move the capsule.
+        internal void FinishPose()
+        {
+            if (_poseFrame != Time.frameCount)
+                return;
+            if (!Releasing && (_previous == LedgePhase.Slipping || _previous == LedgePhase.Hanging))
+            {
+                float drop = Mathf.Clamp(_solvedHeight - _model.position.y, 0f, 0.4f);
+                _hips.position += Vector3.up * (drop * _plantHands);
+            }
+            float retain = 1f - Ease(_release / 0.24f);
+            if (_neck)
+                _neck.rotation = Quaternion.AngleAxis(-_lookUp * retain, _model.right) * _neck.rotation;
+            Plant(_leftHand, _leftFinger, _plantHands * retain);
+            Plant(_rightHand, _rightFinger, _plantHands * retain);
+        }
+
+        void Plant(Transform hand, Transform finger, float weight)
+        {
+            if (!finger || weight <= 0f)
+                return;
+            var turn = Quaternion.FromToRotation(finger.position - hand.position, _model.forward + 0.32f * Vector3.up);
+            hand.rotation = Quaternion.Slerp(Quaternion.identity, turn, weight) * hand.rotation;
+        }
+
         void Release(bool helper)
         {
             float t = _release / (helper ? 0.42f : 0.24f);
             float retain = 1f - Ease(t);
+            if (!helper)
+                _poseFrame = Time.frameCount;
             float twist = Arc(t) * (helper ? 1f : -0.5f);
             Torso(_bodyOffset * retain, _pitch * retain + 18f * twist, _roll * retain + 32f * twist);
             Vector3 center = _model.position + _handOffset;

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Трое в Соляной бухте · Плюх</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#153835;background:#f6f3eb;font:17px/1.48 system-ui,sans-serif}
+main{width:min(1120px,93%);margin:38px auto 68px}
+header,section{margin-bottom:38px}
+p,h1,h2,figure{margin:0}
+h1,h2{letter-spacing:-.04em;line-height:1.13}
+h1{font-size:clamp(34px,5vw,63px);margin:6px 0 12px}
+h2{font-size:clamp(25px,3vw,34px);margin:0 0 12px}
+small,.over{font-size:13px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:#446a68}
+p{max-width:85ch}
+video,img{width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#192e30;border-radius:12px}
+video{max-height:68vh}
+nav,.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+button,a{color:inherit}
+button{border:1px solid #aebebb;border-radius:8px;font:inherit;font-size:15px;cursor:pointer;background:transparent;padding:7px 12px}
+button[aria-pressed=true],button:hover{color:#fff;background:#175450;border-color:#175450}
+button:focus-visible,a:focus-visible{outline:3px solid #cc7020;outline-offset:3px}
+figcaption{padding:10px 0 0;max-width:88ch}
+.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.compare{margin-bottom:20px}
+footer{padding-top:16px;border-top:1px solid #9db5ae;font-size:15px;color:#365855}
+@media(max-width:680px){main{margin:22px auto 44px}.split{grid-template-columns:1fr}body{font-size:16px}button{font-size:14px}}
+</style>
+<main>
+<header>
+<div class="over">Spore_slop &nbsp; / &nbsp; NetworkPlayer &nbsp; / &nbsp; 22.12.2026</div>
+<h1>Трое в Соляной бухте</h1>
+<p>Один хост и два клиента на одном Mac. Сначала все трое прыгают по одной команде. Посмотрите, кто приземлится первым и кто утащит спасателя с обрыва.</p>
+</header>
+<section>
+<video id="film" controls muted playsinline preload="metadata" poster="Leap.jpg" src="Trio.mp4"></video>
+<nav aria-label="Видеофрагменты">
+<button data-time="0">0:00 Прыжок</button>
+<button data-time="3.78">0:04 Пас</button>
+<button data-time="8.17">0:08 Из-за плеча</button>
+<button data-time="12.55">0:13 Срыв</button>
+<button data-time="17.48">0:17 Спасение</button>
+<button data-time="22.41">0:22 Потомки</button>
+<button data-time="29.72">0:30 Переноска</button>
+<button data-time="33.11">0:33 Пас потомков</button>
+</nav>
+<p><a href="Trio.mp4">Открыть MP4</a> · 37 секунд без звука. Кадры из игры сняты со стороны и с камеры игрока. Для сравнения двух спасений у Крепыша включён отдельный режим «Тяжёлый». Во второй попытке Длинноморд вовремя отступил от края.</p>
+</section>
+<section>
+<h2>Кто на кого похож</h2>
+<p>Переключайте поколения. У каждого игрока своё постоянное место в кадре. После первого перерождения меняется средний персонаж, после второго — правый.</p>
+<div class="tabs" role="group" aria-label="Сравнить персонажей">
+<button data-pic="First.png" aria-pressed="true" data-desc="Слева Плюх с мощными лапами и веерными жабрами. В центре Длинноморд с длинными руками и плавниками. Справа Крепыш с круглым брюхом и пластинами на спине.">Основатели</button>
+<button data-pic="Rear.png" aria-pressed="false" data-desc="Вид со спины. Посмотрите на плавники у голеней Длинноморда и рифовые пластины Крепыша.">Со спины</button>
+<button data-pic="Second.png" aria-pressed="false" data-desc="Потомок в центре получил от Длинноморда форму тела, длинные руки и плавники, а от Плюха — крупные жабры. Мощные предплечья ему не достались.">Второе поколение</button>
+<button data-pic="ThirdGeneration.png" aria-pressed="false" data-desc="Справа потомок Крепыша и особи в центре. Он унаследовал круглое брюхо Крепыша, а длинные руки и форму Длинноморда получил от второго родителя. Жабры остались маленькими.">Третье поколение</button>
+</div>
+<figure><a id="zoom" href="First.png"><img id="line" src="First.png" alt="Три основателя на берегу"></a><figcaption id="note" aria-live="polite"></figcaption></figure>
+</section>
+<section>
+<h2>Опора и свободные руки</h2>
+<div class="split">
+<figure><a href="Before.png"><img loading="lazy" src="Before.png" alt="Руки Крепыша скрыты животом"></a><figcaption>До правки. Под лапами виден зазор, руки Крепыша почти полностью скрыты.</figcaption></figure>
+<figure><a href="First.png"><img loading="lazy" src="First.png" alt="На том же берегу видны обе руки Крепыша"></a><figcaption>После правки. Стопы ближе к земле, руки обходят живот. При хвате кисти снова сходятся на предмете.</figcaption></figure>
+</div>
+</section>
+<section>
+<h2>Как видит пас Плюх</h2>
+<p>В первом ролике на восьмой секунде камера сдвинута только вправо. Ниже тот же пас, общий прыжок и спасение с новой камеры. В этом прогоне Крепыш обычного веса.</p>
+<video id="view" controls muted playsinline preload="metadata" poster="Pass.jpg" src="Camera.mp4"></video>
+<nav aria-label="Камера игрока">
+<button data-start="0">0:00 Пас туда и обратно</button>
+<button data-start="4.39">0:04 Прыжок</button>
+<button data-start="8.16">0:08 Помощь с края</button>
+<a href="Camera.mp4">Открыть MP4</a>
+</nav>
+<h2>Сравнение четырёх ракурсов</h2>
+<p>Слева Плюх готовится передать плод. Справа Крепыш смотрит на друга у обрыва. При переключении меняется положение камеры у обоих.</p>
+<div class="tabs" role="group" aria-label="Ракурс">
+<button data-angle="Base" aria-pressed="false" data-info="Исходный вид. Видны спина Плюха и макушка Длинноморда. Крепыш почти полностью закрывает товарища.">Исходный</button>
+<button data-angle="High" aria-pressed="false" data-info="Дистанция 4,35 м и наклон 23°. Видно больше берега, но игроки встают на одной линии.">Дальше и выше</button>
+<button data-angle="A" aria-pressed="false" data-info="Только сдвиг вправо до 1,25 м. Длинноморд виден, но жабры задевают его силуэт. Крепыш закрывает часть тела друга.">За плечом</button>
+<button data-angle="Top" aria-pressed="true" data-info="Пробная настройка для NetworkPlayer. Камера поднята на 84 см, наклонена на 21° и сдвинута вправо. Видны лицо принимающего и обе ступни у обрыва. Свой плод до броска всё ещё скрыт.">Выше плеча</button>
+</div>
+<div class="compare">
+<div class="split">
+<a href="Top.png"><img id="pass" src="Top.png" alt="Вид от лица бросающего перед пасом"></a>
+<a href="TopEdge.png"><img id="edge" src="TopEdge.png" alt="Вид из-за спины Крепыша на товарища у края"></a>
+</div>
+<p id="info" aria-live="polite"></p>
+</div>
+<h2>Момент приёма в первых двух пробах</h2>
+<div class="split">
+<figure><a href="Center.jpg"><img loading="lazy" src="Center.jpg" alt="Партнёра перекрывает голова Плюха"></a><figcaption>Смещение 0,35 м. Жабры и голова закрывают почти весь пас.</figcaption></figure>
+<figure><a href="Shoulder.jpg"><img loading="lazy" src="Shoulder.jpg" alt="Плод долетает до Длинноморда"></a><figcaption>Смещение 1,25 м. Видно, как Длинноморд принимает плод. Расстояние камеры до плеча прежнее.</figcaption></figure>
+</div>
+</section>
+<footer>Автоматический прогон в Unity 6000.3.19f1. Участники управлялись сценариями. Для повторяемости заданы исходные позиции, варианты спор и начальные значения генератора наследования. Результаты показывают конкретную семью и не оценивают вероятность наследования.</footer>
+</main>
+<script>
+for(const [id,key] of [['film','time'],['view','start']]){
+  const film=document.getElementById(id);
+  document.querySelectorAll('[data-'+key+']').forEach(button=>button.onclick=()=>{
+    document.querySelectorAll('video').forEach(other=>{if(other!==film)other.pause()});
+    film.currentTime=Number(button.dataset[key]);
+    film.play().catch(()=>{});
+  });
+}
+const angles=document.querySelectorAll('[data-angle]');
+const info=document.getElementById('info');
+info.textContent=document.querySelector('[data-angle][aria-pressed=true]').dataset.info;
+angles.forEach(button=>button.onclick=()=>{
+  angles.forEach(other=>other.setAttribute('aria-pressed',String(other===button)));
+  for(const [id,suffix] of [['pass','.png'],['edge','Edge.png']]){
+    const img=document.getElementById(id);
+    img.parentElement.href=img.src=button.dataset.angle+suffix;
+  }
+  info.textContent=button.dataset.info;
+});
+const pics=document.querySelectorAll('[data-pic]');
+const note=document.querySelector('#note');
+note.textContent=pics[0].dataset.desc;
+pics.forEach(button=>button.onclick=()=>{
+  pics.forEach(other=>other.setAttribute('aria-pressed',String(other===button)));
+  document.querySelector('#line').src=button.dataset.pic;
+  document.querySelector('#line').alt=button.textContent;
+  document.querySelector('#zoom').href=button.dataset.pic;
+  note.textContent=button.dataset.desc;
+});
+</script>
+</html>

@@ -16,6 +16,8 @@ namespace SporeSlop.Player
         [SerializeField, Min(0f)] float handForce = 750f;
         [Tooltip("Maximum torque at the waist, in newton metres.")]
         [SerializeField, Min(0f)] float waistTorque = 250f;
+        [Tooltip("Natural angular frequency of the waist support in radians per second.")]
+        [SerializeField, Min(0f)] float waistFrequency = 18f;
 
         [Tooltip("Distance from the shoulder-blade joint line to the back surface, as a fraction of shoulder width.")]
         [SerializeField, Min(0f)] float backDepthToShoulderWidth = 0.25f;
@@ -141,12 +143,11 @@ namespace SporeSlop.Player
             _waistSupport.rotationDriveMode = RotationDriveMode.Slerp;
             // Acceleration drive gives bodies with different rotational inertia the
             // same settling response. The torque limit still lets the grip yield.
-            const float angularFrequency = 18f;
             _waistSupport.slerpDrive = new JointDrive
             {
                 useAcceleration = true,
-                positionSpring = angularFrequency * angularFrequency,
-                positionDamper = 2f * angularFrequency,
+                positionSpring = waistFrequency * waistFrequency,
+                positionDamper = 2f * waistFrequency,
                 maximumForce = waistTorque
             };
             if (_upperBack != null)
@@ -275,10 +276,10 @@ namespace SporeSlop.Player
                     continue;
 
                 Vector3 extentAxis = new Vector3(Mathf.Abs(normal.x), 0f, Mathf.Abs(normal.z));
-                // A turn can swing the passenger's hand into the wall even after
-                // forward travel stops. Allow a small sidestep while sliding along it.
+                // The outside hand sweeps faster than the waist as the rescuer turns.
+                // Make room only while sliding, never bounce off a head-on stop.
                 float slide = (travel + normal * inward).magnitude;
-                float retreat = Mathf.Min(inward, slide * 0.5f);
+                float retreat = Mathf.Min(2f * inward, slide);
                 float free = inward;
                 foreach (Collider bone in _bones)
                 {

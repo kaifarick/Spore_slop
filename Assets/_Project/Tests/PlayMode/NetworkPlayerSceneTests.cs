@@ -39,7 +39,20 @@ namespace SporeSlop.Tests.PlayMode
             Environment.SetEnvironmentVariable(ProfileOverride, _testDirectory);
             _runInBackground = Application.runInBackground;
             Assert.That(SceneManager.GetSceneByPath(ScenePath).isLoaded, Is.False);
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Additive));
+            // Legacy profile and immediate replacement tests explicitly enable disk use in the fixture.
+            void UseTestProfile(Scene scene, LoadSceneMode mode)
+            {
+                if (scene.path != ScenePath) return;
+                using var session = new SerializedObject(NetworkManager.Singleton.GetComponent("PickupSession"));
+                session.FindProperty("persistCharacters").boolValue = true;
+                session.ApplyModifiedPropertiesWithoutUndo();
+            }
+            SceneManager.sceneLoaded += UseTestProfile;
+            try
+            {
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Additive));
+            }
+            finally { SceneManager.sceneLoaded -= UseTestProfile; }
             _scene = SceneManager.GetSceneByPath(ScenePath);
             SceneManager.SetActiveScene(_scene);
             _network = NetworkManager.Singleton;
@@ -902,6 +915,294 @@ namespace SporeSlop.Tests.PlayMode
         [UnityTest]
         public IEnumerator HostWalksLongRouteAndCarriesTheFruitHome() => WalkRoute();
 
+        Component AimCamera() => _scene.GetRootGameObjects().Single(r => r.name == "Third Person Aim Camera")
+            .GetComponent("CinemachinePanTilt");
+
+        Component ScriptedCamera()
+        {
+            // These shots supply their own pan and tilt. Ignore live mouse deltas
+            // when the Editor regains focus from a standalone player during the test.
+            var aim = AimCamera();
+            ((Behaviour)aim.GetComponent("PlayerCameraInput")).enabled = false;
+            return aim;
+        }
+
+        static void SetPan(SerializedObject axes, float yaw)
+        {
+            axes.Update();
+            axes.FindProperty("PanAxis.Value").floatValue = yaw;
+            axes.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static void SlipAtNest(GameObject actor)
+        {
+            var ledge = actor.GetComponent("LedgeRescue");
+            ledge.GetType().GetMethod("OnBump", NonPublic).Invoke(ledge,
+                new object[] { Vector3.back, Vector3.back, (LayerMask)Physics.DefaultRaycastLayers });
+            Assert.That(ledge.GetType().GetProperty("Phase").GetValue(ledge).ToString(), Is.EqualTo("Teetering"));
+        }
+
+        [Test]
+        public void NestLedgeLeavesRoomForGripAndSwing()
+        {
+            var shore = _scene.GetRootGameObjects().Single(r => r.name == "BrineRun");
+            // Reserve the whole open span, including the space swept by the feet.
+            // The rock face can keep a shallow relief below the palms.
+            var swing = new Bounds();
+            swing.SetMinMax(new Vector3(-3.8f, -2.35f, -8.1f), new Vector3(3.8f, 1.65f, -6.53f));
+            var grip = new Bounds();
+            grip.SetMinMax(new Vector3(-3.8f, .02f, -6.54f), new Vector3(3.8f, .5f, -6.23f));
+            foreach (var filter in shore.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = filter.sharedMesh;
+                var points = mesh.vertices;
+                var indices = mesh.triangles;
+                var world = filter.transform.localToWorldMatrix;
+                for (int i = 0; i < points.Length; i++)
+                    points[i] = world.MultiplyPoint3x4(points[i]);
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    var face = new Bounds(points[indices[i]], Vector3.zero);
+                    face.Encapsulate(points[indices[i + 1]]);
+                    face.Encapsulate(points[indices[i + 2]]);
+                    if (face.Intersects(swing) || face.Intersects(grip))
+                        Assert.Fail($"{filter.name} intrudes into the nest rescue span at {face}");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CameraMotionFastTurnAtArchKeepsPanAndLimitsAutomaticPitch()
+        {
+            PlacePlayer(new Vector3(-2.16f, 1.08f, -1.85f), Vector3.right);
+            using var axes = new SerializedObject(ScriptedCamera());
+            SetPan(axes, 55f);
+            yield return new WaitForSeconds(.45f);
+            var view = Camera.main.transform;
+            float prior = view.eulerAngles.x;
+            float maximum = 0f;
+            for (int i = 1; i <= 50; i++)
+            {
+                float yaw = Mathf.DeltaAngle(0f, 55f + i * 6f);
+                SetPan(axes, yaw);
+                yield return null;
+                var angles = view.eulerAngles;
+                Assert.That(Mathf.Abs(Mathf.DeltaAngle(yaw, angles.y)), Is.LessThan(.15f));
+                maximum = Mathf.Max(maximum, Mathf.Abs(Mathf.DeltaAngle(prior, angles.x)) /
+                    Mathf.Max(.001f, Time.deltaTime));
+                prior = angles.x;
+            }
+            Assert.That(maximum, Is.LessThan(115f), "Limit automatic tilt while panning through the arch");
+            yield return new WaitForSeconds(1.2f);
+            Assert.That(view.eulerAngles.x, Is.EqualTo(21f).Within(.2f));
+        }
+
+        static GameObject LedgePartner(float z, Quaternion rotation)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Player.prefab");
+            var other = UnityEngine.Object.Instantiate(prefab, new Vector3(0, 1.08f, z), rotation);
+            ((Behaviour)other.GetComponent("LocalPlayerInput")).enabled = false;
+            other.GetComponentInChildren<Animator>().cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            return other;
+        }
+
+        [UnityTest]
+        public IEnumerator CameraMotionClimberLookingInlandDoesNotPitchAgainOnCrossingTheLip()
+        {
+            PlacePlayer(new Vector3(0, 1.08f, -6.24f), Vector3.forward);
+            using var axes = new SerializedObject(ScriptedCamera());
+            SetPan(axes, 0f);
+            var helper = LedgePartner(-5.44f, Quaternion.Euler(0, 180f, 0));
+            yield return new WaitForSeconds(.45f);
+            SlipAtNest(_player);
+            yield return new WaitForSeconds(1.25f);
+            var grab = helper.GetComponent("PlayerGrab");
+            grab.GetType().GetMethod("Interact").Invoke(grab, null);
+            var ledge = _player.GetComponent("LedgeRescue");
+            Assert.That(ledge.GetType().GetProperty("Phase").GetValue(ledge).ToString(), Is.EqualTo("Climbing"));
+            var view = Camera.main.transform;
+            var pitch = view.eulerAngles.x;
+            float end = Time.time + 1.25f;
+            while (Time.time < end)
+            {
+                yield return null;
+                Assert.That(Mathf.Abs(Mathf.DeltaAngle(view.eulerAngles.x, pitch)), Is.LessThan(2f));
+            }
+            Assert.That(_player.transform.position.y, Is.GreaterThan(.95f));
+        }
+
+        [UnityTest]
+        public IEnumerator CameraMotionRescuerSeesOverLipUntilBothAreSafe()
+        {
+            PlacePlayer(new Vector3(0, 1.08f, -5.44f), Vector3.back);
+            using var axes = new SerializedObject(ScriptedCamera());
+            SetPan(axes, 180f);
+            var other = LedgePartner(-6.24f, Quaternion.identity);
+            yield return new WaitForSeconds(.5f);
+            var view = Camera.main;
+            var start = view.transform.position;
+            SlipAtNest(other);
+            var ledge = _player.GetComponent("LedgeRescue");
+            string Read(string name) => ledge.GetType().GetProperty(name).GetValue(ledge).ToString();
+            yield return Until(() => Read("Offer") == "Pull", "Rescue prompt at the lip");
+            yield return new WaitForSeconds(.6f);
+            Assert.That(view.transform.position.y, Is.GreaterThan(start.y + .8f));
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(view.transform.eulerAngles.y, 180f)), Is.LessThan(.15f));
+            var face = other.GetComponentInChildren<Animator>().GetBoneTransform(HumanBodyBones.Head);
+            var point = view.WorldToViewportPoint(face.position);
+            Assert.That(point.y, Is.InRange(.17f, .8f));
+            Assert.That(point.x, Is.InRange(.12f, .88f));
+            Grab();
+            yield return new WaitForSeconds(.2f);
+            Assert.That(Read("Phase"), Is.EqualTo("Helping"));
+            Assert.That(view.transform.position.y, Is.GreaterThan(start.y + .8f));
+            yield return new WaitForSeconds(1.9f);
+            Assert.That(Read("Phase"), Is.EqualTo("Free"));
+            Assert.That(view.transform.position.y, Is.EqualTo(start.y).Within(.08f));
+            Assert.That(view.transform.eulerAngles.x, Is.EqualTo(21f).Within(.3f));
+        }
+
+        [UnityTest]
+        public IEnumerator CameraMotionHangingAndFallingStayAboveSceneryAndReturnToSpawn()
+        {
+            using var axes = new SerializedObject(ScriptedCamera());
+            var spawn = _player.transform.position;
+            PlacePlayer(new Vector3(0, 1.08f, -6.24f), Vector3.forward);
+            yield return new WaitForSeconds(.4f);
+            var view = Camera.main.transform;
+            float initialYaw = view.eulerAngles.y;
+            SlipAtNest(_player);
+            yield return new WaitForSeconds(1.2f);
+            Assert.That(_player.transform.position.y, Is.LessThan(-.3f));
+            Assert.That(view.position.y, Is.InRange(1.9f, 2.6f), "Do not dip as far as the hanging body");
+            SetPan(axes, 180f);
+            yield return new WaitForSeconds(.65f);
+            Assert.That(view.position.y, Is.GreaterThan(3f), "Look over the rim when facing the sea");
+            Assert.That(view.eulerAngles.x, Is.GreaterThan(39f));
+            SetPan(axes, initialYaw);
+            yield return Until(() => _player.transform.position.y < -5f, "Grip timed out");
+            yield return null;
+            Assert.That(view.position.y, Is.GreaterThan(.5f));
+            var fade = view.GetComponentsInChildren<Image>(true).Single(image => image.name == "Fall fade");
+            Assert.That(fade.color.a, Is.GreaterThan(.95f));
+            yield return Until(() => Vector3.Distance(_player.transform.position, spawn) < .25f, "Returned to spawn");
+            yield return new WaitForSeconds(.6f);
+            Assert.That(fade.enabled, Is.False);
+            Assert.That(view.position.y, Is.EqualTo(spawn.y + 2f).Within(.08f));
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(view.eulerAngles.y, initialYaw)), Is.LessThan(.1f));
+        }
+
+        [UnityTest]
+        public IEnumerator CameraClearanceStopsBeforeWallAndEasesBackWithoutSteering()
+        {
+            ScriptedCamera();
+            yield return new WaitForSeconds(.45f);
+            var camera = Camera.main.transform;
+            Vector3 start = camera.position;
+            Vector3 forward = Vector3.ProjectOnPlane(camera.forward, Vector3.up).normalized;
+            Vector3 focus = _player.transform.position + Vector3.up * .5f;
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.SetPositionAndRotation(focus - forward * 1.5f, Quaternion.LookRotation(forward));
+            wall.transform.localScale = new Vector3(8, 6, .12f);
+            var collider = wall.GetComponent<BoxCollider>();
+            collider.isTrigger = true;
+            Physics.SyncTransforms();
+            yield return null;
+            yield return null;
+            Assert.That(Vector3.Distance(camera.position, start), Is.LessThan(.02f));
+            collider.isTrigger = false;
+            Physics.SyncTransforms();
+            yield return null;
+            yield return null;
+            float gap = Vector3.Dot(camera.position - wall.transform.position, forward) - .06f;
+            Assert.That(gap, Is.GreaterThan(.16f), "Keep the lens on the actor's side of the wall");
+            Assert.That(Vector3.Angle(forward, Vector3.ProjectOnPlane(camera.forward, Vector3.up)), Is.LessThan(.1f));
+            collider.enabled = false;
+            yield return null;
+            Assert.That(Vector3.Distance(camera.position, start), Is.GreaterThan(.25f), "Avoid an instant zoom out");
+            yield return new WaitForSeconds(1.1f);
+            Assert.That(Vector3.Distance(camera.position, start), Is.LessThan(.04f));
+        }
+
+        [UnityTest]
+        public IEnumerator CameraClearanceUsesCrownOnlyForTheLocalView()
+        {
+            var root = ScriptedCamera().gameObject;
+            var extension = (Behaviour)root.GetComponent("CoopCameraClearance");
+            using var settings = new SerializedObject(extension);
+            var scenery = settings.FindProperty("scenery");
+            Assert.That(scenery.arraySize, Is.GreaterThan(0));
+            for (int i = 0; i < scenery.arraySize; i++)
+            {
+                var source = (MeshFilter)scenery.GetArrayElementAtIndex(i).objectReferenceValue;
+                Assert.That(source.sharedMesh.isReadable, Is.True, $"Standalone needs collision data for {source.name}");
+                Assert.That(source.GetComponent<Collider>(), Is.Null, "Decorations must stay out of gameplay physics");
+            }
+            using var aim = new SerializedObject(root.GetComponent("CinemachinePanTilt"));
+            aim.FindProperty("PanAxis.Value").floatValue = 0f;
+            aim.ApplyModifiedPropertiesWithoutUndo();
+            PlacePlayer(new Vector3(37.4f, 3.06f, .88f), Vector3.forward);
+            yield return new WaitForSeconds(.65f);
+            var camera = Camera.main.transform;
+            var safe = camera.position;
+            var count = SceneManager.sceneCount;
+            extension.enabled = false;
+            yield return Until(() => SceneManager.sceneCount == count - 1, "The camera releases its query scene");
+            yield return null;
+            Assert.That(Vector3.Distance(camera.position, safe), Is.GreaterThan(.3f), "Crown occludes the original view");
+            extension.enabled = true;
+            yield return new WaitForSeconds(.4f);
+            Assert.That(SceneManager.sceneCount, Is.EqualTo(count));
+            Assert.That(Vector3.Distance(camera.position, safe), Is.LessThan(.06f));
+        }
+
+        [UnityTest]
+        public IEnumerator CameraClearanceFramesHeldPropAndReturnsAfterThrow()
+        {
+            ScriptedCamera();
+            yield return new WaitForSeconds(.45f);
+            var camera = Camera.main;
+            var start = camera.transform.position;
+            var right = camera.transform.right;
+            var fruit = Seed().GetComponent<Rigidbody>();
+            fruit.position = _player.transform.position + _player.transform.Find("Visual").forward * .7f;
+            yield return new WaitForFixedUpdate();
+            yield return null;
+            Grab();
+            yield return new WaitForSeconds(.95f);
+            Assert.That(fruit.isKinematic, Is.True);
+            Assert.That(Vector3.Dot(camera.transform.position - start, right), Is.GreaterThan(.45f));
+            var point = camera.WorldToViewportPoint(fruit.position);
+            Assert.That(point.z, Is.GreaterThan(0));
+            Assert.That(point.x, Is.InRange(.1f, .9f));
+            Assert.That(point.y, Is.InRange(.1f, .9f));
+            var forward = Vector3.Cross(right, Vector3.up);
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.localScale = new Vector3(7, 7, .12f);
+            var focus = _player.transform.position + Vector3.up * .5f;
+            wall.transform.SetPositionAndRotation(focus + right * .85f, Quaternion.LookRotation(right));
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(.85f);
+            Assert.That(Vector3.Dot(camera.transform.position - focus, right), Is.LessThan(.65f));
+            Assert.That(camera.transform.position.y, Is.GreaterThan(start.y + .5f), "Look over the blocked shoulder");
+            var mesh = fruit.GetComponentInChildren<MeshRenderer>();
+            var head = _player.GetComponentInChildren<Animator>().GetBoneTransform(HumanBodyBones.Head);
+            var overShoulder = camera.WorldToViewportPoint(mesh.bounds.center);
+            Assert.That(overShoulder.y, Is.GreaterThan(camera.WorldToViewportPoint(head.position).y + .04f),
+                "The held fruit needs vertical separation from the head beside a wall");
+            wall.transform.SetPositionAndRotation(focus - forward * .75f, Quaternion.LookRotation(forward));
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(.8f);
+            var close = camera.WorldToViewportPoint(mesh.bounds.center);
+            Assert.That(close.z, Is.GreaterThan(camera.nearClipPlane));
+            Assert.That(close.y, Is.InRange(.16f, .85f), "The fruit must not slide off the lower edge");
+            wall.SetActive(false);
+            Grab(true);
+            yield return new WaitForSeconds(1.25f);
+            Assert.That(fruit.isKinematic, Is.False);
+            Assert.That(Vector3.Distance(camera.transform.position, start), Is.LessThan(.04f));
+        }
+
         NetworkObject Seed() => _network.SpawnManager.SpawnedObjects.Values
             .Single(obj => obj.GetComponent("NetworkGrabbable") != null);
 
@@ -1226,7 +1527,14 @@ namespace SporeSlop.Tests.PlayMode
 
             Application.runInBackground = _runInBackground;
             if (_scene.IsValid() && _scene.isLoaded)
+            {
+                // Disabling the camera schedules a second, asynchronous scene unload.
+                // Finish disposing its mesh colliders before the next test reloads the same FBX.
+                var camera = AimCamera().GetComponent("CoopCameraClearance");
+                var scenery = SceneManager.GetSceneByName("Camera scenery " + camera.GetInstanceID());
                 yield return SceneManager.UnloadSceneAsync(_scene);
+                yield return Until(() => !scenery.IsValid(), "Camera scenery unloaded");
+            }
             if (System.IO.Directory.Exists(_testDirectory))
                 System.IO.Directory.Delete(_testDirectory, true);
         }

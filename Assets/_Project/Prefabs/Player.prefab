@@ -227,9 +227,10 @@ MonoBehaviour:
     damping: 260
     handForce: 750
     waistTorque: 250
+    waistFrequency: 36
     backDepthToShoulderWidth: 0.25
     torsoClearance: 0.32
-    supportedAngularDamping: 10
+    supportedAngularDamping: 18
     turnRate: 180
     releaseDistance: 0.65
 --- !u!114 &8842133114065843166
@@ -570,7 +571,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7645590756225924006, guid: 8f4e9a3bb9b0d438b96a3fac0bfd5ebc, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -1
+      value: -1.065
       objectReference: {fileID: 0}
     - target: {fileID: 7645590756225924006, guid: 8f4e9a3bb9b0d438b96a3fac0bfd5ebc, type: 3}
       propertyPath: m_LocalPosition.z

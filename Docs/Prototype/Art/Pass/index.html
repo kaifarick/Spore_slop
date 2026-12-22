@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Один пас · Четыре концепта Плюха</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f6f3eb; color: #173c38; font: 16px/1.35 system-ui,sans-serif }
+main { width: min(96%, 1720px); margin: auto; padding: 18px 0 }
+header,footer { display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap }
+header { margin-bottom: 14px }
+h1,figure { margin: 0 }
+h1 { font-size: clamp(24px, 2.45vw, 40px); line-height: 1.15; letter-spacing: -.04em }
+small { display: block; font-size: 11px; color: #975326; font-weight: 750; letter-spacing: .16em }
+a { color: inherit; text-underline-offset: 4px }
+footer { color: #42605c; margin-top: 16px; font-size: 14px; border-top: 1px solid #ced1c6; padding-top: 12px }
+label { display: inline-block; cursor: pointer; border-radius: 24px; padding: 8px 14px;
+        background: #e7e4da; font-size: 14px; font-weight: 650; margin: 2px 0 }
+label:hover { background: #dbd8cb }
+input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+input:checked + label { background: #1a4945; color: white }
+input:focus-visible + label,a:focus-visible { outline: 3px solid #ca6336; outline-offset: 3px }
+.shots { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px 16px;
+         margin: auto; max-width: clamp(920px, calc(177vh - 320px), 1680px) }
+figure a { display: block; aspect-ratio: 1672 / 941; overflow: hidden; border-radius: 12px; cursor: zoom-in }
+img { display: block; width: 100% }
+figcaption { font-size: clamp(14px,1.12vw,18px); font-weight: 650; margin-top: 5px }
+figcaption span { font-variant-numeric: tabular-nums; margin-right: .55em; color: #975326 }
+/* The close-ups use the same in-frame coordinates in all four concepts. */
+main:has(#thrower:checked) { --x: 2%; --y: 22% }
+main:has(#catcher:checked) { --x: 40%; --y: 8% }
+main:has(#duck:checked) { --x: 63%; --y: 43% }
+main:has(.detail:checked) .shots { max-width: clamp(880px, calc(153vh - 290px), 1500px) }
+main:has(.detail:checked) figure a { aspect-ratio: 3 / 2 }
+main:has(.detail:checked) img { width: calc(100% / .36); transform: translate(calc(-1 * var(--x)),calc(-1 * var(--y))) }
+@media (max-width: 760px) {
+  main { width: 94%; padding: 12px 0 }
+  .shots { grid-template-columns: 1fr; gap: 16px }
+  label { font-size: 12px; padding: 8px }
+  header { gap: 8px; margin-bottom: 8px }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1><small>SPORESLOP · КОНЦЕПТЫ</small>Один пас</h1>
+  <div role="radiogroup" aria-label="Общий план или реакция героя">
+    <input id="scene" name="view" type="radio" checked><label for="scene">Вся сцена</label>
+    <input class="detail" id="thrower" name="view" type="radio"><label for="thrower">Плюх</label>
+    <input class="detail" id="catcher" name="view" type="radio"><label for="catcher">Длинноморд</label>
+    <input class="detail" id="duck" name="view" type="radio"><label for="duck">Крепыш</label>
+  </div>
+</header>
+<div class="shots">
+  <figure>
+    <a href="Minimal.png"><img alt="Охристый Плюх с огромными лапами перебросил плод через бирюзового напарника. Сиреневый закрывает голову." src="Minimal.png"></a>
+    <figcaption><span>01</span>Мультяшный минимализм</figcaption>
+  </figure>
+  <figure>
+    <a href="Clay.png"><img alt="Пластилиновый Плюх оступился после броска. Длинноморд вытянулся в прыжке, Крепыш пригнулся." src="Clay.png"></a>
+    <figcaption><span>02</span>Пластилиновый абсурд</figcaption>
+  </figure>
+  <figure>
+    <a href="Alien.png"><img alt="Плюх с раскрытыми жабрами смотрит вслед плоду. Пальцы Длинноморда с присосками до него не дотянулись." src="Alien.png"></a>
+    <figcaption><span>03</span>Инопланетный гротеск</figcaption>
+  </figure>
+  <figure>
+    <a href="Faceted.png"><img alt="Три угловатых существа на уступе. Плод пролетел над ловящим, и Крепыш зажмурил один глаз." src="Faceted.png"></a>
+    <figcaption><span>04</span>Упрощённый low-poly с выразительной мимикой</figcaption>
+  </figure>
+</div>
+<footer>
+  <span>Выбери героя для крупного плана. Нажми на кадр, чтобы открыть оригинал.</span>
+  <a href="../Coast/index.html">Плюх до и после мутаций ↗</a>
+</footer>
+</main>
+</body>
+</html>

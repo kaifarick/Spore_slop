@@ -131,6 +131,7 @@ namespace SporeSlop.Player
                 return;
             }
             _gait?.FinishPose();
+            _ledgePose?.FinishPose();
             if (_poseFrame != Time.frameCount || inertiaWeight <= 0f)
             {
                 _inertia.Reset();
@@ -328,7 +329,7 @@ namespace SporeSlop.Player
 
         internal static Vector3 LandingFoot(Animator rig, AvatarIKGoal foot)
         {
-            // The humanoid origin is at the soles, one metre below the capsule centre.
+            // The model origin follows the soles, including the controller's contact clearance.
             Vector3 offset = foot == AvatarIKGoal.LeftFoot
                 ? new Vector3(-0.16f, 0.1f, 0.18f) : new Vector3(0.16f, 0.1f, -0.1f);
             return rig.transform.position + rig.transform.rotation * offset * (rig.humanScale * rig.transform.localScale.y);
@@ -461,7 +462,7 @@ namespace SporeSlop.Player
             // The air clip still has raised knees during the transition. Keep the
             // leading foot at first contact until the running stride takes over.
             Quaternion orientation = _animator.GetIKRotation(foot);
-            bool swing = _gait != null && _gait.PoseFoot(foot, ref position, ref orientation);
+            _gait?.PoseFoot(foot, ref position, ref orientation);
             if (plant > 0f)
             {
                 Vector3 contact = LandingFoot(_animator, foot);
@@ -480,11 +481,10 @@ namespace SporeSlop.Player
                 Quaternion rotation = Quaternion.FromToRotation(Vector3.up, Vector3.up + _downhill);
                 orientation = rotation * orientation;
             }
-            if (swing || plant > 0f || _downhill.sqrMagnitude > 0.0001f)
-            {
-                _animator.SetIKRotationWeight(foot, 1f);
-                _animator.SetIKRotation(foot, orientation);
-            }
+            // Preserve the clip's sole angle on flat ground too. Otherwise the knee bend
+            // from a heavy belly rotates the toes through the floor around the pinned ankle.
+            _animator.SetIKRotationWeight(foot, 1f);
+            _animator.SetIKRotation(foot, orientation);
             _animator.SetIKPositionWeight(foot, 1f);
             _animator.SetIKPosition(foot, position + offset);
         }

@@ -294,6 +294,68 @@ namespace SporeSlop.Tests.PlayMode
         static readonly string[] ClayForms = { "soft-plyukh", "longsnout", "stout" };
 
         [UnityTest]
+        public IEnumerator ModularClaySolesMeetTheFloorAfterRebind([ValueSource(nameof(ClayForms))] string model)
+        {
+            var skin = System.Array.Find(_animator.GetComponentsInChildren<SkinnedMeshRenderer>(),
+                s => s.name == "Plyukh Skin");
+            var baked = new Mesh();
+            try
+            {
+                // Check the rendered sole. The common ankle bone alone misses differences in foot thickness.
+                foreach (ushort mask in new ushort[] { 0, 511 })
+                {
+                    UseForm(model, mask);
+                    yield return new WaitForSeconds(.4f);
+                    for (int i = 0; i < 10; ++i)
+                    {
+                        yield return null;
+                        skin.BakeMesh(baked, true);
+                        float sole = float.PositiveInfinity;
+                        foreach (var vertex in baked.vertices)
+                            sole = Mathf.Min(sole, skin.transform.TransformPoint(vertex).y);
+                        Assert.That(sole - _floor.bounds.max.y, Is.InRange(-.025f, .025f), $"{model}, mask {mask}");
+                    }
+                    Assert.That(_player.transform.position.y, Is.EqualTo(_start.y).Within(.002f));
+                }
+            }
+            finally
+            {
+                Object.Destroy(baked);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator StoutClearsItsBellyAndStillGripsWithBothHands()
+        {
+            UseForm("stout", 8); // Round belly by itself, without the wider power-arm stance.
+            var skin = System.Array.Find(_animator.GetComponentsInChildren<SkinnedMeshRenderer>(),
+                s => s.name == "Plyukh Skin");
+            Assert.That(skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex("Girth")), Is.GreaterThan(0f));
+            var hands = new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand };
+            void CheckClearance()
+            {
+                foreach (var hand in hands)
+                {
+                    var palm = _animator.transform.InverseTransformPoint(Displayed(hand).position);
+                    // This mesh extends about .43 m to each side at the waist.
+                    Assert.That(Mathf.Abs(palm.x), Is.GreaterThan(.445f));
+                }
+            }
+
+            yield return new WaitForSeconds(.45f);
+            CheckClearance();
+            var grab = _player.GetComponent("PlayerGrab");
+            PickUp(grab);
+            yield return new WaitForSeconds(.6f);
+            foreach (var hand in hands)
+                Assert.That(Vector3.Distance(Displayed(hand).position, _animator.GetBoneTransform(hand).position),
+                    Is.LessThan(.005f));
+            grab.GetType().GetMethod("Interact").Invoke(grab, null);
+            yield return new WaitForSeconds(.75f);
+            CheckClearance();
+        }
+
+        [UnityTest]
         public IEnumerator ModularClayFormsShareTurnJumpAndFootContacts([ValueSource(nameof(ClayForms))] string model) =>
             CompareTraversal(0, model: model);
 
@@ -824,6 +886,53 @@ namespace SporeSlop.Tests.PlayMode
             Debug.Log($"[Locomotion] blocked={stride:F3} retreat={retreat:F3}");
             Assert.That(stride, Is.LessThan(0.1f));
             Assert.That(retreat, Is.GreaterThan(0.1f));
+        }
+
+        [UnityTest]
+        public IEnumerator NestLedgeSwingKeepsWristsOnLipAndBodyOutside([ValueSource(nameof(ClayForms))] string model)
+        {
+            UseForm(model, 0);
+            SetEdge(3f);
+            _player.transform.SetPositionAndRotation(_start + Vector3.forward * 2.74f, Quaternion.Euler(0, 180f, 0));
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(.4f);
+            var ledge = _player.GetComponent("LedgeRescue");
+            ledge.GetType().GetMethod("OnBump", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic).Invoke(ledge,
+                new object[] { Vector3.forward, Vector3.forward, (LayerMask)Physics.DefaultRaycastLayers });
+            for (int i = 0; i < 50 && RescuePhase(_player) != "Hanging"; ++i) yield return null;
+            Assert.That(RescuePhase(_player), Is.EqualTo("Hanging"));
+            var skin = System.Array.Find(_animator.GetComponentsInChildren<SkinnedMeshRenderer>(),
+                s => s.name == "Plyukh Skin");
+            var left = Displayed(HumanBodyBones.LeftHand);
+            var right = Displayed(HumanBodyBones.RightHand);
+            float Gap(Transform wrist) => new Vector2(wrist.position.z - 3f, wrist.position.y).magnitude;
+            float worst = 0f, top = 1f, lower = 1f;
+            var baked = new Mesh();
+            try
+            {
+                for (int i = 0; i < 65; i++)
+                {
+                    yield return null;
+                    worst = Mathf.Max(worst, Mathf.Max(Gap(left), Gap(right)));
+                    skin.BakeMesh(baked, true);
+                    var world = skin.transform.localToWorldMatrix;
+                    foreach (var vertex in baked.vertices)
+                    {
+                        Vector3 point = world.MultiplyPoint3x4(vertex);
+                        if (point.y < -.6f) lower = Mathf.Min(lower, point.z - 3f);
+                        else if (point.y < -.075f) top = Mathf.Min(top, point.z - 3f);
+                    }
+                }
+            }
+            finally
+            {
+                Object.Destroy(baked);
+            }
+            Assert.That(RescuePhase(_player), Is.EqualTo("Hanging"));
+            string detail = $"{model} wrist {worst:F3} upper {top:F3} lower {lower:F3}";
+            Assert.That(worst, Is.LessThan(.085f), detail);
+            Assert.That(Mathf.Min(top, lower), Is.GreaterThan(.03f), detail);
         }
 
         GameObject StartLedgeBump()

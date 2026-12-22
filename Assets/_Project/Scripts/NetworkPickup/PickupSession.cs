@@ -19,8 +19,11 @@ namespace SporeSlop.NetworkPickup
         [SerializeField] Transform evolugenStart;
         [SerializeField] Transform[] additionalEvolugenStarts = Array.Empty<Transform>();
         [SerializeField] Transform[] playerStarts;
+        [Tooltip("NetworkPlayer only. Off starts clean playtests without opening any saved family.")]
+        [SerializeField] bool persistCharacters;
 
         readonly Dictionary<ulong, int> _seats = new();
+        readonly List<NetworkObject> _spores = new();
         NetworkManager _network;
         PickupProfile _profile;
         internal ProfileSession Profiles { get; private set; }
@@ -36,8 +39,10 @@ namespace SporeSlop.NetworkPickup
             var prefab = _network.NetworkConfig.PlayerPrefab;
             if (prefab != null && prefab.TryGetComponent<NetworkGenes>(out var genes))
             {
-                _network.NetworkConfig.ProtocolVersion = 4; // Signed proportions and two private allele planes.
-                Profiles = new ProfileSession(_network, this, genes);
+                bool persist = persistCharacters || Array.IndexOf(Environment.GetCommandLineArgs(), "-plyukhSave") >= 0;
+                // Prevent a temporary world from accepting or overwriting a visitor's saved family.
+                _network.NetworkConfig.ProtocolVersion = (ushort)(persist ? 4 : 5);
+                Profiles = new ProfileSession(_network, this, genes, persist);
             }
             _network.ConnectionApprovalCallback = Approve;
             _network.OnServerStarted += SpawnItems;
@@ -129,12 +134,24 @@ namespace SporeSlop.NetworkPickup
         {
             if (itemPrefab != null)
                 Instantiate(itemPrefab, itemStart.position, itemStart.rotation).NetworkObject.Spawn();
-            if (evolugenPrefab != null)
+            ResetSpores();
+        }
+
+        internal void ResetSpores()
+        {
+            foreach (var spore in _spores)
+                if (spore != null && spore.IsSpawned) spore.Despawn();
+            _spores.Clear();
+            if (evolugenPrefab == null) return;
+            SpawnSpore(evolugenStart);
+            foreach (var point in additionalEvolugenStarts)
+                if (point != null) SpawnSpore(point);
+
+            void SpawnSpore(Transform point)
             {
-                Instantiate(evolugenPrefab, evolugenStart.position, evolugenStart.rotation).Spawn();
-                foreach (var point in additionalEvolugenStarts)
-                    if (point != null)
-                        Instantiate(evolugenPrefab, point.position, point.rotation).Spawn();
+                var spore = Instantiate(evolugenPrefab, point.position, point.rotation);
+                spore.Spawn();
+                _spores.Add(spore);
             }
         }
 
@@ -146,6 +163,7 @@ namespace SporeSlop.NetworkPickup
 
         void ClearSeats(bool wasHost)
         {
+            _spores.Clear();
             _seats.Clear();
             Profiles?.ClearFounders();
         }

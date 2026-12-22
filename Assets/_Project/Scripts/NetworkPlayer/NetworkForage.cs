@@ -37,6 +37,14 @@ namespace SporeSlop.NetworkPlay
                 _route.Run = null;
         }
 
+        internal void Restart()
+        {
+            if (Target != null) Target.NetworkObject.Despawn();
+            _delivered.Value = 0;
+            _juiceTaken.Value = false;
+            Grow();
+        }
+
         void Grow()
         {
             var next = Instantiate(fruitPrefab, transform.position, transform.rotation);

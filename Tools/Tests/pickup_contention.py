@@ -81,10 +81,14 @@ def run(args, work, cleanup):
         descriptor.unlink(missing_ok=True)
         display = (["-screen-fullscreen", "0", "-screen-width", "800", "-screen-height", "520"]
                    if args.characters or args.player_prop else ["-batchmode", "-nographics"])
+        # These fixtures exercise loading an existing family or immediate replacement after death.
+        profile_flags = ["-plyukhSave"] if args.lineage or args.generations else []
+        profile_root = str(work / "profiles" / name)
         process = subprocess.Popen([bundle / "Contents/MacOS" / binary, *display,
-                                    "-logFile", work / f"{name}.log", *flags],
+                                    "-logFile", work / f"{name}.log", *profile_flags, *flags],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                   env={**os.environ, "SPORESLOP_PICKUP_PROFILE_DIR": str(work / "profiles" / name)})
+                                   env={**os.environ, "SPORESLOP_PICKUP_PROFILE_DIR": profile_root,
+                                        "SPORESLOP_CREATURE_PROFILE_DIR": profile_root})
         cleanup.callback(stop, process)
         def ready():
             if process.poll() is not None:

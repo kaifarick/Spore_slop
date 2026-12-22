@@ -40,6 +40,11 @@ namespace SporeSlop.NetworkPlay
 
         void Layout(NetworkList<byte> shells)
         {
+            for (int i = _views.Count - 1; i >= shells.Count; i--)
+            {
+                if (_views[i] != null) Object.Destroy(_views[i].gameObject);
+                _views.RemoveAt(i);
+            }
             _visible.Clear();
             for (int i = 0; i < shells.Count; i++)
             {

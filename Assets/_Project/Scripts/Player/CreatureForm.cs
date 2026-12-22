@@ -19,8 +19,11 @@ namespace SporeSlop.Player
         }
 
         public string id, displayName;
+        public Texture2D portrait;
         public SkinnedMeshRenderer source;
         public Material material;
+        [Tooltip("Outward offset per shoulder in metres on the visual rig at rest and with a full belly.")]
+        public Vector2 shoulderOffsets;
         public Module[] modules;
 
         static readonly string[] Animated = { "Blink", "LookRight", "LookLeft", "LookUp", "LookDown",

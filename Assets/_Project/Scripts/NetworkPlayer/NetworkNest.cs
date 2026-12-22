@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SporeSlop.Genetics;
+using SporeSlop.NetworkPickup;
 using SporeSlop.Player;
 using Unity.Netcode;
 using UnityEngine;
@@ -46,6 +47,11 @@ namespace SporeSlop.NetworkPlay
         public int Conceived => _conceived.Value;
 
         ForageRoute _route;
+        PickupSession _session;
+        readonly Dictionary<ulong, uint> _waiting = new();
+        internal uint Choice { get; private set; }
+        internal bool NewRun { get; private set; }
+        internal bool WaitingFor(ulong owner) => _waiting.ContainsKey(owner);
         System.Random _random;
         uint _ticket;
         double Now => NetworkManager.ServerTime.Time;
@@ -55,6 +61,7 @@ namespace SporeSlop.NetworkPlay
         public override void OnNetworkSpawn()
         {
             _route = NetworkManager.GetComponent<ForageRoute>();
+            _session = NetworkManager.GetComponent<PickupSession>();
             _route.Nest = this;
             if (IsClient)
             {
@@ -81,12 +88,64 @@ namespace SporeSlop.NetworkPlay
             _display = null;
             _offers.Clear();
             _players.Clear();
+            _waiting.Clear();
+            Choice = 0;
             NetworkManager.OnClientDisconnectCallback -= Forget;
             _eggs.Clear();
             _random = null;
         }
 
-        void Forget(ulong owner) => Retire(owner, -1);
+        void Forget(ulong owner)
+        {
+            _waiting.Remove(owner);
+            Retire(owner, -1);
+        }
+
+        // The nest stays spawned while the owner has no player object.
+        [Rpc(SendTo.SpecifiedInParams, InvokePermission = RpcInvokePermission.Server)]
+        void OfferFounderRpc(uint token, bool newRun, RpcParams target = default)
+        {
+            Choice = token;
+            NewRun = newRun;
+            if (newRun) _session.Profiles.ResetTrial();
+        }
+
+        internal void ChooseFounder(int index) => ChooseFounderRpc(Choice, index);
+
+        [Rpc(SendTo.Server)]
+        void ChooseFounderRpc(uint token, int index, RpcParams rpc = default)
+        {
+            ulong owner = rpc.Receive.SenderClientId;
+            if (!IsSpawned || NetworkManager.ShutdownInProgress || token == 0 ||
+                !_waiting.TryGetValue(owner, out var expected) || token != expected ||
+                !NetworkManager.ConnectedClients.TryGetValue(owner, out var peer) || peer.PlayerObject != null ||
+                (uint)index >= _session.Profiles.Forms.Length)
+                return;
+            _waiting.Remove(owner);
+            _session.Profiles.SpawnFounder(owner, index);
+            OfferFounderRpc(0, false, RpcTarget.Single(owner, RpcTargetUse.Temp));
+        }
+
+        void PromptAfterDeaths(bool newRun)
+        {
+            if (newRun)
+            {
+                _offers.Clear();
+                _eggs.Clear();
+                _shells.Clear();
+                _conceived.Value = 0;
+                _session.ResetSpores();
+                _route.Run.Restart();
+            }
+            foreach (var client in NetworkManager.ConnectedClientsList)
+            {
+                ulong id = client.ClientId;
+                if (!_waiting.TryGetValue(id, out var token) || (!newRun && token != 0)) continue;
+                // Invalidate confirmations still in flight from the previous world.
+                _waiting[id] = ++_ticket;
+                OfferFounderRpc(_ticket, newRun, RpcTarget.Single(id, RpcTargetUse.Temp));
+            }
+        }
 
         void Retire(ulong owner, int hatched)
         {
@@ -301,7 +360,7 @@ namespace SporeSlop.NetworkPlay
             if (pending != null)
                 Close(pending, NestAction.Expired);
 
-            var start = NetworkManager.GetComponent<SporeSlop.NetworkPickup.PickupSession>().PlayerStart(owner);
+            var start = _session.PlayerStart(owner);
             var position = child == null ? start.position : previous.transform.position;
             var rotation = child == null ? start.rotation : previous.GetComponent<PlayerMovement>().Facing;
             var next = Instantiate(NetworkManager.NetworkConfig.PlayerPrefab, position, rotation);
@@ -336,6 +395,7 @@ namespace SporeSlop.NetworkPlay
                 if (Now >= request.Deadline || !PairAllowed(request.Sender, request.Recipient))
                     Close(request, NestAction.Expired);
             }
+            bool died = false, survivor = false;
             foreach (var player in _players)
             {
                 if (!Current(player))
@@ -343,9 +403,17 @@ namespace SporeSlop.NetworkPlay
                 if (!player.Alive)
                 {
                     Forget(player.OwnerClientId);
-                    Replace(player, null, player.Expired);
+                    if (_session.Profiles.Persistent)
+                        Replace(player, null, player.Expired);
+                    else
+                    {
+                        _waiting[player.OwnerClientId] = 0;
+                        player.NetworkObject.Despawn();
+                        died = true;
+                    }
                     continue;
                 }
+                survivor = true;
                 if (Pending(player) != null || player.Prompt.Deadline > Now)
                     continue;
                 if (!Present(player))
@@ -356,6 +424,7 @@ namespace SporeSlop.NetworkPlay
                     Show(player, candidate != null ? NestAction.Invite : NestAction.Alone, candidate);
                 }
             }
+            if (died) PromptAfterDeaths(!survivor);
         }
     }
 }

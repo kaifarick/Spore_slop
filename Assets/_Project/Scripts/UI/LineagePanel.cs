@@ -18,7 +18,7 @@ namespace SporeSlop.UI
         readonly RectTransform _branches;
         readonly UnityEngine.UI.Text _timeline;
         Lineage _root;
-        readonly CreatureProfile _profile;
+        CreatureProfile _profile;
         static readonly Color Ink = new(.08f, .14f, .15f, .98f);
         static readonly Color Slate = new(.16f, .25f, .25f);
         static readonly Color Gold = new(1f, .81f, .51f);
@@ -101,6 +101,14 @@ namespace SporeSlop.UI
 
         int _minutes = -1;
         double _extension = -1;
+
+        public void Bind(CreatureProfile profile, bool close)
+        {
+            if (_profile == profile && !close) return;
+            _profile = profile;
+            _path.Clear();
+            _panel.gameObject.SetActive(false);
+        }
 
         public void Tick(Keyboard keys)
         {

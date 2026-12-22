@@ -54,9 +54,11 @@ namespace SporeSlop.NetworkPlay
         public int Number { get; }
         public bool Available => Local != null;
         public bool SaveFailed { get; private set; }
+        public bool Persistent { get; }
 
-        public ProfileSession(NetworkManager network, PickupSession session, NetworkGenes prefab)
+        public ProfileSession(NetworkManager network, PickupSession session, NetworkGenes prefab, bool persist)
         {
+            Persistent = persist;
             _network = network;
             _session = session;
             Forms = prefab.Forms;
@@ -69,10 +71,10 @@ namespace SporeSlop.NetworkPlay
             {
                 try
                 {
-                    _file = new CreatureProfileFile(DirectoryFor(Number));
-                    Local = _file.Load(data => CreatureProfile.Decode(data, _rules)) ?? new CreatureProfile();
+                    if (persist) _file = new CreatureProfileFile(DirectoryFor(Number));
+                    Local = _file?.Load(data => CreatureProfile.Decode(data, _rules)) ?? new CreatureProfile();
                     SelectFounder(Array.FindIndex(Forms, f => f.id == (Local.Active?.ModelId ?? CreatureRecord.DefaultModel)));
-                    if (_file.Recovered) Notice = "Профиль восстановлен из резервной копии";
+                    if (_file?.Recovered == true) Notice = "Профиль восстановлен из резервной копии";
                 }
                 catch (Exception e) when (ProfileError(e))
                 {
@@ -86,6 +88,7 @@ namespace SporeSlop.NetworkPlay
 
             _network.OnServerStarted += StartServer;
             _network.OnClientStarted += StartClient;
+            _network.OnClientStopped += ClientStopped;
             _network.OnClientConnectedCallback += Connected;
         }
 
@@ -114,6 +117,16 @@ namespace SporeSlop.NetworkPlay
                 _network.CustomMessagingManager.RegisterNamedMessageHandler(SaveMessage, ReceiveConfirmation);
         }
 
+        void ClientStopped(bool wasHost) => ResetTrial();
+
+        internal void ResetTrial()
+        {
+            if (Persistent || Local == null) return;
+            Local = new CreatureProfile();
+            _firstConfirmation = true;
+            _lastWrittenAge = 0;
+        }
+
         void Connected(ulong client)
         {
             if (!_network.IsClient || client != _network.LocalClientId)
@@ -132,12 +145,14 @@ namespace SporeSlop.NetworkPlay
         void ReceiveJoin(ulong sender, FastBufferReader reader)
         {
             if (!_network.IsServer || sender == NetworkManager.ServerClientId ||
-                !_network.ConnectedClients.TryGetValue(sender, out var peer) || peer.PlayerObject != null)
+                !_network.ConnectedClients.TryGetValue(sender, out var peer) || peer.PlayerObject != null ||
+                _network.GetComponent<ForageRoute>().Nest?.WaitingFor(sender) == true)
                 return;
             CreatureRecord record;
             try
             {
                 record = Read(reader, true);
+                if (!Persistent && record != null) throw new InvalidDataException("A fresh run requires a founder.");
             }
             catch (Exception e) when (ProfileError(e))
             {
@@ -145,6 +160,12 @@ namespace SporeSlop.NetworkPlay
                 return;
             }
             Spawn(sender, record);
+        }
+
+        internal void SpawnFounder(ulong owner, int index)
+        {
+            _founders[owner] = Forms[index].id;
+            Spawn(owner, null);
         }
 
         void Spawn(ulong owner, CreatureRecord record)
@@ -209,7 +230,7 @@ namespace SporeSlop.NetworkPlay
             if (_disposed || Local?.Active?.Family.Id != id || _firstConfirmation)
                 return;
             Local.Active.ConfirmAge(elapsed);
-            if (Local.Active.AgeSeconds - _lastWrittenAge >= 5)
+            if (Persistent && Local.Active.AgeSeconds - _lastWrittenAge >= 5)
                 Write();
         }
 
@@ -221,6 +242,7 @@ namespace SporeSlop.NetworkPlay
 
         void Write()
         {
+            if (_file == null) return;
             try
             {
                 _file.Save(Local.Encode(_rules));
@@ -266,6 +288,7 @@ namespace SporeSlop.NetworkPlay
             _disposed = true;
             _network.OnServerStarted -= StartServer;
             _network.OnClientStarted -= StartClient;
+            _network.OnClientStopped -= ClientStopped;
             _network.OnClientConnectedCallback -= Connected;
             _file?.Dispose();
         }

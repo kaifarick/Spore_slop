@@ -40,17 +40,19 @@ namespace SporeSlop.Player
         ushort _target;
         Vector4 _fromSize, _toSize;
         ProportionPose _pose;
+        Vector2 _shoulderOffsets;
         internal Vector4 SizeDelta { get; private set; }
 
         void LateUpdate()
         {
-            if (SizeDelta == Vector4.zero)
+            float shoulders = Mathf.Lerp(_shoulderOffsets.x, _shoulderOffsets.y, Belly);
+            if (SizeDelta == Vector4.zero && shoulders == 0f)
             {
                 _pose?.Reset();
                 return;
             }
             _pose ??= new ProportionPose(this);
-            _pose.Apply(SizeDelta);
+            _pose.Apply(SizeDelta, shoulders);
         }
 
         void OnDisable() => _pose?.Reset();
@@ -73,6 +75,7 @@ namespace SporeSlop.Player
             var bones = form.MapBones(skin);
             form.Validate(rules, mounts);
             ResetTraits();
+            _shoulderOffsets = form.shoulderOffsets;
             skin.sharedMesh = form.source.sharedMesh;
             skin.bones = bones;
             skin.sharedMaterial = form.material;
@@ -165,6 +168,7 @@ namespace SporeSlop.Player
         {
             SetAge(0);
             _pose?.Reset();
+            _shoulderOffsets = Vector2.zero;
             _fromSize = _toSize = Vector4.zero;
             _target = 0;
             _to = Vector3.zero;

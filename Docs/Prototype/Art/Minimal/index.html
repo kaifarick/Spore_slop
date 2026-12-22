@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Плюх · Мягкие формы</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f3eb;color:#173c38;font:16px/1.45 system-ui,sans-serif}
+main{width:min(94%,1480px,max(850px,calc(177vh - 365px)));margin:18px auto}
+header,footer,.controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+header{margin-bottom:14px}
+h1,p{margin:0}
+h1{font-size:clamp(24px,3vw,38px);letter-spacing:-.04em;line-height:1.15}
+small{font-size:11px;color:#975326;font-weight:750;letter-spacing:.16em}
+button{border:0;border-radius:20px;cursor:pointer;font:600 14px system-ui;color:inherit;padding:9px 14px;background:#e6e3d9}
+button:hover{background:#d9d4c6}
+button[aria-pressed=true]{color:white;background:#1a4945}
+:focus-visible{outline:3px solid #ca6336;outline-offset:3px}
+.frame{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:14px;background:#d7e2e2;--cut:61%}
+img{position:absolute;width:100%;height:100%;display:block}
+#left{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+.tag{position:absolute;top:3%;padding:5px 11px;background:#113334df;color:white;border-radius:6px;font-size:13px;font-weight:600}
+#old{left:2%}
+#new{right:2%}
+.handle{position:absolute;inset:0 auto 0 var(--cut);width:2px;background:#fff;box-shadow:0 0 3px #002a35}
+.handle::after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:#fff;font:bold 20px/36px system-ui;text-align:center;width:36px}
+input{position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.frame:has(:focus-visible){outline:3px solid #ca6336;outline-offset:3px}
+[hidden]{display:none}
+.controls{margin:12px 0}
+.controls button{font-size:13px;padding:8px 12px}
+footer,p{color:#42605c;font-size:14px}
+footer{padding-top:10px;border-top:1px solid #ced1c6}
+a{color:inherit;text-underline-offset:3px}
+@media(max-width:750px){
+  main{margin:12px auto}
+  .tag{font-size:11px;padding:4px 7px}
+  .controls button{padding:7px 10px}
+  p{order:3;flex-basis:100%}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><small>SPORESLOP · ВАРИАНТ 01</small><h1>Мягкие формы Плюха</h1></div>
+  <div role="group" aria-label="Сцена">
+    <button id="nest" aria-pressed="true">У гнезда</button>
+    <button id="pass" aria-pressed="false">Пас</button>
+  </div>
+</header>
+<div class="frame">
+  <img id="right" src="Nest.png" alt="Эскиз с отогнутыми жабрами и кольцами на лапах">
+  <img id="left" src="NetworkPlayer.png" alt="Кадр из Unity с камеры Плюха у гнезда">
+  <span class="tag" id="old">Unity</span>
+  <span class="tag" id="new">Новый концепт</span>
+  <div class="handle"></div>
+  <input id="divider" aria-label="Доля исходного кадра слева" type="range" min="0" max="100" value="61">
+</div>
+<div class="controls">
+  <button id="original">Только Unity</button>
+  <p>Потяни разделитель или используй стрелки клавиатуры.</p>
+  <button id="concept">Только концепт</button>
+</div>
+<footer>
+  <span id="note">Слева игровая камера без интерфейса. Справа эскиз поверх снимка.</span>
+  <a id="open" href="Nest.png">Новый концепт в полном размере ↗</a>
+</footer>
+</main>
+<script>
+const el = id => document.getElementById(id);
+function split(value) {
+  const cut = Number(value);
+  el('divider').value = cut;
+  document.querySelector('.frame').style.setProperty('--cut', cut+'%');
+  document.querySelector('.handle').hidden = cut===0 || cut===100;
+  el('old').hidden = cut<30;
+  el('new').hidden = cut>62;
+}
+function view(nest) {
+  el('nest').setAttribute('aria-pressed',nest);
+  el('pass').setAttribute('aria-pressed',!nest);
+  el('left').src = nest ? 'NetworkPlayer.png' : '../Pass/Minimal.png';
+  el('left').alt = nest ? 'Кадр из Unity с камеры Плюха у гнезда' : 'Исходный концепт паса';
+  el('right').src = el('open').href = nest ? 'Nest.png' : 'Pass.png';
+  el('old').textContent = nest ? 'Unity' : 'Вариант 01';
+  el('original').textContent = nest ? 'Только Unity' : 'Только исходный';
+  el('note').textContent = nest ? 'Слева игровая камера без интерфейса. Справа эскиз поверх снимка.' : 'Оба кадра паса созданы в ImageGen.';
+  split(nest ? 61 : 47);
+}
+el('nest').onclick=()=>view(true);
+el('pass').onclick=()=>view(false);
+el('divider').oninput=e=>split(e.target.value);
+el('original').onclick=()=>split(100);
+el('concept').onclick=()=>split(0);
+view(true);
+</script>
+</body>
+</html>

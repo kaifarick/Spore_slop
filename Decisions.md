@@ -273,6 +273,8 @@ The host guides both controllers through the pull. This briefly limits steering 
 
 **Weight experiment, 2026-12-15.** Keep the one-press lift for equal or lighter partners. A heavier partner can drag the rescuer over unless they pull inland. This makes the choice of rescuer matter and lets a player react to a bad choice. The test switch affects rescue only and leaves the first inherited trait open. Check whether people can identify the inland direction from the gameplay camera before changing the timing or adding another input.
 
+**Owner direction, 2026-12-22 · deferred for research.** Pause further work on automatic ledge grabs and teammate pulls. Keep the existing experiment available. First find an activity that people want to repeat together, then study whether either part earns its place in that activity. Compare the current rescue, a simpler assist and an ordinary fall. Remove unnecessary steps or retire the mechanic if it adds no meaningful decisions or memorable cooperation. Preserve ordinary movement, object pickup and passing. Revisit before making a route depend on rescue. [Review plan](Docs/Prototype/CoreLoop.md#судьба-спасения) · [Roadmap](Docs/Prototype/Roadmap.md#first-playable-outing--iteration-order)
+
 ## ADR-022 — Partial ragdoll on each displayed character
 
 **Playtest experiment, 2026-12-15.** The playing host still resolves contact and movement. Each peer simulates the spine, neck, upper arms, forearms and shins from its displayed pose. Endpoint velocities, gravity, damped springs, fixed segment lengths and angular limits produce follow-through on impact. Static scenery can deflect free limbs. A single weight on the shared rig controls the blend.
@@ -280,6 +282,8 @@ The host guides both controllers through the pull. This briefly limits steering 
 This preserves hand targets and controller authority without synchronizing bone bodies. The full local ragdoll retains its exclusive physics and get-up phases under ADR-008. Small pose differences between peers are expected. Contact probes can miss thin edges or start inside a collider. Revisit before assigning gameplay effects to free limb contacts or using markedly different rig proportions.
 
 ## ADR-023 — Faceted creature art direction
+
+The character shape direction was superseded by [ADR-044](#adr-044--keep-the-current-soft-forms). The camera readability goals remain in effect.
 
 **Accepted direction, 2026-12-16.** The owner selected option A after reviewing the first creature. Use low-poly forms, restrained faces and expressive movement. Prioritize readable hands, backs and mutation silhouettes at third-person camera distance. Strong planes can make joints look rigid and earth tones can blend into rock. Revisit after a pass and rescue with one replacement skin on the existing rig. The [visual study](Docs/Prototype/ArtDirection.md) illustrates possible environments and traits. Their mechanics and inheritance remain open. Plyukh stays available as the comparison model.
 
@@ -420,3 +424,15 @@ The display uses a separate pose after IK and physical recovery. When a hand or 
 **Trial settings [P].** Keep nine equally weighted eligible loci. A spore on a fresh proportion rolls either direction equally. One active copy gives a medium change. Two matching variants give a stronger change. Two opposed variants give the medium grade of one direction with equal odds. Store that winner first in the existing ordered pair. Parent IDs keep their original order in the lineage. Neither hidden copies nor stronger proportions add physical effects. [Values](Docs/Prototype/BodyForms.md#степени-выраженности)
 
 This makes a grandchild's appearance less predictable. The visible grade can suggest two matching variants. A single visible dose cannot distinguish a hidden alternative from a neutral copy. Review after pairs try to identify the stronger grade in motion and explain an unexpected grandchild. Revisit the encoding before tracking which parent contributed each copy.
+
+## ADR-044 — Keep the current soft forms
+
+**Accepted for the prototype, 2026-12-22.** Keep Plyukh, Longsnout and Stout as they appear in the [Unity capture](Docs/Prototype/Art/Minimal/NetworkPlayer.png). The owner found their simple, slightly baffled expressions funny. The [paintover](Docs/Prototype/Art/Minimal/Nest.png) remains an exploration. All five founder options and inheritance rules stay unchanged.
+
+This replaces the faceted character shape preference in [ADR-023](#adr-023--faceted-creature-art-direction). Simple faces put more weight on posture, gaze and hand movement. Revisit if players struggle to tell partners apart or read their actions during the [pass and rescue check](Docs/Prototype/ArtDirection.md#сравнение-в-networkplayer).
+
+## ADR-045 — Fresh playtest runs
+
+**Accepted temporarily, 2026-12-22.** The owner wants repeated clean tests without deleting profiles. NetworkPlayer defaults to an in-memory character and family. The five founder choices are available before hosting or joining. On death only the affected player chooses again. If the last living body dies before anyone returns, the host resets the outing and gives everyone a fresh choice on the same connection. Anyone can confirm first. Voluntary rebirth remains a separate transition.
+
+This suspends cross-session loading and saving from [ADR-030](#adr-030--characters-and-lineage-across-sessions) for these tests. It also defers automatic founder replacement until confirmation. Every profile already on disk stays intact. A group using this mode cannot test long-term aging across sessions. Use the explicit persistent mode on all peers for those tests. Revisit before a longitudinal family playtest or release. [Checks](Docs/Prototype/Testing.md#fresh-runs-and-mutation-lab)

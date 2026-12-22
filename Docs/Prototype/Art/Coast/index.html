@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Плюх на побережье · Три концепта</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f6f3eb; color: #173c38; font: 16px/1.45 system-ui,sans-serif }
+main { width: min(94%, 1330px); margin: 0 auto; padding: 26px 0 }
+header, footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px }
+header { margin-bottom: 18px }
+h1, figure, p { margin: 0 }
+h1 { font-size: clamp(30px, 3.6vw, 48px); line-height: 1.15; letter-spacing: -.045em }
+header p { color: #975326; font-size: 12px; font-weight: 750; letter-spacing: .16em }
+a { color: inherit; text-underline-offset: 4px }
+header a, footer { font-size: 14px }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0 }
+legend, input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+label { display: inline-block; cursor: pointer; border-radius: 24px; padding: 9px 16px;
+        background: #e7e4da; font-size: 15px; font-weight: 600 }
+label:hover { background: #dbd8cb }
+input:checked + label { background: #1a4945; color: white }
+input:focus-visible + label, a:focus-visible { outline: 3px solid #ca6336; outline-offset: 3px }
+fieldset p { margin: 12px 0 16px; color: #42605c }
+.gallery { margin: auto; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px }
+figure a { display: block; border-radius: 14px; overflow: hidden; cursor: zoom-in }
+img { display: block; width: 100%; height: auto }
+figcaption { padding: 9px 0; font-size: clamp(15px,1.5vw,20px); font-weight: 650; line-height: 1.25 }
+span { color: #975326; font-variant-numeric: tabular-nums; margin-right: .55em }
+/* The clear gap between the two figures is at x = 672 in each 1536 × 1024 image. */
+#before:checked ~ .gallery { max-width: min(1210px, 144vh) }
+#before:checked ~ .gallery img { width: calc(100% * 1536 / 672) }
+#after:checked ~ .gallery { max-width: min(1330px, 185vh) }
+#after:checked ~ .gallery img { width: calc(100% * 1536 / 864); transform: translateX(-43.75%) }
+#pairs:checked ~ .gallery { grid-template-columns: 1fr; max-width: 1050px }
+footer { border-top: 1px solid #ced1c6; padding-top: 14px; margin-top: 18px; color: #42605c }
+@media (max-width: 720px) {
+  main { padding: 16px 0 }
+  label { padding: 8px; font-size: 13px }
+  .gallery { grid-template-columns: 1fr; gap: 10px }
+  fieldset p { font-size: 14px }
+  figcaption { font-size: 17px }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><p>SPORESLOP · КОНЦЕПТЫ</p><h1>Плюх на побережье</h1></div>
+  <a href="../ClayForms.html">Модели в Blender ↗</a>
+</header>
+<fieldset>
+  <legend>Выбрать вид Плюха для сравнения</legend>
+  <input id="before" type="radio" name="view" checked><label for="before">Без мутаций</label>
+  <input id="after" type="radio" name="view"><label for="after">С мутациями</label>
+  <input id="pairs" type="radio" name="view"><label for="pairs">Парами</label>
+  <p>В каждой паре слева обычный Плюх. Справа у него раскрылись жабры, потяжелели предплечья и вырос живот.</p>
+  <div class="gallery">
+    <figure>
+      <a href="Biology.png"><img alt="Плюх с тяжёлыми веками и складчатыми жабрами" src="Biology.png"></a>
+      <figcaption><span>01</span>Стилизованная биология</figcaption>
+    </figure>
+    <figure>
+      <a href="Alien.png"><img alt="Плюх с широко расставленными глазами и присосками на пальцах" src="Alien.png"></a>
+      <figcaption><span>02</span>Инопланетный гротеск</figcaption>
+    </figure>
+    <figure>
+      <a href="Faceted.png"><img alt="Плюх с клиновидной головой, угловатыми плечами и плоскими жабрами" src="Faceted.png"></a>
+      <figcaption><span>03</span>Сдержанный low-poly</figcaption>
+    </figure>
+  </div>
+</fieldset>
+<footer>
+  <p>Нажми на изображение, чтобы открыть пару в полном размере.</p>
+  <a href="../Ledge.png">Первый концепт у обрыва ↗</a>
+</footer>
+</main>
+</body>
+</html>

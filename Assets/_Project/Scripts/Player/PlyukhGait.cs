@@ -117,23 +117,22 @@ namespace SporeSlop.Player
 
         // Sweep out only the airborne foot. The original ankle path determines
         // when the toes lift and when the contact should be handed back to IK.
-        internal bool PoseFoot(AvatarIKGoal foot, ref Vector3 position, ref Quaternion rotation)
+        internal void PoseFoot(AvatarIKGoal foot, ref Vector3 position, ref Quaternion rotation)
         {
             if (_frame != Time.frameCount)
-                return false;
+                return;
             if (idle.RockFoot(foot, _rig.humanScale * transform.localScale.y, mutation.CheckHeel, ref position, ref rotation))
-                return true;
+                return;
             if (_step <= 0f)
-                return false;
+                return;
             float height = transform.InverseTransformPoint(position).y / _rig.humanScale;
             float lift = Mathf.SmoothStep(0f, _step, (height - 0.12f) / 0.115f);
             if (lift <= 0f)
-                return false;
+                return;
             float side = foot == AvatarIKGoal.LeftFoot ? -1f : 1f;
             position += transform.TransformVector(new Vector3(side * (stepWidth + mutation.Width),
                 0.56f * stepWidth + mutation.Lift, 0f) * lift);
             rotation = Quaternion.AngleAxis(side * 13f * lift, transform.up) * rotation;
-            return true;
         }
 
         Vector2 Attention(float turn, float edge, bool holding, out PlyukhGait partner, out Vector3 target)

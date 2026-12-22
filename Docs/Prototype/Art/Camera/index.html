@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Плюх · Камера у препятствий</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f5f2e9; color: #1d3536; font: 17px/1.53 system-ui, sans-serif }
+  main { width: min(1050px, 91%); margin: 4vh auto 9vh }
+  header, nav { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem }
+  header { justify-content: space-between; border-bottom: 1px solid #bec9c0; padding-bottom: 12px }
+  header, small { font-size: .79rem; letter-spacing: .1em; text-transform: uppercase; font-weight: 720; color: #426464 }
+  a { color: #22625a; text-underline-offset: .2em }
+  h1, h2 { margin: 0; line-height: 1.13; letter-spacing: -.04em }
+  h1 { font-size: clamp(2.1rem, 5vw, 3.65rem); margin-top: 30px }
+  h2 { font-size: clamp(1.7rem, 4vw, 2.45rem); margin-top: 3rem }
+  p { max-width: 77ch; margin: .8rem 0 1.3rem }
+  img, video, .pair { display: block; width: 100%; aspect-ratio: 16/9; border-radius: .8rem }
+  video { background: #142a2a }
+  #rescue { aspect-ratio: 8/3 }
+  nav { margin: 14px 0 }
+  button { font: 620 .91rem/1.2 system-ui; color: inherit; background: transparent; padding: 11px 15px; border: 1px solid #abb8b2; border-radius: 30px; cursor: pointer }
+  button[aria-pressed=true], button:hover { color: white; background: #204746; border-color: #204746 }
+  :focus-visible { outline: 3px solid #be5418; outline-offset: 3px }
+  .pair { position: relative; overflow: hidden; --split: 46% }
+  .pair img { position: absolute }
+  #before { clip-path: inset(0 calc(100% - var(--split)) 0 0) }
+  .pair span { position: absolute; color: white; background: #15252bd9; font-weight: 650; font-size: .8rem; padding: .3rem .75rem; border-radius: 30px; bottom: 4%; left: 2% }
+  .pair span + span { left: auto; right: 2% }
+  .pair::after { position: absolute; left: var(--split); top: 0; bottom: 0; border-right: 2px solid white; content: ""; pointer-events: none }
+  input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; appearance: none; background: transparent; cursor: ew-resize; z-index: 1 }
+  input::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; border: 4px solid white; border-radius: 50%; background: #b9491a }
+  input::-moz-range-thumb { width: 22px; height: 22px; border: 4px solid white; border-radius: 50%; background: #b9491a }
+  .pair:focus-within { outline: 3px solid #b9491a; outline-offset: 3px }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(345px,100%),1fr)); gap: 1.35rem }
+  figure { margin: 0 }
+  figcaption, footer { font-size: .94rem; margin-top: .5rem; color: #405655 }
+  footer { margin-top: 2.2rem; padding-top: 1rem; border-top: 1px solid #bec9c0 }
+</style>
+<main>
+  <header><span>Плюх · NetworkPlayer</span><span>22 декабря 2026</span></header>
+  <h1>Пас у скалы и у гнезда</h1>
+  <p>Четверо идут за плодом. Под кроной Длинноморд бросает его Плюху. На обратном пути Плюх огибает арку и возвращает плод напарнику. <a href="#ledge">Перейти к поворотам и спасению</a></p>
+  <video controls playsinline preload="metadata" poster="Return.jpg" src="Run.mp4" aria-label="Забег от гнезда за плодом и обратно с двумя передачами"></video>
+  <nav aria-label="Моменты забега">
+    <button data-time="0">00:00 · Старт</button>
+    <button data-time="20.24">00:20 · Под кроной</button>
+    <button data-time="25.26">00:25 · С плодом</button>
+    <button data-time="40">00:40 · Арка</button>
+    <button data-time="45.44">00:45 · Пас у гнезда</button>
+    <a href="Run.mp4">Открыть MP4</a>
+  </nav>
+  <h2 id="ledge">Спасение на краю</h2>
+  <p>На первых двух фрагментах слева прежняя камера, справа новая. Дальше видно, что происходит у каждого игрока, когда тяжёлый Плюх тянет спасателя за собой. Здесь ещё видны старые камни. <a href="#shore">Посмотреть исправленный берег</a></p>
+  <video id="rescue" controls playsinline preload="metadata" src="Ledge.mp4" aria-label="Сравнение камеры на повороте, при спасении и падении"></video>
+  <nav aria-label="Моменты спасения">
+    <button data-time="0">00:00 · Разворот</button>
+    <button data-time="4.1">00:04 · Захват</button>
+    <button data-time="9.75">00:10 · Вис</button>
+    <button data-time="15.45">00:15 · Упор</button>
+    <button data-time="21.1">00:21 · Срыв вдвоём</button>
+    <button data-time="26.8">00:27 · Без помощи</button>
+    <a href="Ledge.mp4">Открыть MP4</a>
+  </nav>
+  <h2 id="shore">Как Плюх держится за уступ</h2>
+  <p>Сбоку видны опора под ладонями и движение ног. На втором фрагменте одно спасение показано глазами обоих игроков. В конце Крепыш дважды утягивает напарника к морю. Исход зависит от того, успеет ли спасатель отступить.</p>
+  <video controls playsinline preload="metadata" poster="ShoreAfter.jpg" src="Shore.mp4" aria-label="Берег до и после правки, захват и спасение с разных ракурсов"></video>
+  <nav aria-label="Уступ у гнезда">
+    <button data-time="0">00:00 · Вид сбоку</button>
+    <button data-time="5.7">00:06 · Оба игрока</button>
+    <button data-time="11.4">00:11 · С моря</button>
+    <button data-time="17.1">00:17 · Упор</button>
+    <button data-time="22.8">00:23 · Срыв</button>
+    <a href="Shore.mp4">Открыть MP4</a>
+  </nav>
+  <h2>Одна позиция, два ракурса</h2>
+  <p>Передвиньте разделитель. Слева прежний обзор, справа новый. Положения игроков и направление взгляда при каждой паре снимков совпадают.</p>
+  <nav aria-label="Место сравнения">
+    <button data-scene="" aria-pressed="true">У арки</button>
+    <button data-scene="Open" aria-pressed="false">На открытом месте</button>
+  </nav>
+  <div class="pair">
+    <img id="after" src="After.png" alt="Новая камера открывает плод и троих напарников">
+    <img id="before" src="Before.png" alt="Прежняя камера за спиной Плюха">
+    <span>Было</span><span>Стало</span>
+    <input type="range" min="0" max="100" value="46" aria-label="Доля прежнего ракурса">
+  </div>
+  <h2>Что видно в тесном месте</h2>
+  <p>После забега добавили временную стену на одном клиенте. Во всех трёх кадрах у гнезда Длинноморд стоит на месте и держит плод.</p>
+  <div class="grid">
+    <figure><a href="Side.png"><img src="Side.png" alt="Стена у правого плеча"></a><figcaption>Сбоку камера заглядывает над плечом.</figcaption></figure>
+    <figure><a href="Close.png"><img src="Close.png" alt="Плод и принимающий у гнезда"></a><figcaption>Вплотную к стене за спиной ноги выходят из кадра. Видны плод и принимающий.</figcaption></figure>
+    <figure><a href="AfterWall.png"><img src="AfterWall.png" alt="Обзор без стены"></a><figcaption>После удаления стены возвращается обычный ракурс переноски.</figcaption></figure>
+    <figure><a href="Mutated.png"><img src="Mutated.png" alt="Плюх с веерными жабрами и трое напарников"></a><figcaption>Отдельная проверка четырёх мутаций у арки. Жабры частично перекрывают край плода.</figcaption></figure>
+  </div>
+  <footer>Запись на одном Mac с автоматическим управлением. В забеге участвовали хост и три клиента, в проверке спасения — хост и два клиента. Боковые планы и вид с моря сняты отдельной камерой наблюдателя. Видео без звука и интерфейса. <a href="Hands.jpg">Перед замахом</a> · <a href="Pass.jpg">В полёте</a></footer>
+</main>
+<script>
+  const videos = document.querySelectorAll('video')
+  for (const video of videos) {
+    video.onplay = () => videos.forEach(other => { if (other !== video) other.pause() })
+  }
+  for (const button of document.querySelectorAll('[data-time]')) {
+    button.onclick = () => {
+      const video = button.closest('nav').previousElementSibling
+      video.currentTime = Number(button.dataset.time)
+      video.play().catch(() => video.focus())
+    }
+  }
+  const scenes = document.querySelectorAll('[data-scene]')
+  for (const button of scenes) {
+    button.onclick = () => {
+      for (const scene of scenes) scene.setAttribute('aria-pressed', String(scene === button))
+      for (const view of ['Before','After']) {
+        document.getElementById(view.toLowerCase()).src = button.dataset.scene + view + '.png'
+      }
+    }
+  }
+  const slider = document.querySelector('input')
+  slider.oninput = () => slider.parentElement.style.setProperty('--split', slider.value + '%')
+</script>
+</html>

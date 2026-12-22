@@ -14,8 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.Player.CreatureForm
   id: grebnik
   displayName: "\u0413\u0440\u0435\u0431\u043D\u0438\u043A"
+  portrait: {fileID: 2800000, guid: 6cab950aab8184932b775353f1ab4ff6, type: 3}
   source: {fileID: -5254410811968257132, guid: bb95113365b4c42b8838af01c6ddc077, type: 3}
   material: {fileID: 2100000, guid: bdd74950f408440b38e3bfad5f7f6f8a, type: 2}
+  shoulderOffsets: {x: 0, y: 0}
   modules:
   - trait: {fileID: 11400000, guid: 77aa30edc667248b084ca3ece25cd008, type: 2}
     shapes:
