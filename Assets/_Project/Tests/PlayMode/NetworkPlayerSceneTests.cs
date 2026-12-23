@@ -148,6 +148,15 @@ namespace SporeSlop.Tests.PlayMode
                         Assert.That(Socket("Caudal fin").gameObject.activeSelf, Is.EqualTo(On(16) && model == "grebnik"));
                         if (model == "grebnik") Assert.That(Shape("FanCrest"), Is.EqualTo(Shape("GillFan")));
                     }
+                    var sacs = rig.GetComponentsInChildren<Transform>(true).Single(t => t.name == "Air sacs");
+                    var spring = rig.GetComponentsInChildren<Transform>(true).Single(t => t.name == "Coiled tail");
+                    for (int mask = 0; mask < 4; mask++)
+                    {
+                        Show((mask << 9) | 511, 0);
+                        Assert.That(sacs.gameObject.activeSelf, Is.EqualTo((mask & 1) != 0));
+                        Assert.That(spring.gameObject.activeSelf, Is.EqualTo((mask & 2) != 0));
+                        Assert.That(Socket("Caudal fin").gameObject.activeSelf, Is.EqualTo(model == "grebnik"));
+                    }
                     Show(0, 0);
                     Show(1, .65f);
                     Blend(.4f);
@@ -167,36 +176,57 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator ModularFounderSelectionWaitsForDeathAndGrowsIndependentTailAndCrest()
+        public IEnumerator ModularFounderSelectionWaitsForDeathAndExcludesArchivedForms()
         {
             _keyboard = InputSystem.AddDevice<Keyboard>();
             var type = _player.GetComponent("NetworkGenes").GetType();
             string Model() => (string)type.GetProperty("ModelId").GetValue(_player.GetComponent("NetworkGenes"));
-            Assert.That(Model(), Is.EqualTo("plyukh-ochre"));
+            Assert.That(Model(), Is.EqualTo("soft-plyukh"));
             _network.Shutdown();
             yield return Until(() => !_network.IsListening && !_network.ShutdownInProgress, "Return to menu");
             yield return null;
             var menu = GameObject.Find("Session and item").GetComponent<Text>();
+            Assert.That(menu.text, Does.Not.Contain("Охристый").And.Not.Contain("Гребник"));
+            yield return PressEggKey(Key.Digit1);
+            Assert.That(menu.text, Does.Contain("[1  Плюх]"));
             yield return PressEggKey(Key.Digit3);
-            Assert.That(menu.text, Does.Contain("[3  Плюх]"));
-            yield return PressEggKey(Key.Digit4);
-            Assert.That(menu.text, Does.Contain("[4  Длинноморд]"));
-            yield return PressEggKey(Key.Digit5);
-            Assert.That(menu.text, Does.Contain("[5  Крепыш]"));
+            Assert.That(menu.text, Does.Contain("[3  Крепыш]"));
             yield return PressEggKey(Key.Digit2);
-            Assert.That(menu.text, Does.Contain("[2  Гребник]"));
+            Assert.That(menu.text, Does.Contain("[2  Длинноморд]"));
             Assert.That(_network.StartHost(), Is.True);
             yield return Until(() => _network.LocalClient.PlayerObject != null, "Rejoin as the same creature");
             var original = _network.LocalClient.PlayerObject;
             _player = original.gameObject;
-            Assert.That(Model(), Is.EqualTo("plyukh-ochre"));
+            Assert.That(Model(), Is.EqualTo("soft-plyukh"));
             var vitals = _player.GetComponent("CreatureVitals");
             SetRate(vitals, "hungerPerSecond", 5000f);
             SetRate(vitals, "starvationDamagePerSecond", 5000f);
             yield return Until(() => _network.LocalClient.PlayerObject != null &&
                 _network.LocalClient.PlayerObject != original, "New founder");
             _player = _network.LocalClient.PlayerObject.gameObject;
-            Assert.That(Model(), Is.EqualTo("grebnik"));
+            Assert.That(Model(), Is.EqualTo("longsnout"));
+        }
+
+        [UnityTest]
+        public IEnumerator ArchivedGrebnikCanRejoinAndGrowIndependentTailAndCrest()
+        {
+            var genes = _player.GetComponent("NetworkGenes");
+            var rules = (DiploidGenome)genes.GetType().GetMethod("CreateRules", NonPublic).Invoke(genes, null);
+            var session = _network.GetComponent("PickupSession");
+            var profiles = session.GetType().GetProperty("Profiles", NonPublic).GetValue(session);
+            var local = (CreatureProfile)profiles.GetType().GetProperty("Local").GetValue(profiles);
+            var accept = profiles.GetType().GetMethod("AcceptFounder", NonPublic);
+            foreach (string model in new[] { "plyukh-ochre", "grebnik" })
+                Assert.That(accept.Invoke(profiles, new object[] { 17UL, System.Text.Encoding.UTF8.GetBytes(model) }), Is.False);
+
+            _network.Shutdown();
+            yield return Until(() => !_network.IsListening && !_network.ShutdownInProgress, "Return to menu");
+            local.Confirm(CreatureRecord.Founder(rules, model: "grebnik"));
+            Assert.That(_network.StartHost(), Is.True);
+            yield return Until(() => _network.LocalClient.PlayerObject != null, "Rejoin with an archived form");
+            _player = _network.LocalClient.PlayerObject.gameObject;
+            genes = _player.GetComponent("NetworkGenes");
+            Assert.That(genes.GetType().GetProperty("ModelId").GetValue(genes), Is.EqualTo("grebnik"));
             var skin = _player.GetComponentsInChildren<SkinnedMeshRenderer>().Single(s => s.enabled);
             var capsule = _player.GetComponent<CharacterController>();
             var dimensions = (capsule.radius, capsule.height, capsule.center);
@@ -488,7 +518,11 @@ namespace SporeSlop.Tests.PlayMode
             var cc = _player.GetComponent<CharacterController>();
             var baseline = (cc.center, cc.height, cc.radius, Value(grab, "ThrowSpeed"), Value(motor, "JumpHeight"),
                 Value(motor, "SprintSpeed"), Value(motor, "SprintDrain"), Value(motor, "StaggerDistance"));
-            var original = skin.bones;
+            // Plyukh already uses the display skeleton at rest for its shoulder spacing.
+            // Despawn must restore every original rig transform in the mesh's binding order.
+            var rig = anim.GetComponentsInChildren<Transform>(true);
+            var original = skin.bones.Select(b => b.name.StartsWith("Skin ", StringComparison.Ordinal)
+                ? rig.Single(t => t.name == b.name.Substring(5)) : b).ToArray();
             var pods = Spores();
             var parts = new[] { "LongArms", "LongLegs", "LargeHead", "BroadBuild" };
             var genes = _player.GetComponent("NetworkGenes");
@@ -612,7 +646,7 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator EvolugenBellyLimitsJumpButAllowsRescueAndTheWholeRoute()
+        public IEnumerator EvolugenBellyLimitsJumpButAllowsTheWholeRouteWithRescueOff()
         {
             yield return Absorb(SelectTrait(Spores().First(), "RoundBelly"));
             var movement = _player.GetComponent("PlayerMovement");
@@ -632,7 +666,7 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(peak, Is.InRange(0.60f, 0.85f));
             var rescue = _player.GetComponent("LedgeRescue");
             Assert.That(rescue.GetType().GetProperty("CanHelp", BindingFlags.NonPublic | BindingFlags.Instance)
-                .GetValue(rescue), Is.True);
+                .GetValue(rescue), Is.False);
             yield return WalkRoute();
         }
 
@@ -936,7 +970,8 @@ namespace SporeSlop.Tests.PlayMode
 
         static void SlipAtNest(GameObject actor)
         {
-            var ledge = actor.GetComponent("LedgeRescue");
+            var ledge = (Behaviour)actor.GetComponent("LedgeRescue");
+            ledge.enabled = true;
             ledge.GetType().GetMethod("OnBump", NonPublic).Invoke(ledge,
                 new object[] { Vector3.back, Vector3.back, (LayerMask)Physics.DefaultRaycastLayers });
             Assert.That(ledge.GetType().GetProperty("Phase").GetValue(ledge).ToString(), Is.EqualTo("Teetering"));
@@ -1002,6 +1037,7 @@ namespace SporeSlop.Tests.PlayMode
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Player.prefab");
             var other = UnityEngine.Object.Instantiate(prefab, new Vector3(0, 1.08f, z), rotation);
             ((Behaviour)other.GetComponent("LocalPlayerInput")).enabled = false;
+            ((Behaviour)other.GetComponent("LedgeRescue")).enabled = true;
             other.GetComponentInChildren<Animator>().cullingMode = AnimatorCullingMode.AlwaysAnimate;
             return other;
         }
@@ -1034,6 +1070,7 @@ namespace SporeSlop.Tests.PlayMode
         [UnityTest]
         public IEnumerator CameraMotionRescuerSeesOverLipUntilBothAreSafe()
         {
+            ((Behaviour)_player.GetComponent("LedgeRescue")).enabled = true;
             PlacePlayer(new Vector3(0, 1.08f, -5.44f), Vector3.back);
             using var axes = new SerializedObject(ScriptedCamera());
             SetPan(axes, 180f);
@@ -1263,6 +1300,48 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator JumpConsumesAnotherPlayersTailOnlyOnceAndSavedRunsRejectFreeGenes()
+        {
+            PlacePlayer(new Vector3(1.5f, 1.08f, 0), Vector3.forward);
+            var local = _player.GetComponent("NetworkGenes");
+            var rules = (DiploidGenome)local.GetType().GetMethod("CreateRules", NonPublic).Invoke(local, null);
+            local.GetType().GetMethod("TestMutationRpc", NonPublic).Invoke(local, new object[] { MutationAction.SpringTail });
+            var localGenes = (Genotype)local.GetType().GetProperty("OwnGenotype").GetValue(local);
+            Assert.That(rules.Express(localGenes).Actions, Is.EqualTo(MutationAction.None));
+            var partner = UnityEngine.Object.Instantiate(_network.NetworkConfig.PlayerPrefab).GetComponent<NetworkObject>();
+            partner.Spawn();
+            yield return null; // PlayerRespawn.Start places the new actor at the session's spawn.
+            var helper = partner.GetComponent("PlayerMovement");
+            helper.GetType().GetMethod("ResetState").Invoke(helper,
+                new object[] { new Vector3(1.5f, 1.08f, -.98f), Quaternion.identity, true, null });
+            PlacePlayer(new Vector3(1.5f, 1.08f, 0), Vector3.forward);
+            var other = partner.GetComponent("NetworkGenes");
+            var trait = rules.Loci.Single(l => l.Action == MutationAction.SpringTail);
+            Assert.That(other.GetType().GetMethod("TryAbsorb", NonPublic).Invoke(other,
+                new object[] { trait, Array.Empty<LocusDefinition>() }), Is.True);
+            yield return new WaitForSeconds(.2f);
+            var spring = partner.GetComponent("MutationActions");
+            bool Open() => (bool)spring.GetType().GetProperty("Armed", NonPublic).GetValue(spring);
+            Assert.That(spring.GetType().GetMethod("TryUse", NonPublic).Invoke(spring,
+                new object[] { MutationAction.SpringTail }), Is.True);
+            yield return new WaitForSeconds(.1f);
+            Assert.That(Open(), Is.True, "Waiting on the pad must not launch a player");
+            var move = _player.GetComponent("PlayerMovement");
+            float start = _player.transform.position.y;
+            move.GetType().GetMethod("TryJump").Invoke(move, null);
+            yield return Until(() => Value(move, "VerticalVelocity") > 0, "Deliberate jump");
+            Assert.That(Open(), Is.False, $"Jumper {_player.transform.position}, pad {spring.GetType().GetProperty("Pad", NonPublic).GetValue(spring)}");
+            float peak = 0;
+            while (Value(move, "VerticalVelocity") > 0)
+            {
+                peak = Mathf.Max(peak, _player.transform.position.y - start);
+                yield return null;
+            }
+            Assert.That(peak, Is.InRange(1.31f, 1.52f));
+            partner.Despawn();
+        }
+
+        [UnityTest]
         public IEnumerator LateSprintAndRepeatedJumpCannotOverrideANewerStop()
         {
             PlacePlayer(new Vector3(1.5f, 1.08f, 0), Vector3.forward);
@@ -1403,10 +1482,43 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator HostCanSwitchRescueWeightFromTheOpenPanel()
+        public IEnumerator LedgeRescueOffHostHasNoPromptPullOrWeightSwitch()
         {
             _keyboard = InputSystem.AddDevice<Keyboard>();
-            var rescue = _player.GetComponent("LedgeRescue");
+            var ledge = (Behaviour)_player.GetComponent("LedgeRescue");
+            Assert.That(ledge.enabled, Is.False);
+            yield return TogglePanel();
+            Assert.That(_hud.Find("CheatPanel/ToggleWeight").gameObject.activeInHierarchy, Is.False);
+            Assert.That(_hud.Find("CheatPanel/AddSatiety").gameObject.activeInHierarchy, Is.True);
+            var controller = _player.GetComponent("NetworkPlayerController");
+            controller.GetType().GetMethod("ToggleHeavyRpc").Invoke(controller, null);
+            yield return TogglePanel();
+            Assert.That(ledge.GetType().GetProperty("IsHeavy").GetValue(ledge), Is.False);
+
+            // A test-only hanging target must not divert the live player's Interact.
+            PlacePlayer(new Vector3(0, 1.08f, -5.44f), Vector3.back);
+            using var axes = new SerializedObject(ScriptedCamera());
+            SetPan(axes, 180f);
+            var other = LedgePartner(-6.24f, Quaternion.identity);
+            yield return new WaitForSeconds(.45f);
+            SlipAtNest(other);
+            yield return new WaitForSeconds(1.05f);
+            var target = other.GetComponent("LedgeRescue");
+            string Phase() => target.GetType().GetProperty("Phase").GetValue(target).ToString();
+            Assert.That(Phase(), Is.EqualTo("Hanging"));
+            Assert.That(ledge.GetType().GetProperty("Offer").GetValue(ledge).ToString(), Is.EqualTo("None"));
+            Grab();
+            yield return new WaitForSeconds(.25f);
+            Assert.That(Phase(), Is.EqualTo("Hanging"));
+            Assert.That(ledge.GetType().GetProperty("Phase").GetValue(ledge).ToString(), Is.EqualTo("Free"));
+        }
+
+        [UnityTest]
+        public IEnumerator HostCanSwitchRescueWeightWhenExperimentIsEnabled()
+        {
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            var rescue = (Behaviour)_player.GetComponent("LedgeRescue");
+            rescue.enabled = true;
             var weight = rescue.GetType().GetProperty("IsHeavy");
             var button = _hud.Find("CheatPanel/ToggleWeight").GetComponent<Button>();
             var label = button.GetComponentInChildren<UnityEngine.UI.Text>(true);

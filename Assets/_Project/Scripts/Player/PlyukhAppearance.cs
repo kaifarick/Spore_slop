@@ -26,6 +26,8 @@ namespace SporeSlop.Player
         public CreatureForm[] forms;
         public Socket[] sockets;
 
+        internal CreatureForm[] SelectableForms() => Array.FindAll(forms, form => !form.archived);
+
         sealed class Binding
         {
             public int[] Shapes;
@@ -41,26 +43,39 @@ namespace SporeSlop.Player
         Vector4 _fromSize, _toSize;
         ProportionPose _pose;
         Vector2 _shoulderOffsets;
+        PlayerRagdoll _ragdoll;
+        internal CreatureForm Form { get; private set; }
+        internal MutationDisplay Display { get; private set; }
         internal Vector4 SizeDelta { get; private set; }
 
         void LateUpdate()
         {
+            Display?.Tick();
             float shoulders = Mathf.Lerp(_shoulderOffsets.x, _shoulderOffsets.y, Belly);
-            if (SizeDelta == Vector4.zero && shoulders == 0f)
+            float headLift = _ragdoll && Form ? _ragdoll.HeadLift(Form, 1f + SizeDelta.z) : 0f;
+            if (SizeDelta == Vector4.zero && shoulders == 0f && headLift == 0f)
             {
                 _pose?.Reset();
                 return;
             }
             _pose ??= new ProportionPose(this);
-            _pose.Apply(SizeDelta, shoulders);
+            _pose.Apply(SizeDelta, shoulders, headLift);
         }
 
         void OnDisable() => _pose?.Reset();
+        void OnDestroy() => Display?.Dispose();
 
         internal void BindForm(string id, DiploidGenome rules)
         {
             var form = Array.Find(forms, f => f.id == id);
             if (!form) throw new InvalidOperationException($"Unknown form {id}");
+            if (Display == null)
+            {
+                Display = new MutationDisplay(this);
+                Array.Resize(ref sockets, sockets.Length + 2);
+                sockets[^2] = new Socket { id = "cheeks", root = Display.Cheeks };
+                sockets[^1] = new Socket { id = "spring", root = Display.Spring };
+            }
             var mounts = new Dictionary<string, Transform>();
             foreach (var socket in sockets)
             {
@@ -75,10 +90,12 @@ namespace SporeSlop.Player
             var bones = form.MapBones(skin);
             form.Validate(rules, mounts);
             ResetTraits();
+            Form = form;
             _shoulderOffsets = form.shoulderOffsets;
             skin.sharedMesh = form.source.sharedMesh;
             skin.bones = bones;
             skin.sharedMaterial = form.material;
+            Display.Fit(form);
             for (int i = 0; i < skin.sharedMesh.blendShapeCount; ++i)
                 skin.SetBlendShapeWeight(i, 0f);
             _bindings = Array.ConvertAll(form.modules, m => new Binding
@@ -166,8 +183,10 @@ namespace SporeSlop.Player
 
         internal void ResetTraits()
         {
+            Display?.Reset();
             SetAge(0);
             _pose?.Reset();
+            Form = null;
             _shoulderOffsets = Vector2.zero;
             _fromSize = _toSize = Vector4.zero;
             _target = 0;
@@ -193,7 +212,11 @@ namespace SporeSlop.Player
                 mount.gameObject.SetActive(visible);
         }
 
-        void Awake() => Apply(stature, leftForearm, rightForearm, girth, gillFan);
+        void Awake()
+        {
+            _ragdoll = GetComponentInParent<PlayerRagdoll>();
+            Apply(stature, leftForearm, rightForearm, girth, gillFan);
+        }
 
 #if UNITY_EDITOR
         // Preview Inspector changes during Play Mode, on the main thread.

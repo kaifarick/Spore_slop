@@ -49,7 +49,11 @@ namespace SporeSlop.Player
             _body = GetComponent<CharacterController>();
         }
 
-        void OnDisable() => Interrupt();
+        void OnDisable()
+        {
+            Offer = RescueOffer.None;
+            Interrupt();
+        }
 
         internal void SetPhase(LedgePhase phase)
         {

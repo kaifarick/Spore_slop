@@ -17,8 +17,8 @@ namespace SporeSlop.Player
         // Full walking stride, then leave some upright posture in the 4 m/s jog.
         public const float WalkThreshold = 1.7f;
         public const float RunThreshold = 5.5f;
-        // Imported clips are 250, 31 and 19 frames at 30 Hz. Match the first
-        // two cycle lengths in the tree and restore the original idle tempo at rest.
+        // Idle is 250/30 s. The two authored cycles are 62/60 s and 38/60 s.
+        // Match idle to the walk in the tree and restore its original tempo at rest.
         public const float IdleTimeScale = 250f / 31f;
         const float RunToWalkDuration = 19f / 31f;
         [SerializeField] Animator animator;
@@ -27,9 +27,9 @@ namespace SporeSlop.Player
         [SerializeField, Min(0.01f)] float handBlendTime = 0.105f;
 
         [Header("Foot sync (in-place clips)")]
-        [Tooltip("Approximate forward speed baked into the Walk clip (m/s). Mixamo walk is often ~1.3–2.")]
+        [Tooltip("Speed along the planted paw track in PlyukhWalk (metres per second).")]
         [SerializeField] float walkClipSpeed = 1.7f;
-        [Tooltip("Approximate forward speed baked into the Run clip (m/s). Mixamo run is often ~4–6.")]
+        [Tooltip("Speed along the planted paw track in PlyukhRun (metres per second).")]
         [SerializeField] float runClipSpeed = 4.03f;
         [SerializeField] float minCycleSpeed = 0.5f;
         [SerializeField] float maxCycleSpeed = 2.5f;
@@ -37,6 +37,7 @@ namespace SporeSlop.Player
         static readonly int SpeedHash = Animator.StringToHash("Speed");
         static readonly int CycleSpeedHash = Animator.StringToHash("CycleSpeed");
         static readonly int IsGroundedHash = Animator.StringToHash("IsGrounded");
+        static readonly int AirPhaseHash = Animator.StringToHash("AirPhase");
         static readonly int IsHoldingHash = Animator.StringToHash("IsHolding");
         static readonly int IsRagdolledHash = Animator.StringToHash("IsRagdolled");
         static readonly int IsGettingUpHash = Animator.StringToHash("IsGettingUp");
@@ -46,6 +47,7 @@ namespace SporeSlop.Player
         PlayerRagdoll _ragdoll;
         PlayerGrab _grab;
         int _upperBodyLayer = -1;
+        bool _jumping;
 
         void Awake()
         {
@@ -71,6 +73,7 @@ namespace SporeSlop.Player
 
             if (ragdolled)
             {
+                _jumping = false;
                 if (animator.enabled)
                     animator.enabled = false;
                 return;
@@ -84,6 +87,18 @@ namespace SporeSlop.Player
             animator.SetBool(IsRagdolledHash, false);
             animator.SetBool(IsGettingUpHash, gettingUpAnim);
             animator.SetBool(IsGroundedHash, _movement.IsGrounded);
+            if (_movement.IsGrounded || gettingUpControl)
+                _jumping = false;
+            else
+            {
+                // Both clips put the apex halfway through. Vertical speed changes sign there
+                // even with a modified jump height. Walk-offs skip the push and knee lift.
+                float velocity = _movement.VerticalVelocity;
+                _jumping |= velocity > 0f;
+                float launch = _movement.JumpSpeed;
+                float phase = Mathf.InverseLerp(launch, -launch, velocity);
+                animator.SetFloat(AirPhaseHash, _jumping ? phase : Mathf.Max(.83f, phase));
+            }
             animator.SetBool(IsHoldingHash, armsRaised);
 
             // NetworkAnimator shares only the visible effort band. Exact reserves stay owner-only.
@@ -101,7 +116,7 @@ namespace SporeSlop.Player
             }
 
             float stature = Mathf.Max(0.1f, animator.transform.localScale.y);
-            float speed = gettingUpControl ? 0f : _movement.HorizontalSpeed / stature;
+            float speed = gettingUpControl ? 0f : _movement.GaitSpeed / stature;
             animator.SetFloat(SpeedHash, speed, speedDampTime, Time.deltaTime);
 
             float gait = animator.GetFloat(SpeedHash);

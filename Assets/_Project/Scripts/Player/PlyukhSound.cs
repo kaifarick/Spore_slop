@@ -74,6 +74,20 @@ namespace SporeSlop.Player
             _voiceUntil = Mathf.Max(_voiceUntil, Time.time + clip.length / body.pitch);
         }
 
+        internal void MutationPulse(bool sneeze)
+        {
+            if (!isActiveAndEnabled) return;
+            if (sneeze)
+            {
+                if (!voice || snuffles == null || snuffles.Length == 0) return;
+                var clip = Pick(snuffles);
+                Play(voice, clip, callVolume, .88f);
+                _voiceUntil = Time.time + clip.length / voice.pitch;
+            }
+            else if (body && growFins)
+                Play(body, growFins, growthVolume, 1.35f);
+        }
+
         internal void FirstBreath()
         {
             if (!isActiveAndEnabled || voice == null || snuffles == null || snuffles.Length == 0)

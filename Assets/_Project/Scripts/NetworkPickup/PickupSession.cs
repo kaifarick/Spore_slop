@@ -41,7 +41,7 @@ namespace SporeSlop.NetworkPickup
             {
                 bool persist = persistCharacters || Array.IndexOf(Environment.GetCommandLineArgs(), "-plyukhSave") >= 0;
                 // Prevent a temporary world from accepting or overwriting a visitor's saved family.
-                _network.NetworkConfig.ProtocolVersion = (ushort)(persist ? 4 : 5);
+                _network.NetworkConfig.ProtocolVersion = (ushort)(persist ? 6 : 7);
                 Profiles = new ProfileSession(_network, this, genes, persist);
             }
             _network.ConnectionApprovalCallback = Approve;

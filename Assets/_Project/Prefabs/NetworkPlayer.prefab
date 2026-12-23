@@ -342,6 +342,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 2356c83bbb09d4f5c8d15b0a866d4bd5, type: 2}
   - {fileID: 11400000, guid: 1688f9dffba304148af19c7d42d2568a, type: 2}
   - {fileID: 11400000, guid: cb0b28fda633043eb8929d0c8991c71a, type: 2}
+  - {fileID: 11400000, guid: 7b13cc88f13c488bbd32add9aaff2ace, type: 2}
+  - {fileID: 11400000, guid: 0ad4a9eb0f76426b927a8642a480a913, type: 2}
   growthSeconds: 0.65
 --- !u!4 &7349443298587518474 stripped
 Transform:

@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Плюх в движении · Сравнение циклов</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#163c39;--paper:#f8f6ef;--sea:#155652;--rule:#c2d2ca;--muted:#476861;--gold:#ffdf8d}
+body{margin:0;color:var(--ink);background:var(--paper);font:17px/1.53 system-ui,sans-serif}
+main{width:min(1190px,93%);margin:28px auto 60px}
+header{margin-bottom:20px}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3{letter-spacing:-.04em;line-height:1.13;text-wrap:balance}
+h1{font-size:clamp(34px,4vw,56px);margin:5px 0 10px}
+h2{font-size:clamp(25px,3vw,34px);margin-bottom:12px}
+h3{font-size:22px;margin-bottom:8px}
+small,.eyebrow{font-weight:700;color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.09em}
+p+p{margin-top:12px}a{color:inherit;text-underline-offset:.18em;text-decoration-color:#739993}
+.review{display:grid;grid-template-columns:1.74fr 1fr;gap:clamp(18px,3vw,42px);align-items:start}
+.board{width:min(100%,max(510px,74vh));margin:auto}
+.cols{display:grid;grid-template-columns:1fr 1fr;text-align:center;background:var(--sea);color:white;border-radius:12px 12px 0 0;overflow:hidden}
+.cols b{padding:9px 5px;font-size:15px}
+.cols b+b{background:var(--gold);color:var(--ink)}
+video{width:100%;display:block;background:#b9d6d8;aspect-ratio:1/1;object-fit:cover;border-radius:0 0 12px 12px}
+video[data-view="side"],video[data-view="back"],.take video{aspect-ratio:2/1}
+.take{display:grid;grid-template-columns:1.75fr 1fr;gap:clamp(16px,3vw,40px);align-items:start}
+.take+.take{margin-top:24px}
+.take figure{min-width:0}
+#recovery,#back,#trio{scroll-margin-top:24px}
+.take.trio{grid-template-columns:1fr;gap:8px}
+.trio .cols{grid-template-columns:repeat(3,1fr)}
+.trio .cols b:nth-child(2){background:#b4e6d9}
+.trio .cols b:nth-child(3){background:#dfd1f6}
+.take.trio video{aspect-ratio:3/1}
+#flight video,#weight-film video{aspect-ratio:1/1}
+#jump,#weight{scroll-margin-top:24px}
+@media(max-width:850px){.take{grid-template-columns:1fr}.take+.take{margin-top:32px}}
+video[data-view="side"]{object-position:center top}
+video[data-view="back"]{object-position:center bottom}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 16px}
+button{color:var(--ink);background:transparent;border:1px solid #96aba6;cursor:pointer;font:inherit;font-weight:600;font-size:15px;border-radius:8px;padding:8px 12px}
+button:hover,button[aria-pressed=true]{color:white;background:var(--sea);border-color:var(--sea)}
+a:focus-visible,button:focus-visible{outline:3px solid #c86c25;outline-offset:3px}
+#observation{min-height:8.4em;background:#e1ece7;border-radius:11px;padding:16px 18px;margin:10px 0 18px}
+.note,figcaption,footer{font-size:15px;color:var(--muted)}
+figcaption{padding:10px 0}
+output{font-variant-numeric:tabular-nums;font-weight:600}
+section+section,footer{margin-top:32px;padding-top:24px;border-top:1px solid var(--rule)}
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin:18px 0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:10px;border-bottom:1px solid var(--rule)}
+th{font-size:15px;background:#e5eee8}
+table+p{margin-top:12px}
+@media(max-width:850px){.review,.notes{grid-template-columns:1fr}.board{width:min(100%,630px)}.review{gap:10px}#observation{min-height:0}main{margin-top:18px}}
+@media(max-width:600px){body{font-size:16px}th,td{font-size:13px;padding:8px 4px}button,.cols b{font-size:14px}button{padding:8px 10px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="eyebrow">Соляная бухта · Проверка в Unity · 23 декабря 2026</div>
+<h1>Как двигается Плюх</h1>
+<p>Один Плюх без мутаций, один маршрут и одинаковый ввод. Слева прежние циклы, справа новые. Полосы на земле идут через метр.</p>
+<p><a href="#weight">Торможение, разворот, посадка и бросок</a> · <a href="#jump">Прыжок</a> · <a href="#back">Подъём со спины</a> · <a href="#trio">Три формы в движении</a> · <a href="#recovery">Поворот</a> · <a href="#actions">Хват в двух ракурсах</a></p>
+</header>
+<section class="review">
+<figure class="board">
+<div class="cols"><b>До · Пресеты</b><b>После · Плюх</b></div>
+<video id="film" controls muted loop autoplay playsinline preload="auto" src="Art/PlyukhStride.mp4" data-view="both" aria-label="Слева прежнее движение, справа новое. Сверху вид в профиль, снизу со спины."></video>
+<figcaption>Сверху вид в профиль, снизу со спины. Видео длится 5,4 с. Обе камеры следуют за персонажем. <a href="Art/PlyukhStride.mp4">Открыть MP4</a></figcaption>
+</figure>
+<div>
+<div class="eyebrow">Этап движения · <output id="clock" aria-live="off">0,00 с</output></div>
+<div class="tools" id="chapters">
+<button data-start="0">Шаг</button><button data-start="2">Бег</button><button data-start="3.4">Спринт</button><button data-start="4.7">Стоп</button>
+</div>
+<div id="observation"><h3 id="moment">Перенос веса</h3><p id="cue">Смотри на полосы под опорной лапой. Таз проходит над ней, а свободная лапа огибает корпус. Кисти висят ниже и меньше размахивают.</p></div>
+<div class="eyebrow">Скорость просмотра</div>
+<div class="tools" id="rates"><button data-rate="1" aria-pressed="true">×1</button><button data-rate=".5">×0,5</button><button data-rate=".25">×0,25</button><button id="pause">Пауза</button></div>
+<div class="eyebrow">Камера</div>
+<div class="tools" id="views"><button data-camera="both" aria-pressed="true">Обе</button><button data-camera="side">Профиль</button><button data-camera="back">Со спины</button></div>
+<p class="note">Кнопки этапов перематывают к смене ввода. На паузе удобно сравнить позы. Фаза шага у двух циклов различается, поэтому для сравнения опоры смотри целый шаг.</p>
+</div>
+</section>
+<section>
+<h2>Почему выбрали такой шаг</h2>
+<div class="notes">
+<article><h3>Ходьба с перекатом</h3><p>Плюх переносит вес на лапу и проходит над ней, пока вторая выносится вперёд. При широком размахе прежних кистей получался марш. Теперь локоть ведёт движение, а кисть чуть запаздывает. <a href="https://animation.monmouth.edu/instruct/animation/walk-cycle/">Разбор опоры и прохода в Monmouth University</a>.</p></article>
+<article><h3>Пружинистый бег</h3><p>Для спринта выбрали короткий толчок, полёт и сгибание колена при контакте. Плюх держит морду выше и подбирает передние лапы. На обычной скорости видна смесь двух циклов. У обоих первым касается земли одна и та же лапа, как рекомендует <a href="https://docs.unity3d.com/6000.3/Documentation/Manual/class-BlendTree.html">руководство Unity</a>.</p></article>
+<article><h3>Контакт с поверхностью</h3><p>В опорной части цикла лапа идёт назад со скоростью корпуса. На переносе она свободно описывает дугу. При проверке измерили нижнюю точку сетки и смещение нагруженной лодыжки. <a href="https://runevision.com/thesis/">Работа Руна Йохансена о движении стоп</a>.</p></article>
+</div>
+</section>
+<section>
+<h2 id="weight">Торможение, разворот, приземление и бросок</h2>
+<div class="take" id="weight-film">
+<figure>
+<div class="cols"><b>До</b><b>После</b></div>
+<video controls muted loop playsinline preload="metadata" src="Art/PlyukhWeight.mp4" aria-label="Слева и справа Плюх тормозит, разворачивается, прыгает, бросает куб и падает с высоты. Сверху вид сбоку, снизу со спины."></video>
+<figcaption>Сверху видно работу ног в профиль, снизу движение плеч со спины. <a href="Art/PlyukhWeight.mp4">Открыть MP4</a></figcaption>
+</figure>
+<div>
+<h3>Последний шаг</h3>
+<p>Следи за передней лапой. Справа она остаётся на месте, пока корпус движется по инерции. При развороте вторая лапа обходит опорную.</p>
+<div class="tools"><button data-seek=".47">Торможение</button><button data-seek="1.92">Разворот</button></div>
+<h3>Три посадки</h3>
+<p>На бегу одна лапа ещё в воздухе, пока другая уже держит вес. С места Плюх пружинит на обеих. При падении с 2,5 м приседает глубже и опирается правой рукой.</p>
+<div class="tools"><button data-seek="3.94">С разбега</button><button data-seek="5.52">С места</button><button data-seek="8.57">С высоты</button></div>
+<h3>Бросок на бегу</h3>
+<p>Куб вылетает сразу. Справа Плюх тянется за ним плечом и возвращает руки в ритм бега по очереди. Смотри на полосы под ногами, чтобы заметить разницу в скорости.</p>
+<div class="tools"><button data-seek="7.18">Бросок</button><button data-slow aria-pressed="false">Замедлить ×0,5</button></div>
+<p class="note"><a href="Movement.md#последний-шаг-и-бросок">Что проверить в игре</a> · <a href="Testing.md#braking-turns-landings-and-throws">Замеры и проверка столкновений</a></p>
+</div>
+</div>
+</section>
+<section>
+<h2 id="jump">Прыжок с места и с разбега</h2>
+<div class="take" id="flight">
+<figure>
+<div class="cols"><b>До · Один пресет</b><b>После · Два прыжка</b></div>
+<video controls muted loop playsinline preload="metadata" src="Art/PlyukhJump.mp4" aria-label="Слева и справа три прыжка с одинаковым вводом, сверху в профиль и снизу со спины"></video>
+<figcaption>Сверху вид сбоку, снизу со спины. Камера следует только за перемещением по земле. <a href="Art/PlyukhJump.mp4">Открыть MP4</a></figcaption>
+</figure>
+<div>
+<h3>Одинаковая высота, разная поза</h3>
+<p>Слева Плюх в обоих прыжках поджимает ноги и разводит руки. Справа с места он тянется вверх. С разбега одно колено уходит вперёд, а задняя пятка ещё движется вверх. На спуске передняя лапа первой тянется к опоре.</p>
+<div class="tools"><button data-seek="0.08">С места</button><button data-seek="1.72">С разбега</button><button data-seek="2.64">Посадка</button><button data-seek="3.42">С кубом</button><button data-slow aria-pressed="false">Замедлить ×0,5</button></div>
+<h3>Что видно сзади</h3>
+<p>Свободные руки продолжают мах вдоль тела. При обычном приземлении Плюх пружинит ногами. С грузом ладони остаются на кубе. Высота прыжка на ровном полу в этой записи равна 1,20 м, а кадр касания в каждой паре совпадает. С тех пор мы обновили <a href="#weight">посадку с разбега</a>.</p>
+<p class="note">Продольное расстояние между лодыжками в верхней точке выросло с 24 до 42 см с места и с 24 до 78 см с разбега. <a href="Movement.md#прыжок-посадка-и-бросок">Выбор движения и источники</a> · <a href="Testing.md#jump-and-stairs">Замеры</a></p>
+</div>
+</div>
+</section>
+<section>
+<h2 id="back">Со спины Плюх встаёт через сед</h2>
+<div class="take">
+<figure>
+<div class="cols"><b>До · Переворот</b><b>Сейчас · С опорой на ладонь</b></div>
+<video controls muted loop playsinline preload="metadata" src="Art/PlyukhBackRise.mp4" aria-label="Слева Плюх разворачивается лицом к полу, справа поджимает ноги и садится"></video>
+<figcaption>Одинаковое падение на спину. На первой секунде дана команда встать. <a href="Art/PlyukhBackRise.mp4">Открыть MP4</a></figcaption>
+</figure>
+<div>
+<h3>Затылок у пола</h3>
+<p>Посмотри на тень под головой. Слева часть затылка уходит в пол. Справа опора учитывает форму головы и размер морды.</p>
+<div class="tools"><button data-seek="0">Падение</button><button data-seek="0.74">Положение головы</button></div>
+<h3>Толчок ладонью</h3>
+<p>Плюх подтягивает колени, садится и переносит вес на лапы. Он встаёт лицом к своим ступням. Управление возвращается через 2,3 с после команды.</p>
+<div class="tools"><button data-seek="1.0">Начало подъёма</button><button data-seek="1.86">Выход из седа</button><button data-slow aria-pressed="false">Замедлить ×0,5</button></div>
+</div>
+</div>
+</section>
+<section>
+<h2 id="trio">Три формы в движении</h2>
+<div class="take trio">
+<figure>
+<div class="cols"><b>Плюх</b><b>Длинноморд</b><b>Крепыш</b></div>
+<video controls muted loop playsinline preload="metadata" src="Art/PlyukhTrio.mp4" aria-label="Три персонажа одновременно встают с живота, останавливаются, несут и бросают куб, прыгают и приземляются"></video>
+<figcaption>Две записи с одинаковым вводом для всех трёх форм. После подъёма начинается пробежка. <a href="Art/PlyukhTrio.mp4">Открыть MP4</a></figcaption>
+</figure>
+<div>
+<div class="tools"><button data-seek="0.61">С живота</button><button data-seek="4.78">Остановка</button><button data-seek="6.01">Подбор</button><button data-seek="6.83">Бег с кубом</button><button data-seek="7.57">Бросок</button><button data-seek="8.54">Прыжок</button><button data-seek="9.19">Посадка</button><button data-slow aria-pressed="false">Замедлить ×0,5</button></div>
+<p>При остановке у Плюха остаётся обычный шаг. Длинноморд подаёт нос вперёд, Крепыш чуть приседает и опускает плечи. При броске взгляд на мгновение следует за кубом. Здесь ещё видна прежняя версия прыжка. <a href="#jump">Сравнить с текущей</a>.</p>
+</div>
+</div>
+</section>
+<section>
+<h2 id="recovery">Предыдущая версия · Поворот и подъём с живота</h2>
+<div class="take">
+<figure>
+<div class="cols"><b>До</b><b>После</b></div>
+<video controls muted loop playsinline preload="auto" src="Art/PlyukhRecovery.mp4" aria-label="Слева и справа Плюх разворачивается, падает и пытается встать"></video>
+<figcaption>Одинаковые команды и время начала подъёма. Поза при падении зависит от физики. Запись завершается после возврата управления справа. <a href="Art/PlyukhRecovery.mp4">Открыть MP4</a></figcaption>
+</figure>
+<div>
+<h3>Кисти остаются у корпуса</h3>
+<p>Прежде на развороте Плюх балансировал как у обрыва. Расстояние между кистями достигало 142 см. Теперь максимум 81 см, как на прямой.</p>
+<div class="tools"><button data-seek="0.62">Поворот</button><button data-seek="1.27">Разворот</button></div>
+<h3>Сначала голова, потом толчок</h3>
+<p>Плюх подтягивает лапы, отжимается и встаёт. От начала подъёма до возврата управления прошло 2,32 с. Прежняя версия занимала 8,87 с с долгой паузой в конце.</p>
+<div class="tools"><button data-seek="2.32">Падение</button><button data-seek="3.9">Подъём</button><button data-slow aria-pressed="false">Замедлить ×0,5</button></div>
+</div>
+</div>
+<div class="take" id="actions">
+<figure>
+<div class="cols"><b>В профиль</b><b>Со спины</b></div>
+<video controls muted loop playsinline preload="auto" src="Art/PlyukhActions.mp4" aria-label="Плюх поднимает куб, бежит, бросает куб и прыгает"></video>
+<figcaption>Два ракурса одного движения. <a href="Art/PlyukhActions.mp4">Открыть MP4</a></figcaption>
+</figure>
+<div>
+<h3>Бег с предметом</h3>
+<p>Кисти следуют за кубом. Корпус слегка отклоняется назад при подъёме, а на бегу голова и плечи догоняют груз. Этот хват оставили.</p>
+<div class="tools"><button data-seek="0.32">Подбор</button><button data-seek="1.27">Бег</button><button data-seek="2.06">Бросок</button></div>
+<h3>Прыжок до правок</h3>
+<p>Это ранняя запись с двумя ракурсами хвата. Для сравнения прыжка <a href="#jump">перейди к новой паре записей</a>.</p>
+<div class="tools"><button data-seek="3.05">Прыжок</button><button data-seek="3.8">Посадка</button><button data-slow aria-pressed="false">Замедлить ×0,5</button></div>
+</div>
+</div>
+</section>
+<section>
+<h2>Что изменилось у Плюха</h2>
+<table>
+<thead><tr><th>Скорость</th><th>Высота головы до</th><th>Высота головы после</th><th>Размах кисти до / после</th></tr></thead>
+<tbody><tr><td>1,7 м/с</td><td>147–159 см</td><td>145–155 см</td><td>55 / 30 см</td></tr>
+<tr><td>4 м/с</td><td>129–136 см</td><td>142–150 см</td><td>68 / 40 см</td></tr>
+<tr><td>7 м/с</td><td>111–114 см</td><td>139–148 см</td><td>72 / 42 см</td></tr></tbody>
+</table>
+<p class="note">По двум записям в Unity при 60 шагах симуляции в секунду. Высота измерена по кости головы над плоскостью пола. Размах — расстояние между крайними положениями левого запястья вдоль направления движения относительно персонажа. Числа округлены до сантиметров. Указана установившаяся скорость, без разгона и торможения.</p>
+</section>
+<section>
+<h2>Нужен ли свой бег каждой основе?</h2>
+<p><strong>У трёх игровых основ два общих цикла.</strong> У Плюха, Длинноморда и Крепыша совпадают опора, ритм и правила взаимодействий. Походка должна оставлять место видимым изменениям от генов. Например, широкая постановка ног и оседание таза уже сигнализируют о появлении брюха. Если дать тот же признак обычному Крепышу, партнёру будет сложнее заметить мутацию.</p>
+<p>Первые различия теперь видны <a href="#trio">в паузе после остановки</a>. Отдельный цикл стоит пробовать, если у формы поменяется способ опоры или если игроки по-прежнему будут путать персонажей в движении.</p>
+</section>
+<footer><a href="AnimationStudy.html">Исследование узнаваемости и записи троицы до обновления</a> · <a href="Movement.md">Правила движения</a> · <a href="Testing.md#plyukh-walk-and-run">Проверки</a> · <a href="../../Art/Characters/Tools/plyukh_cycles.py">Исходник циклов</a></footer>
+</main>
+<script>
+const film=document.querySelector('#film');
+const pause=document.querySelector('#pause');
+const scenes=[...document.querySelectorAll('[data-start]')];
+const cues=[
+  ['Перенос веса', document.querySelector('#cue').textContent],
+  ['Обычный бег', 'Сравни наклон спины и траекторию локтей. Плюх подбирает кисти ближе к телу. Ноги отталкиваются от земли, голова остаётся над плечами.'],
+  ['Толчок и полёт', 'Попробуй скорость ×0,25. В новой версии после толчка обе лапы на мгновение оказываются над полом. Обрати внимание на высоту головы и сгиб задней ноги.'],
+  ['Возврат в стойку', 'Ввод отпущен. Обе версии проходят тот же путь торможения и возвращаются к одной позе покоя. После повтора видео начнётся новый шаг.']
+];
+let current=-1;
+function select(buttons,selected){for (const b of buttons) b.setAttribute('aria-pressed',String(b===selected))}
+function refresh(){
+  const time=film.currentTime;
+  const i=scenes.reduce((n,b,k)=>time>=Number(b.dataset.start)?k:n,0);
+  document.querySelector('#clock').textContent=time.toFixed(2).replace('.',',')+' с';
+  pause.textContent=film.paused?'Смотреть':'Пауза';
+  if(i===current)return;
+  current=i;
+  select(scenes,scenes[i]);
+  document.querySelector('#moment').textContent=cues[i][0];
+  document.querySelector('#cue').textContent=cues[i][1];
+}
+for(const b of scenes)b.onclick=()=>{film.currentTime=Number(b.dataset.start);refresh()};
+const rates=document.querySelectorAll('[data-rate]');
+for(const b of rates)b.onclick=()=>{film.playbackRate=Number(b.dataset.rate);select(rates,b)};
+const views=document.querySelectorAll('[data-camera]');
+for(const b of views)b.onclick=()=>{film.dataset.view=b.dataset.camera;select(views,b)};
+pause.onclick=()=>film.paused?film.play():film.pause();
+for(const e of ['timeupdate','play','pause','seeked'])film.addEventListener(e,refresh);
+const videos=document.querySelectorAll('video');
+for(const video of videos)video.addEventListener('play',()=>{
+  for(const other of videos)if(other!==video)other.pause();
+});
+for(const take of document.querySelectorAll('.take')){
+  const video=take.querySelector('video');
+  for(const button of take.querySelectorAll('[data-seek]')){
+    button.onclick=()=>{video.currentTime=Number(button.dataset.seek);video.play()};
+  }
+  const slow=take.querySelector('[data-slow]');
+  slow.onclick=()=>{
+    video.playbackRate = video.playbackRate === 1 ? .5 : 1;
+    slow.setAttribute('aria-pressed',String(video.playbackRate===.5));
+  };
+}
+if(location.hash||matchMedia('(prefers-reduced-motion: reduce)').matches){film.autoplay=false;film.pause()}
+refresh();
+</script>
+</body>
+</html>

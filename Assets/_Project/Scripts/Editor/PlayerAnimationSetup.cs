@@ -8,7 +8,7 @@ namespace SporeSlop.EditorTools
 {
     /// <summary>
     /// One-click, idempotent setup for the player's character animation:
-    /// builds <c>PlayerAnimator.controller</c> from the imported Mixamo clips and puts the creature
+    /// builds <c>PlayerAnimator.controller</c> from the imported humanoid clips and puts the creature
     /// under the Player prefab's Visual (capsule mesh renderer is disabled, physics capsules are untouched).
     /// Run via SporeSlop → Setup Player Animation. Safe to re-run.
     /// </summary>
@@ -67,7 +67,14 @@ namespace SporeSlop.EditorTools
             for (int i = 0; i < clips.Length; i++)
             {
                 ModelImporterClipAnimation clip = clips[i];
-                clip.loopTime = false;
+                // Start as the palms come under the shoulders. Leave before the prolonged boxing guard.
+                if (clip.loopTime || clip.firstFrame != 38 || clip.lastFrame != 165)
+                {
+                    clip.loopTime = false;
+                    clip.firstFrame = 38;
+                    clip.lastFrame = 165;
+                    dirty = true;
+                }
 
                 // Bake Into Pose = lockRoot*; Keep Original = keepOriginal*
                 if (!clip.lockRootHeightY || !clip.lockRootPositionXZ || !clip.lockRootRotation
@@ -101,11 +108,14 @@ namespace SporeSlop.EditorTools
         static AnimatorController BuildController()
         {
             AnimationClip idle = LoadClip("Idle");
-            AnimationClip walk = LoadClip("Walking");
-            AnimationClip run = LoadClip("Run");
-            AnimationClip air = LoadClip("Jumping Up");
+            AnimationClip walk = LoadClip("PlyukhWalk");
+            AnimationClip run = LoadClip("PlyukhRun");
+            AnimationClip jump = LoadClip("PlyukhJump");
+            AnimationClip leap = LoadClip("PlyukhLeap");
             AnimationClip gettingUp = LoadClip("Getting Up");
-            if (idle == null || walk == null || run == null || air == null || gettingUp == null)
+            AnimationClip backRise = LoadClip("PlyukhBackRise");
+            if (idle == null || walk == null || run == null || jump == null || leap == null ||
+                gettingUp == null || backRise == null)
                 return null;
 
             AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
@@ -129,6 +139,7 @@ namespace SporeSlop.EditorTools
             controller.AddParameter("IsGettingUp", AnimatorControllerParameterType.Bool);
             controller.AddParameter("IsHolding", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Exertion", AnimatorControllerParameterType.Float);
+            controller.AddParameter("AirPhase", AnimatorControllerParameterType.Float);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
@@ -141,15 +152,21 @@ namespace SporeSlop.EditorTools
             tree.AddChild(run, PlayerAnimation.RunThreshold);
             var gait = tree.children;
             gait[0].timeScale = PlayerAnimation.IdleTimeScale;
-            // Line up first heel contact between Walking and Run.
-            gait[2].cycleOffset = -0.055f;
+            // Both authored cycles start on the same left paw contact.
             tree.children = gait;
             machine.defaultState = locomotion;
             locomotion.speedParameterActive = true;
             locomotion.speedParameter = "CycleSpeed";
 
-            AnimatorState airState = machine.AddState("Air");
-            airState.motion = air;
+            AnimatorState airState = controller.CreateBlendTreeInController("Air", out BlendTree flight, 0);
+            flight.name = "Flight";
+            flight.blendType = BlendTreeType.Simple1D;
+            flight.blendParameter = "Speed";
+            flight.useAutomaticThresholds = false;
+            flight.AddChild(jump, 0f);
+            flight.AddChild(leap, PlayerAnimation.RunThreshold);
+            airState.timeParameter = "AirPhase";
+            airState.timeParameterActive = true;
 
             AnimatorState ragdollState = machine.AddState("Ragdoll");
             // Animator is disabled during bone ragdoll; Idle keeps the graph valid.
@@ -157,6 +174,9 @@ namespace SporeSlop.EditorTools
 
             AnimatorState gettingUpState = machine.AddState("GettingUp");
             gettingUpState.motion = gettingUp;
+            gettingUpState.speed = 2.1f;
+            AnimatorState backRiseState = machine.AddState("GettingUpBack");
+            backRiseState.motion = backRise;
 
             AnimatorStateTransition toAir = locomotion.AddTransition(airState);
             toAir.hasExitTime = false;
@@ -179,12 +199,14 @@ namespace SporeSlop.EditorTools
             toRagdoll.canTransitionToSelf = false;
             toRagdoll.AddCondition(AnimatorConditionMode.If, 0f, "IsRagdolled");
 
-            // Soft blend into Idle — 0.08 was a hard cut after bake fixed the toss.
-            AnimatorStateTransition gettingUpDone = gettingUpState.AddTransition(locomotion);
-            gettingUpDone.hasExitTime = false;
-            gettingUpDone.duration = 0.3f;
-            gettingUpDone.hasFixedDuration = true;
-            gettingUpDone.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
+            foreach (var rise in new[] { gettingUpState, backRiseState })
+            {
+                AnimatorStateTransition done = rise.AddTransition(locomotion);
+                done.hasExitTime = false;
+                done.duration = 0.3f;
+                done.hasFixedDuration = true;
+                done.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
+            }
 
             AnimationClip holding = LoadClip("Holding");
             if (holding != null)

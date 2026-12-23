@@ -13,6 +13,9 @@ MonoBehaviour:
   m_Name: SoftPlyukh
   m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.Player.CreatureForm
   id: soft-plyukh
+  headCenter: {x: 0, y: 0.129, z: 0.086}
+  headHalfSize: {x: 0.395, y: 0.267, z: 0.283}
+  headRounding: 0.17
   displayName: "\u041F\u043B\u044E\u0445"
   portrait: {fileID: 2800000, guid: 90e91b73ca0ff4770a2badaa62289d9f, type: 3}
   source: {fileID: 8326709709061282404, guid: 3b11004476244879850843c5b23275c7, type: 3}
@@ -61,4 +64,14 @@ MonoBehaviour:
   - trait: {fileID: 11400000, guid: cb0b28fda633043eb8929d0c8991c71a, type: 2}
     shapes: []
     sockets: []
+    strength: 1
+  - trait: {fileID: 11400000, guid: 7b13cc88f13c488bbd32add9aaff2ace, type: 2}
+    shapes: []
+    sockets:
+    - cheeks
+    strength: 1
+  - trait: {fileID: 11400000, guid: 0ad4a9eb0f76426b927a8642a480a913, type: 2}
+    shapes: []
+    sockets:
+    - spring
     strength: 1

@@ -34,15 +34,22 @@ namespace SporeSlop.NetworkPlay
         PlayerGrab _grab;
         CreatureVitals _vitals;
         PlayerMovement _movement;
+        MutationActions _actions;
+        readonly NetworkVariable<bool> _tail = new();
+        MutationAction KnownActions { get; set; }
+        internal int MyCopies(MutationAction action) =>
+            IsSpawned && IsOwner ? _rules.ActionCopies(_copies.Value, action) : 0;
+        internal bool CanTestMutations => IsSpawned && IsOwner &&
+            NetworkManager.GetComponent<PickupSession>().Profiles is { Persistent: false };
         PlayerInteraction _interaction;
         PlyukhAppearance _appearance;
         string _message;
         float _start, _messageUntil;
         bool _growing;
 
-        internal CreatureForm[] Forms => GetComponentInChildren<PlyukhAppearance>(true).forms;
+        internal PlyukhAppearance AppearanceRig => GetComponentInChildren<PlyukhAppearance>(true);
         internal float GrowthSeconds => growthSeconds;
-        internal DiploidGenome CreateRules() => new(loci, System.Array.ConvertAll(Forms, f => f.id));
+        internal DiploidGenome CreateRules() => new(loci, System.Array.ConvertAll(AppearanceRig.forms, f => f.id));
         public string ModelId => _look.Value.Form.ToString();
 
         public Genotype OwnGenotype => IsOwner && IsSpawned ? _rules.FromCopies(_copies.Value) : null;
@@ -106,6 +113,34 @@ namespace SporeSlop.NetworkPlay
             _messageUntil = Time.time + 3.5f;
         }
 
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        internal void TestMutationRpc(MutationAction action)
+        {
+            if (!IsSpawned || !Alive || Prompt.Action == NestAction.Choosing ||
+                NetworkManager.GetComponent<PickupSession>().Profiles is not { Persistent: false } ||
+                action is not (MutationAction.Sneeze or MutationAction.SpringTail)) return;
+            foreach (var locus in _rules.Loci)
+            {
+                if (locus.Action != action) continue;
+                // Same one-copy rule as a fresh spore. Never turn Aa into AA here.
+                if (TryAbsorb(locus, System.Array.Empty<LocusDefinition>())) GetComponent<NetworkPlayerVitals>().Activity();
+                return;
+            }
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        internal void UseMutationRpc(MutationAction action)
+        {
+            if (IsSpawned && Alive && Prompt.Action != NestAction.Choosing && _actions.TryUse(action))
+                GetComponent<NetworkPlayerVitals>().Activity();
+        }
+
+        void SetTail(bool open) => _tail.Value = open;
+        void ObserveTail(bool previous, bool open) => _actions.ShowTail(open);
+
+        [Rpc(SendTo.NotServer, InvokePermission = RpcInvokePermission.Server)]
+        void MutationPulseRpc(MutationAction action) => _actions.ShowPulse(action);
+
         internal void UseEgg(EggAction action)
         {
             if (IsSpawned && IsLocalPlayer && EggCount > 0)
@@ -166,6 +201,7 @@ namespace SporeSlop.NetworkPlay
             _grab = GetComponent<PlayerGrab>();
             _vitals = GetComponent<CreatureVitals>();
             _movement = GetComponent<PlayerMovement>();
+            _actions = GetComponent<MutationActions>();
             _interaction = GetComponent<PlayerInteraction>();
             _appearance = GetComponentInChildren<PlyukhAppearance>();
             _rules = CreateRules();
@@ -173,9 +209,12 @@ namespace SporeSlop.NetworkPlay
             {
                 _draws = new System.Random(System.Guid.NewGuid().GetHashCode());
                 _offer.Value = Offer.None;
+                _tail.Value = false;
+                _actions.TailChanged += SetTail;
+                _actions.Fired += MutationPulseRpc;
                 var profiles = NetworkManager.GetComponent<PickupSession>().Profiles;
                 _individual ??= CreatureRecord.Founder(_rules, Longevity.Draw(_draws),
-                    profiles?.FounderFor(OwnerClientId) ?? CreatureRecord.DefaultModel);
+                    profiles?.FounderFor(OwnerClientId) ?? _appearance.SelectableForms()[0].id);
                 var family = _individual.Family;
                 _origin.Value = new Origin
                 {
@@ -190,11 +229,22 @@ namespace SporeSlop.NetworkPlay
                 _copies.OnValueChanged += Notify;
             _appearance.BindForm(ModelId, _rules);
             _appearance.Show(_rules, _look.Value.Traits, 0f);
+            KnownActions = _rules.Resolve(_look.Value.Traits).Actions;
+            if (!IsServer)
+            {
+                _tail.OnValueChanged += ObserveTail;
+                _actions.ShowTail(_tail.Value);
+            }
         }
 
         public override void OnNetworkDespawn()
         {
             _look.OnValueChanged -= Grow;
+            _tail.OnValueChanged -= ObserveTail;
+            _actions.TailChanged -= SetTail;
+            _actions.Fired -= MutationPulseRpc;
+            _actions.ResetActions();
+            KnownActions = MutationAction.None;
             _copies.OnValueChanged -= Notify;
             _draws = null;
             _individual = null;
@@ -247,6 +297,7 @@ namespace SporeSlop.NetworkPlay
 
         internal static void ApplyTraits(Phenotype traits, PlayerMovement movement, PlayerGrab grab)
         {
+            movement.GetComponent<MutationActions>().SetActions(traits.Actions);
             grab.ThrowFactor = traits.ThrowFactor;
             movement.SprintFactor = traits.SprintFactor;
             movement.JumpFactor = traits.JumpFactor;
@@ -261,6 +312,7 @@ namespace SporeSlop.NetworkPlay
                 previous.Traits.Opposite == current.Traits.Opposite) return;
             _start = Time.time;
             _growing = true;
+            KnownActions = _rules.Resolve(current.Traits).Actions;
             _appearance.Show(_rules, current.Traits, growthSeconds);
         }
 
@@ -290,6 +342,10 @@ namespace SporeSlop.NetworkPlay
                 Offer.Drink => $"Q   Выпить сок · +{Longevity.Extension / 60} мин\n<size=16>Одна порция на всю стаю</size>",
                 Offer.AlreadyExtended => "Жизнь уже продлена\n<size=16>Передайте плод напарнику</size>",
                 Offer.Empty => "В семени больше нет сока",
+                _ when _tail.Value => "Пружина раскрыта   ·   Ждёт прыжка или предмета",
+                _ when KnownActions == (MutationAction.Sneeze | MutationAction.SpringTail) => "C   Чих     ·     V   Хвост-пружина",
+                _ when KnownActions == MutationAction.Sneeze => "C   Чих",
+                _ when KnownActions == MutationAction.SpringTail => "V   Хвост-пружина",
                 _ => null
             };
         }

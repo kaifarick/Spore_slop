@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using SporeSlop.Player;
 using UnityEngine;
 
@@ -23,6 +24,9 @@ namespace SporeSlop.Interaction
         public Collider[] Colliders { get; private set; }
         public bool IsHeld => Holder != null;
         PlayerGrab _thrower;
+        CharacterController _launchController;
+        readonly List<Collider> _launchPairs = new();
+        float _launchUntil;
         bool _inFlight;
         internal event System.Action<PlayerGrab, bool> HolderChanged;
         internal PlayerGrab Holder { get; private set; }
@@ -30,6 +34,7 @@ namespace SporeSlop.Interaction
 
         internal void SetHolder(PlayerGrab holder, bool thrown = false)
         {
+            RestoreLaunchPairs();
             Holder = holder;
             _inFlight = false;
             _thrower = null;
@@ -51,7 +56,7 @@ namespace SporeSlop.Interaction
                 // the mesh. Allow it to fall that far without making the prop jump up.
                 float fall = Mathf.Sqrt(Mathf.Max(0f, -2f * _dropOffset.y) / Mathf.Max(0.1f, -Physics.gravity.y));
                 _returnDuration = thrown ? 0.115f : Mathf.Max(0.31f, fall);
-                _pose.Release(thrown);
+                _pose.Release(thrown, visual);
                 _pose = null;
             }
             if (holder == null)
@@ -82,6 +87,9 @@ namespace SporeSlop.Interaction
 
         void LateUpdate()
         {
+            if (_launchPairs.Count > 0 && (_launchController == null || !_launchController.enabled ||
+                Time.time >= _launchUntil || HasClearedThrower()))
+                RestoreLaunchPairs();
             if (visual == null)
                 return;
             if (_pose != null)
@@ -117,10 +125,45 @@ namespace SporeSlop.Interaction
             Colliders = GetComponentsInChildren<Collider>();
         }
 
-        internal void MarkThrown(PlayerGrab thrower)
+        internal void MarkThrown(PlayerGrab thrower, CharacterController controller)
         {
             _thrower = thrower;
             _inFlight = true;
+            if (controller == null || !controller.enabled)
+                return;
+
+            // HoldPoint can overlap the capsule. Move runs every rendered frame, but
+            // AddForce won't carry the prop clear until one or more physics ticks.
+            _launchController = controller;
+            _launchUntil = Time.time + .2f;
+            foreach (var col in Colliders)
+            {
+                if (col == null || !col.enabled || Physics.GetIgnoreCollision(controller, col))
+                    continue;
+                Physics.IgnoreCollision(controller, col);
+                _launchPairs.Add(col);
+            }
+        }
+
+        bool HasClearedThrower()
+        {
+            var bounds = _launchController.bounds;
+            float margin = _launchController.skinWidth + _launchController.velocity.magnitude * Time.fixedDeltaTime;
+            bounds.Expand(2f * margin);
+            foreach (var col in _launchPairs)
+                if (col != null && bounds.Intersects(col.bounds))
+                    return false;
+            return true;
+        }
+
+        void RestoreLaunchPairs()
+        {
+            if (_launchController != null)
+                foreach (var col in _launchPairs)
+                    if (col != null)
+                        Physics.IgnoreCollision(_launchController, col, false);
+            _launchPairs.Clear();
+            _launchController = null;
         }
 
         void OnCollisionEnter(Collision collision)
@@ -131,6 +174,7 @@ namespace SporeSlop.Interaction
                 return;
             _inFlight = false;
             _thrower = null;
+            RestoreLaunchPairs();
             if (collision.contactCount == 0 || !collision.collider.TryGetComponent(out PlayerMovement player))
                 return;
 
@@ -142,6 +186,7 @@ namespace SporeSlop.Interaction
 
         void OnDisable()
         {
+            RestoreLaunchPairs();
             // The holder handles its own shutdown. Unity forbids detaching children
             // from HoldPoint while the hierarchy is being deactivated.
             if (Holder != null && (transform.parent == null || transform.parent.gameObject.activeInHierarchy))

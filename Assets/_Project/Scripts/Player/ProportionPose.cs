@@ -50,7 +50,8 @@ namespace SporeSlop.Player
                 remaining.RemoveAll(b => b.Source == upper.Source || b.Source == lower.Source || b.Source.IsChildOf(tip));
             }
 
-            public void Pose(Vector3 offset, float length, float thickness, float pin, Vector3 pole, Quaternion spread)
+            public void Pose(Vector3 offset, float length, float thickness, float pin, Vector3 pole,
+                Quaternion spread, float kneeSupport = 0f)
             {
                 Vector3 root = _upper.Source.position, joint = _lower.Source.position, tip = _tip.position;
                 Vector3 a = root + offset;
@@ -76,6 +77,9 @@ namespace SporeSlop.Player
                     Vector3 hinge = Vector3.ProjectOnPlane(natural + pole * Mathf.Max(0, .045f - natural.magnitude), axis);
                     b = a + axis * along + hinge.normalized * bend;
                 }
+                // A longer shin can force the knee through a tread even with the foot planted.
+                if (b.y < joint.y && kneeSupport > 0f)
+                    b = Vector3.Lerp(b, joint, kneeSupport);
                 _upper.Segment(a, b, _lower.Source, thickness);
                 _lower.Segment(b, c, _tip, thickness);
                 foreach (var bone in _distal) bone.Copy(c - tip, Vector3.one);
@@ -124,11 +128,12 @@ namespace SporeSlop.Player
         readonly SkinnedMeshRenderer _skin;
         readonly Transform[] _source, _display;
         readonly Bone[] _trunk, _head;
+        readonly Bone _chest, _upperChest, _neck;
         readonly Mount[] _mounts;
         readonly Limb _leftArm, _rightArm, _leftLeg, _rightLeg;
         readonly int _upperLayer;
         bool _active;
-        float _support = 1f, _pin;
+        float _support = 1f, _pin, _risePin;
 
         public ProportionPose(PlyukhAppearance body)
         {
@@ -163,6 +168,9 @@ namespace SporeSlop.Player
             _leftLeg = Chain(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, -1);
             _rightLeg = Chain(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, 1);
             _hips = Get(HumanBodyBones.Hips);
+            _chest = bySource[Get(HumanBodyBones.Chest)];
+            _upperChest = bySource[Get(HumanBodyBones.UpperChest)];
+            _neck = bySource[Get(HumanBodyBones.Neck)];
             _leftAnkle = Get(HumanBodyBones.LeftFoot);
             _rightAnkle = Get(HumanBodyBones.RightFoot);
             var head = Get(HumanBodyBones.Head);
@@ -182,7 +190,7 @@ namespace SporeSlop.Player
             foreach (var mount in _mounts) mount.Reset();
             _active = false;
             _support = 1f;
-            _pin = 0f;
+            _pin = _risePin = 0f;
         }
 
         public void Dispose()
@@ -191,7 +199,7 @@ namespace SporeSlop.Player
             Object.Destroy(_display[0].parent.gameObject);
         }
 
-        public void Apply(Vector4 delta, float shoulders)
+        public void Apply(Vector4 delta, float shoulders, float headLift)
         {
             if (!_active)
             {
@@ -204,6 +212,8 @@ namespace SporeSlop.Player
             bool holding = _grab && (_grab.Held || _grab.Pose.Active || _grab.ShowCatchPose);
             float layer = _upperLayer >= 0 && !loose ? _animator.GetLayerWeight(_upperLayer) : 0;
             _pin = Mathf.MoveTowards(_pin, hanging || holding ? 1f : layer, 12f * Time.deltaTime);
+            // During the push and plant, long limbs must end at the same contacts as the common rig.
+            _risePin = Mathf.MoveTowards(_risePin, _ragdoll && _ragdoll.IsGettingUp ? 1f : 0f, 6f * Time.deltaTime);
             _support = Mathf.MoveTowards(_support, loose || hanging ? 0f : 1f, 9f * Time.deltaTime);
 
             var up = _rig.up;
@@ -213,12 +223,24 @@ namespace SporeSlop.Player
             Vector3 rise = up * (delta.y * hipHeight * _support);
             Vector3 girth = new Vector3(1 + delta.w, 1, 1 + delta.w * .55f);
             foreach (var bone in _trunk) bone.Copy(rise, girth);
+            // Share the visual clearance with the upper spine so a large muzzle stays
+            // connected to the shoulders. The physical neck and carried body stay untouched.
+            Vector3 neckRise = Vector3.up * headLift;
+            if (headLift > 0f)
+            {
+                _chest.Copy(rise + .25f * neckRise, girth);
+                _upperChest.Copy(rise + .5f * neckRise, girth);
+                _neck.Copy(rise + .8f * neckRise, girth);
+            }
             var headScale = Vector3.one * (1f + delta.z);
-            foreach (var bone in _head) bone.Copy(rise, headScale);
-            _leftArm.Arm(_rig, rise, delta, _pin, _support, shoulders);
-            _rightArm.Arm(_rig, rise, delta, _pin, _support, shoulders);
-            _leftLeg.Pose(rise, 1 + delta.y, 1 + .35f * delta.w, _support, _rig.forward, Quaternion.identity);
-            _rightLeg.Pose(rise, 1 + delta.y, 1 + .35f * delta.w, _support, _rig.forward, Quaternion.identity);
+            Vector3 headOffset = rise + neckRise;
+            foreach (var bone in _head) bone.Copy(headOffset, headScale);
+            float handPin = Mathf.Max(_pin, _risePin);
+            float footPin = Mathf.Max(_support, _risePin);
+            _leftArm.Arm(_rig, rise, delta, handPin, _support, shoulders);
+            _rightArm.Arm(_rig, rise, delta, handPin, _support, shoulders);
+            _leftLeg.Pose(rise, 1 + delta.y, 1 + .35f * delta.w, footPin, _rig.forward, Quaternion.identity, _risePin);
+            _rightLeg.Pose(rise, 1 + delta.y, 1 + .35f * delta.w, footPin, _rig.forward, Quaternion.identity, _risePin);
             foreach (var mount in _mounts) mount.Follow();
         }
     }

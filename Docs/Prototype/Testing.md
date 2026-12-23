@@ -1,5 +1,15 @@
 # Prototype testing
 
+## Sneeze and spring tail
+
+**2026-12-23 · Unity 6000.3.19f1, Windows.** The isolated batch Editor recompiled the current project and passed 209/209 PlayMode and 38/38 EditMode cases. A separate Direct3D run captured the [PlyukhDebug pass](Art/ActiveMutations/PlyukhPass.mp4) from the scene. The capture uses a moving review camera and slows the release and launch to half speed. The clip is silent.
+
+- [GenotypeTests](../../Assets/_Project/Tests/EditMode/GenotypeTests.cs) enumerates all 16 parental copy choices for two binary traits. With one different mutation per parent the four outcomes occur equally often. A second grant cannot produce a second copy. Two active copies pass one to every child. Version 3 bodies get two neutral pairs on load. New snapshots missing either gene are rejected.
+- [PlaytestSceneTests](../../Assets/_Project/Tests/PlayMode/PlaytestSceneTests.cs) drives E, V, E and C with the lab cube. Holding protects the item, a drop triggers a bounce, and the sneeze preserves upward velocity. A wall blocks wind, cooldown blocks immediate repetition, and ragdoll cancels an open spring. In NetworkPlayer the fresh host uses F2, conceives with a second spawned body, selects an egg and hatches with both actions. This test fixes the selected copies to exercise a definite outcome. It checks the owner's F2 counts and uses both keys on the child.
+- [NetworkPlayerSceneTests](../../Assets/_Project/Tests/PlayMode/NetworkPlayerSceneTests.cs) checks independent action mounts on all five skins, the archived fin, denial of F2 grants in a saved run and a deliberate assisted jump. The initial jump fixture placed the helper before its spawn reset. Placing it after Start exercised the real support area. The measured peak must be 1.31–1.52 m on the standard jumper.
+
+Still to verify with two human players on separate connections — guest timing, remote effects, whether the spring reads at a distance and who takes the next pass. Follow the [trial](ActiveMutations.md) in matching builds.
+
 ## Verify a change in the open Unity Editor
 
 The following commands target an already open Editor from the repository root. Where `unity` on PATH resolves to the Intel build on Apple Silicon, substitute `"$HOME/.unity/bin/unity"` in each command to use the installed native binary.
@@ -34,15 +44,146 @@ In the Project window choose **Create → SporeSlop → Genetics → Locus**. Se
 unity command test run --project-path "$PWD" --mode editor --filter-type assembly --filter SporeSlop.EditModeTests
 ```
 
+## Recovery on steps and slopes
+
+**2026-12-23 · Unity 6000.3.19f1 on Windows.** [Watch eight rises at half speed](Art/PlyukhTerrainRise.mp4) · [PlayerRagdoll](../../Assets/_Project/Scripts/Player/PlayerRagdoll.cs) · [Checks](../../Assets/_Project/Tests/PlayMode/CharacterMovementTests.cs). The first seven seconds show the stairs. Read clockwise from top left for back, enlarged Longsnout, side and crosswise. The second seven seconds show prone, back, downhill and Stout on its side.
+
+**Diagnosis.** Two earlier runs measured +23.8 and +24.1 cm against the +22 cm limit during the transition from physics to animation on level ground. The root followed the lowest point of the blended skeleton. A fingertip sweeping below the floor could lift the pelvis. On an incline a downhill foot was compared with the height of the tread under the pelvis. The original controller passed 17 of 27 diagnostic drops. Peak root displacement on a 30° side fall was +38.1 cm. On the stairs the enlarged Longsnout muzzle reached 20.7 cm below the upper surface at its deepest sampled vertex. A crosswise landing moved the character another 12.7 cm as the controller came back on.
+
+**Fix.** Seat the unblended clip, tilt it to the incline or nearby treads, then blend from the captured world pose. Clear each limb locally and leave room for the standing capsule beside the riser. Sweep the rounded head bounds when several surfaces meet. Review of the first corrected footage exposed a gap under the enlarged head and knee penetration on long legs. The final display pose distributes the lift up the spine and keeps the knees, hands and feet on the common rig's contacts during the push.
+
+**Repeat.** Run the PlayMode filter `TerrainRise`. Fifteen permanent cases use four 1 m treads with 25 cm rises matching PlyukhDebug, a 17° incline and a steeper 30° incline. These are isolated fixtures. The 17° and stair groups cover prone, back, side, across, downhill, enlarged Longsnout and Stout. The extra 30° case starts on the side. Check recovery direction against the actual settled chest, upper and lower height bounds, head vertices against the surface at each vertex, neck continuity, displayed limb contacts, grounded control and a subsequent walk. Keep the existing flat ground and held-body tests.
+
+**Verification.** Recompiled, then passed all 205 PlayMode cases in 162.87 s with zero Console errors or warnings. The original ground transition kept its −16 to +22 cm bounds. All 15 terrain cases, the held-body recovery suite and the actual PlyukhDebug stair and ramp traversal tests passed. In the 27-drop diagnostic rerun the largest upward root offset was 5.2 cm. In the final stair recording Longsnout's lowest sampled head vertex cleared the surface by 0.7 cm. Crosswise capsule travel in the first 0.25 s after handoff rounded to 0.000 m. Control returned in about 2.3 s. EditMode passed 36/36 in 1.74 s, with the expected temporary profile warning from [GenotypeTests](../../Assets/_Project/Tests/EditMode/GenotypeTests.cs). The Editor returned to PlyukhDebug with no unsaved changes. Verified the 350-frame, 14 s video and decoded six frames. Recovery was tested locally. Irregular rocks, a moving support and a separate guest were outside this run.
+
+## Ledge rescue disabled
+
+**2026-12-23 · [ADR-021](../../Decisions.md#adr-021--one-press-teammate-rescue-after-a-ledge-impact).** The live defaults in [Player](../../Assets/_Project/Prefabs/Player.prefab), NetworkPlayer and PlyukhDebug have `LedgeRescue.enabled` set to false. The saved grip and pull parameters are unchanged. Earlier rescue recordings and test instructions describe the retained experiment.
+
+1. Sprint into a partner at the shore. Both remain in the free phase. A shove can still stagger a player. Crossing the edge leads to a normal fall. The old slip timer cannot force a cargo release.
+2. Check that E still picks up, drops and catches. F1 omits the rescue action and F2 shows only satiety controls. Approaching a mutation source should still show its shared HUD hint.
+3. The two `LedgeRescueOff` PlayMode tests cover the original shove with cargo, a walk off the lip to a lower floor, a network host near an experimental hanging target, the absence of an offer, Interact and the disabled weight command. Older rescue and rescue camera tests enable the component only on temporary actors. The [latency harness](../../Tools/Tests/network_latency.py) expects a bump without a grip in the default configuration.
+
+**Verification · Unity 6000.3.19f1 on Windows.** Recompiled and passed both `LedgeRescueOff` tests in 3.66 s. The first full PlayMode run passed 189/190 in 159.8 s. `GroundedRecoveryKeepsTheFallenPoseAndReturnsControlAfterThePush` measured a root height of +0.238 m on flat ground against a +0.22 m upper bound. It passed alone in 1.55 s and the full rerun passed 190/190 in 165.42 s without any code or tolerance changes. The Editor returned to PlyukhDebug with no unsaved scene changes, Console errors or warnings. The component was off on both prefabs and the scene instance, with no overrides and the original 2.5 s grip. The network host ran in PlayMode. Checked Python syntax and the latency harness assertions with five synthetic traces. The separate macOS host and guest were not run.
+
+## Braking, turns, landings and throws
+
+**2026-12-23 · Unity 6000.3.19f1 on Windows.** [Watch with chapter controls](PlyukhStride.html#weight) · [MP4](Art/PlyukhWeight.mp4) · [In-game checklist](Movement.md#последний-шаг-и-бросок) · [CharacterMovementTests](../../Assets/_Project/Tests/PlayMode/CharacterMovementTests.cs)
+
+The two recordings show the same Player prefab and soft-plyukh form on a striped floor. A temporary PlayMode fixture sampled 620 steps at 60 Hz per take, recording every other frame from the side and rear. Sprint at 0, release at 40, sprint again at 82, reverse at 124 and 169, jump at 215, release at 276, jump in place at 310, lift the 4 kg box at 375, sprint at 404, throw at 448 and release at 474. The last shot starts with a separate 2.5 m drop at 532. The film cuts the reset between the two shots. The root position, facing, displayed speed and ground state matched through step 447. Vertical position, facing and ground state matched through all 620 samples.
+
+| Measured on Plyukh | Before | After |
+| --- | ---: | ---: |
+| Sprint stopping distance | 90.7 cm | 90.7 cm |
+| Travel before reversing direction | 70 cm | 70 cm |
+| Hip height in the turn at step 142 | 94.5 cm | 89.2 cm |
+| Minimum trailing ankle height above the lead ankle at steps 257–261 | 0 cm | 16.2 cm |
+| Lead ankle drift along the ground between steps 257 and 261 | 4.0 cm | 1.8 cm |
+| Minimum hip height on the standing landing | 86.1 cm | 86.1 cm |
+| Peak height difference between wrists at steps 452–466 | 2.5 cm | 17.7 cm |
+| Lowest right wrist during the 2.5 m drop and recovery | 85.0 cm | 22.6 cm |
+| Distance covered during the 26 steps after throwing | 2.65 m | 3.03 m |
+
+**Throw collision.** At 120 Hz the release bounds overlapped the controller by 21.7 cm. In the failing test the player covered only 5.8 cm in two frames instead of 11.7 cm. The timing depended on when physics next integrated the impulse. Grabbable now excludes the launching capsule until clear, first outside contact, pickup, shutdown or a 0.2 s limit. The sprint test checks each of 30 frames and restoration of collision. The pass tests cover another character catching or being hit. The gesture still starts on release, with the original impulse.
+
+**Landing.** A sprint jump lands on the left paw and passes the right through. A standing jump retains both compressions. On a drop, the right wrist aims above a static support point to leave space for the fingers. A held prop takes priority. The 5 m test still enters ragdoll. Check hand clearance on uneven rock with a partner in a separate client before treating the pose as final.
+
+**Verification.** Recompiled cleanly. The first ten focused cases passed. A separate 120 Hz sprint throw reproduced the self-collision before the correction. The full PlayMode run then passed 188/188 in 156.69 s, including 12 new cases. EditMode passed 36/36 in 1.79 s. Its only warning came from [the temporary profile recovery test](../../Assets/_Project/Tests/EditMode/GenotypeTests.cs) and matched its expected log message and call stack. The Editor returned to PlyukhDebug in Edit Mode with zero errors and no unsaved scene changes. Checked five decoded frames of the final film and all 30 chapter buttons with DOM stubs. Separate client processes and a standalone build were outside this pass.
+
+## Jump and stairs
+
+**2026-12-23 · Unity 6000.3.19f1 on Windows.** [Watch with chapter controls](PlyukhStride.html#jump) · [MP4](Art/PlyukhJump.mp4) · [Blender source](../../Art/Characters/Tools/plyukh_jump.py) · [Design and animation references](Movement.md#прыжок-посадка-и-бросок).
+
+**Film.** The top row shows a side view and the bottom row follows the player from behind. Each column uses the same inputs at 60 simulation steps per second, recorded at 30 fps. Jump at step 22, sprint at 94, jump again at 126, release at 171, pick up a box at 190, move at 208, jump at 227 and release movement at 274. The old and new recordings match in root position and ground contact across all 298 samples to recorded precision. All jumps reached 1.20 m. Ground contact resumed at steps 63, 167 and 268.
+
+| Measure on Plyukh | Before | Current |
+| --- | ---: | ---: |
+| Standing jump, fore-aft ankle separation at the apex | 24 cm | 42 cm |
+| Sprint jump, fore-aft ankle separation at the apex | 24 cm | 78 cm |
+| Standing jump, peak lateral wrist separation in flight | 147 cm | 86 cm |
+| First eleven samples of standing touchdown, peak lateral wrist separation | 147 cm | 87 cm |
+| Carrying the box, peak lateral wrist separation in flight | 67 cm | 67 cm |
+
+The first revision still spread both hands to 145 cm after a normal landing. The final version reserves that reaction for hard falls and impacts. [CharacterMovementTests](../../Assets/_Project/Tests/PlayMode/CharacterMovementTests.cs) compares standing and running takeoffs on all three forms, checks the walk-off pose and requires a jump to clear a 50 cm shelf.
+
+**Steps.** [PlyukhDebug](../../Assets/_Project/Scenes/PlyukhDebug.unity) has four 25 cm risers. The 10 cm setting blocked the first one in four trials. Raising the common Step Offset to 27 cm fixed ascent but the first descent trials still registered 9–44 airborne frames. Following a static tread only on the first frame of lost support eliminated those false falls. Recorded zero airborne frames on the four ascents and four descents at 60 Hz with 42% and full input, 144 Hz full input and 30 Hz sprint. [PlaytestSceneTests](../../Assets/_Project/Tests/PlayMode/PlaytestSceneTests.cs) checks the stair and ramp heights and support in both directions. Each stair descent starts on the top tread to avoid sprinting off the back during the turn.
+
+The effective step height also depends on the capsule shape. The rounded capsule cleared a 33 cm test obstacle. Heights of 40, 50, 75 and 155 cm blocked the same walking approach. Brine Run uses the Ground mesh with ramps and separated shelves. The [high shortcut](FirstOuting.md) is 1.55 m. No terrain assets changed.
+
+**Assets.** Validated the 65-bone template, a template copy, Ochre, Grebnik and the three active forms in Blender. In Unity the NetworkPlayer prefab resolves Air to Flight with two 0.7 s clips at 0 and 5.5 m/s, sampled by AirPhase. Checked three decoded video frames and all 24 chapter controls with DOM stubs.
+
+**Verification.** The opening Console was clean. EditMode passed 36/36 in 2.63 s with one warning. The first PlayMode pass finished 172/176 in 169.19 s. The three hang tests found the forward leg inside the rock, and a wall test showed the hand staying tucked during a deep fall. LedgePose now positions both feet relative to the hanging body and blends them onto the deck. A drop below the takeoff height drives the protective arm reach.
+
+The focused checks passed 3/3 for hanging and 4/4 for partial ragdoll. The final full run passed 36/36 EditMode in 2.19 s with one warning and 176/176 PlayMode in 165.54 s. The Editor returned to PlyukhDebug with zero Console errors or warnings. Player, NetworkPlayer and the scene instance all resolved Step Offset to 0.27 m and Slope Limit to 45°. Separate client processes and a standalone build were outside this pass.
+
+## Ramp and edge movement
+
+**2026-12-23 · Unity 6000.3.19f1 on Windows.** Open [PlyukhDebug](../../Assets/_Project/Scenes/PlyukhDebug.unity). Approach the 17° ramp from its low end on the right, go up to the flat landing without jumping and return. Walk beside the drop, stop and back away. The free arms follow the stride and settle at the sides. The creature still looks down and brakes when movement towards the drop is released. Jumping, absorbing an impact and holding a partner retain their own poses.
+
+The original capsule stopped before the upper seam in seven trials at 30–500 simulated frames per second. It reported side contact and ground support together. The ramp ended at y = 1.594 m, z = 2.612 m. The landing began at y = 1.6 m, z = 2.6 m. Aligning the two faces alone still blocked slow movement and one 144 Hz run. With a 5 cm step offset the 30 Hz sprint still caught. At 10 cm the capsule reached the landing in all seven follow-up runs, including sprinting at 25 and 30 Hz. The scene geometry, capsule dimensions and 45° slope limit are unchanged. The [stair trial](#jump-and-stairs) supersedes this intermediate step setting.
+
+[DebugRampWalkWithoutJump](../../Assets/_Project/Tests/PlayMode/PlaytestSceneTests.cs) loads the actual scene. Check both seams going up and down at 42% input at 60 Hz, full input at 144 Hz and sprint at 30 Hz. Require support every frame and arrival at the expected height. The [movement fixture](../../Assets/_Project/Tests/PlayMode/CharacterMovementTests.cs) checks wrist spacing at the rim, down a 30° slope and across a 22° slope along with braking, foot placement and retreat.
+
+At 30° downhill the movement test recorded zero airborne frames, 0.718 m maximum wrist separation and 1.148 m stopping travel. Standing across a 22° slope, the ankle height difference was 0.106 m against 0.107 m of surface rise. In the edge test the character stopped at z = 1.959 m on a 2 m approach. Wrist spacing peaked at 0.578 m and settled at 0.433 m.
+
+**Verification.** Unity started with a clean Console. Explicit compilation succeeded, and EditMode passed 36/36 in 2.35 s with one warning. Player, NetworkPlayer and the instance in PlyukhDebug all reported a 0.1 m step offset, the original 45° slope limit and the same 0.85 arm IK setting. The first PlayMode run passed 169/170 in 179.38 s. The ramp and edge checks passed. During `GroundedRecoveryKeepsTheFallenPoseAndReturnsControlAfterThePush`, the root rose 0.241 m above standing height during the pose transition, over the 0.22 m threshold. The controller is disabled in this phase. The test passed in isolation in 1.38 s without changing the implementation or its tolerances. The complete rerun passed 170/170 in 164.26 s with no further changes. The cause of the one transient recovery failure remains unconfirmed. Unity returned to PlyukhDebug in Edit Mode with zero Console errors or warnings. No separate multiplayer build ran for this change.
+
+## Head clearance and back rise
+
+**2026-12-23 · Unity 6000.3.19f1 on Windows.** [Interactive review](PlyukhStride.html#back) · [Back fall before and after](Art/PlyukhBackRise.mp4) · [Three forms in the same lane](Art/PlyukhTrio.mp4) · [Blender source](../../Art/Characters/Tools/plyukh_getup.py).
+
+Drop the body horizontally over a flat floor and request recovery at step 60. The recording uses 60 simulation steps per second and captures every second step. Measure the lowest displayed vertex with more than half of its weight on the head bone after skinning. The minimum over 232 steps includes the initial impact and the return to standing.
+
+| Fall | Minimum clearance | Time from request to control |
+| --- | ---: | ---: |
+| Plyukh on its back, previous | −10.59 cm | 2.32 s |
+| Plyukh on its back, current | 4.00 cm | 2.30 s |
+| Plyukh face down | 2.85 cm | 2.32 s |
+| Longsnout face down | 0.15 cm | 2.32 s |
+| Stout face down | 3.91 cm | 2.32 s |
+| Longsnout face down, strong positive proportions | 1.34 cm | 2.32 s |
+
+The protective shape can leave a few centimetres of space under the chin. Test side falls across steps and slopes separately. The film cuts from prone recovery to a fresh run at 3.87 s. Release movement at 4.88 s, pick up the cube at 6.03 s, sprint at 6.87 s, throw at 7.70 s and jump at 8.65 s.
+
+Run the PlayMode filter `PlyukhPolish` in [CharacterMovementTests](../../Assets/_Project/Tests/PlayMode/CharacterMovementTests.cs). The twelve cases cover both get-ups for all three active forms, an enlarged muzzle, the three stops, gaze after a throw and an unladen jump with landing. The first run passed 11/12. Measuring the muzzle from the hips included Stout's shoulder tilt. The revised check measures reach relative to the upper chest and checks the pelvis and foot separately.
+
+**Verification.** The starting Console was clear. After explicit recompilation the full run passed 36/36 EditMode in 2.16 s with one warning and 169/169 PlayMode in 151.62 s. Unity returned to PlyukhDebug in Edit Mode with zero Console errors or warnings. At 7.35 s the muzzle overlaps the top of the test cube in profile. The carried run and grip targets are unchanged. Check the muzzle from a second angle before adjusting that pose.
+
+**Asset checks.** Validated the shared template, a fresh copy, both archived and all three playable forms in Blender. Compared 68 sampled frames from regenerated movement cycles with the current exports. The pose matrices matched. The loaded NetworkPlayer controller references the two-second PlyukhBackRise clip at speed 1. Decoded samples of both new videos. Checked local links, all 20 chapter buttons, exclusive playback and half speed with DOM stubs. No standalone multiplayer playtest ran for this change.
+
+## Turns and recovery
+
+**2026-12-23 · Unity 6000.3.19f1 on Windows.** [Interactive review](PlyukhStride.html#recovery) · [Turn and recovery, previous on the left](Art/PlyukhRecovery.mp4) · [Pickup, carry, throw, jump and landing from two angles](Art/PlyukhActions.mp4). The first video ends shortly after the new version regains control. Both use a temporary flat lane and a neutral Plyukh. Each second covers 60 simulation steps and 30 video frames.
+
+Apply full forward input, turn right at step 43, reverse at 78 and stop at 110. Peak wrist separation in the turns was 1.42 m before and 0.81 m after. The highest wrist above the pelvis went from 27 cm to 2 cm. Run `FlatTurnsKeepTheStrideArmSwing` for all three active forms. The separate ledge and impact fixtures still require their defensive reach.
+
+Trigger a fall at step 146 and request recovery on the floor at 236. Physics may settle differently between recordings. The controller returned at step 768 before and 375 after, 8.87 s and 2.32 s from the request. The standing root returned to 1.08 m instead of 1.00 m. `GroundedRecoveryKeepsTheFallenPoseAndReturnsControlAfterThePush` checks the handoff, push and return to walking. The original source FBX remains intact. Its import selects frames 38–165 at 2.1× playback. At this stage the head could still intersect the floor, and back landings shared the prone clip. See [the subsequent head and back checks](#head-clearance-and-back-rise).
+
+**Checks.** EditMode passed 36/36 in 2.20 s with one warning. The first PlayMode run passed 156/157. The despawn test assumed the default body used the source bones at rest. Plyukh already uses the display skeleton for shoulder spacing. The revised test verifies the 65 original rig transforms in binding order after despawn. It passed alone and the full rerun passed 157/157 in 132.83 s. Unity returned to PlyukhDebug in Edit Mode with zero Console errors or warnings.
+
+The scene fixtures cover the three portraits, new key order, returning after death, server rejection of archived choices and rejoining as a living Grebnik. The prefab inspection confirmed two archived and three available forms, all with square portraits. Decoded samples from both MP4s and checked the nine chapter targets and half-speed controls with DOM stubs. The Python network harnesses passed syntax checks. No multi-process playtest ran in this pass.
+
+## Plyukh walk and run
+
+**2026-12-23 · Unity 6000.3.19f1 on Windows.** [Watch both versions](PlyukhStride.html) · [MP4](Art/PlyukhStride.mp4) · [Blender source](../../Art/Characters/Tools/plyukh_cycles.py) · [Export settings](../../Art/Characters/CharacterGuide.md#циклы-ходьбы-и-бега). The starting Console was clear. After explicit compilation the final full run passed 36/36 EditMode and 152/152 PlayMode tests in 1.75 s and 131.18 s respectively. The Editor returned to Edit Mode with zero Console errors and warnings. Checked the active controller's default state. Its idle, PlyukhWalk and PlyukhRun thresholds are 0, 1.7 and 5.5 m/s with zero offsets.
+
+The footage uses a neutral soft-plyukh at 60 simulation steps per second, recorded every second frame from the side and behind. The player starts on a flat lane with metre stripes. Apply forward input 0.425 for 120 steps, full input for 84, sprint for 78, then release for 42. The first and second columns use the old and new cycles with matching input and camera positions. The two versions have different first contact phases. Compared the displayed bones at steps 32–113, 150–201 and 230–277 respectively. Forward root positions matched to the recorded precision during these windows. The head bone on the sprint rose from 1.11–1.14 m to 1.39–1.48 m. The left wrist's fore-aft range fell from about 72 to 42 cm.
+
+Run the PlayMode filter `PlyukhGroundCycles` to repeat the five [ground contact checks](../../Assets/_Project/Tests/PlayMode/CharacterMovementTests.cs). The initial transfer left the soles roughly 3 cm above the floor. The authoring pass added a neutral Avatar reference, loop guard frames and a 2.9 cm contact correction that fades during swing. At 1.7 m/s all five forms stayed within 1.5 cm of the surface for all 68 sampled frames each. At 4 and 7 m/s the minimum mesh heights included both contact and flight. Peak movement of the loaded left ankle along the lane between sampled frames was at most 18 mm. The measurement includes the transition off the foot. The CharacterController stayed grounded.
+
+The first movement suite exposed two failures after impacts. Recoil travel could drive a second step over the existing recovery pose. Limiting the gait speed during recoil to the remaining voluntary velocity resolved both `WalkingBumpDoesNotTriggerRecoverySteps` and `HeadOnSprintStepsTwiceAndRecovers` without changing collision travel or test tolerances.
+
+For visual review use [PlyukhDebug](../../Assets/_Project/Scenes/PlyukhDebug.unity), form 1, then compare 2 and 3 with identical traits. Try a pass in NetworkPlayer. This run did not include a new multiplayer capture, performance benchmark or human preference test.
+
 ## Fresh runs and mutation lab
 
 [Unity CLI and Pipeline](#verify-a-change-in-the-open-unity-editor) · [Scene checks](../../Assets/_Project/Tests/PlayMode/PlaytestSceneTests.cs) · [Network rules](../../Architecture.md)
 
 **2026-12-22 · Unity 6000.3.19f1 on macOS.** [Founder menu](Art/Playtest/Founders.png) · [Last death](Art/Playtest/NewRun.png) · [Mutation lab](Art/Playtest/MutationLab.png) · [Temporary rule](../../Decisions.md#adr-045--fresh-playtest-runs)
 
-1. Open [NetworkPlayer](../../Assets/_Project/Scenes/NetworkPlayer.unity). Choose one of five portraits or use 1–5 outside the address field. H hosts, J joins. F1 opens controls during play. To reproduce a death early, use F2 to reduce satiety to zero, close the panel and let health drain. Confirm a new body with Enter or the button.
+1. Open [NetworkPlayer](../../Assets/_Project/Scenes/NetworkPlayer.unity). Choose one of three portraits or use 1–3 outside the address field. H hosts, J joins. F1 opens controls during play. To reproduce a death early, use F2 to reduce satiety to zero, close the panel and let health drain. Confirm a new body with Enter or the button.
 2. Spend a spore. Leave the first dead player in the menu. If someone returns before the last death, the spent spore stays gone. If the last player dies while everyone else is choosing, all five spores return. Keep the same host and connections throughout.
-3. Open [PlyukhDebug](../../Assets/_Project/Scenes/PlyukhDebug.unity) directly in the Editor. All five bases reuse the current visible mutations. Toggle the five traits and set each proportion from −2 to +2. Randomize and reset affect traits only. Tab hides the panel. Drag with the right mouse button to orbit and scroll to zoom. Test movement on the slope, steps and wall. E grabs the nearby cube, left click outside the panel or Enter throws it. R toggles local ragdoll. The lab works without a network or profile and stays outside Build Settings.
+3. Open [PlyukhDebug](../../Assets/_Project/Scenes/PlyukhDebug.unity) directly in the Editor. All three selectable bases reuse the current visible mutations. Toggle the five traits and set each proportion from −2 to +2. Randomize and reset affect traits only. Tab hides the panel. Drag with the right mouse button to orbit and scroll to zoom. Test movement on the slope, steps and wall. E grabs the nearby cube, left click outside the panel or Enter throws it. R toggles local ragdoll. The lab works without a network or profile and stays outside Build Settings.
 4. For a persistence check only, enable **Persist Characters** on PickupSession before Play or launch the standalone player with `-plyukhSave` on all peers. This opens real files unless a test root is set. The [macOS harness](../../Tools/Tests/pickup_contention.py) uses isolated roots and selects persistence for `--lineage` and `--generations`. Keep the flag off for fresh runs.
 
 **Automated checks.** Unity CLI and Unity Pipeline used the project-targeted commands above. Recompile completed with zero errors and warnings. [PlaytestSceneTests](../../Assets/_Project/Tests/PlayMode/PlaytestSceneTests.cs) cover an untouched sentinel profile, clickable portraits, F1, keyboard confirmation, fresh world objects, local phenotype changes and using the panel while holding a prop. The [existing scene fixture](../../Assets/_Project/Tests/PlayMode/NetworkPlayerSceneTests.cs) explicitly tests the saved-profile path. PlayMode passed 147/147 and EditMode passed 36/36. The damaged-profile recovery test deliberately logged one warning. During portrait capture, replacing five meshes within one render frame produced skinning errors. Rendering each after a separate update produced the five final PNGs. Subsequent playtests were clean.
@@ -109,7 +250,7 @@ The local Editor checks used Unity CLI and Pipeline. The relevant skill referenc
 
 - Started in Edit Mode with zero Console errors or warnings. The original suite passed 130/130. Three macOS development builds succeeded with no errors and 345 shader warnings each (320 ConvGeneric, 25 Sentis). The Unity CLI targeted this checkout through Pipeline. Runtime Pipeline was temporarily enabled for the builds and restored afterwards.
 - Ran one host and two graphical clients on the same Mac over loopback. Used temporary profile directories, controlled placement, normal interaction and network commands, restricted test spore pools and a sixth spore from the existing prefab. The camera comparison changed live values before the selected settings were saved. All three profiles were independent of the player's saves.
-- To repeat, choose founders 3, 4 and 5 in separate processes. Start 3 and 4 first. Give Plyukh power arms and Longsnout long arms, then join with Stout. Check both mutations on the late client. Add fan gills to Plyukh, rush fins to Longsnout, a round belly and reef plates to Stout. Verify the three skins on each screen. Jump together on level ground. The three peaks above rest were about 1.20, 1.79 and 0.77 m respectively. Each landed and returned to free movement. These are different gene effects on a shared controller.
+- To repeat, choose founders 1, 2 and 3 in separate processes. Start 1 and 2 first. Give Plyukh power arms and Longsnout long arms, then join with Stout. Check both mutations on the late client. Add fan gills to Plyukh, rush fins to Longsnout, a round belly and reef plates to Stout. Verify the three skins on each screen. Jump together on level ground. The three peaks above rest were about 1.20, 1.79 and 0.77 m respectively. Each landed and returned to free movement. These are different gene effects on a shared controller.
 - Stand 3.45 m apart. Pick up, throw to a ready partner, return and drop. The holder trace went from sender to free to receiver to free to sender for each pairing. Counted nine round trips including repeat camera takes, a pass between descendants and a final build check. The knees continued alternating while carrying. Disconnecting the F3 holder freed the prop, restored its collider and left the other two players connected. Rejoining recovered the same individual and traits.
 - At the nest edge, a sprint impact pushed Stout into a hang. In the separate heavy test the debug weight switch caused both players to slip without bracing. Moving inland brought both back. Weight was set independently of Stout's appearance. In the new camera cut, Longsnout caught Stout at ordinary weight. A second approach with Stout running into Plyukh stopped before a hang. These are scripted cases, so the frequency of slips in human play is unknown.
 - Have the middle player invite the host, confirm both, inspect the egg and rebirth at the nest. With test seed 42 the middle player kept the Longsnout base, long arms and fins, gaining fan gills. Have the third player invite that descendant. With seed 1 the third player inherited the Longsnout base, long arms and Stout's round belly. Checked parent IDs, one copy from each parent at each of nine loci, longevity, the unchanged bystander and partner, public traits on all screens and private data on the owner. This sample demonstrates inheritance only. It cannot estimate gene frequencies.
@@ -599,7 +740,7 @@ With the initial controller the 30° downhill sprint lost grounding in 33 of 45 
 
 The first two-process run exposed a frame rate issue on the actual ramp. Unity reported side contact on a walkable surface and the controller discarded speed every frame. In the 2 ms regression case, travel over 100 updates improved from 0.290 m to 1.318 m. The 8 m approach on the map went from about 23 s to 1.21 s. A side camera also revealed that the far end of this platform is closed by a wall. Verify the open lip separately.
 
-To reproduce, start NetworkPlayer as the host. With the spawn camera unchanged, move right with D up the ramp. Stop at the rear wall, then move about 3 m with W across the upper platform. Use A to walk towards the exposed edge overlooking the starting area. Release movement as the arms rise, then back away with D. Repeat with the cube or run off and press Space just past the lip. For a downhill run, return to the ramp before heading back to spawn.
+To reproduce, start NetworkPlayer as the host. With the spawn camera unchanged, move right with D up the ramp. Stop at the rear wall, then move about 3 m with W across the upper platform. Use A to walk towards the exposed edge overlooking the starting area. In the [current version](#ramp-and-edge-movement), release movement as the character looks down and back away with D. Repeat with the cube or run off and press Space just past the lip. For a downhill run, return to the ramp before heading back to spawn.
 
 **PASS · two local macOS processes, UDP loopback.** Development build `build_e20b2ab02f6d` ran the above route with a temporary MoveRpc probe. The host and guest both measured 1.21 s on the ramp. At the rear wall the standing character kept arms down. At the exposed edge both windows showed about 1.40 m of hand separation and a 0.12 m hip dip. The host stopped 0.234 m from the edge and the guest saw 0.239 m. Neither recorded an airborne frame during the climb or descent. A separate side camera run captured the ascent, approach, reaction and retreat.
 

@@ -29,6 +29,8 @@ namespace SporeSlop.Player
         int _frame = -1;
         float _step, _sway, _twist, _dip, _neckDip, _neckRoll, _idle;
         Vector2 _eyes, _look;
+        bool _moving;
+        float _stopTime, _nose, _sink, _brakeNod, _pivot;
 
         void Awake()
         {
@@ -50,6 +52,7 @@ namespace SporeSlop.Player
         internal void BindSkin()
         {
             if (!_skin) return;
+            ClearStop();
             Mesh mesh = _skin.sharedMesh;
             _right = mesh.GetBlendShapeIndex("LookRight");
             _left = mesh.GetBlendShapeIndex("LookLeft");
@@ -79,6 +82,7 @@ namespace SporeSlop.Player
                 return;
             _frame = -1;
             _step = _sway = _twist = _dip = _neckDip = _neckRoll = _idle = 0f;
+            ClearStop();
             _eyes = _look = Vector2.zero;
             _focus = null;
             idle.Clear();
@@ -88,9 +92,11 @@ namespace SporeSlop.Player
         // Sample both feet before the IK solver moves them. The long step compresses
         // the hips, then the pelvis rides over the loaded leg as the feet pass.
         internal void PrepareStep(float support, float swing, float stride, float turn, float edge, bool holding,
-            float rest, float freedom)
+            float rest, float freedom, Transform thrown, in BrakingStep brake)
         {
             _frame = Time.frameCount;
+            _brakeNod = brake.Nod;
+            _pivot = brake.Twist;
             float speed = _rig.GetFloat("Speed");
             float rush = Mathf.InverseLerp(2f, 6f, speed);
             _step = stride * Mathf.Lerp(1f, 0.38f, rush);
@@ -102,12 +108,14 @@ namespace SporeSlop.Player
             _neckDip = Mathf.Lerp(_neckDip, _dip, follow);
             _neckRoll = Mathf.Lerp(_neckRoll, _sway, follow);
             _idle = speed < 0.2f && rest > 0f ? _idle + Time.deltaTime : 0f;
-            Vector2 goal = Attention(turn, edge, holding, out var partner, out var target);
+            Vector2 goal = Attention(turn, edge, holding, thrown, out var partner, out var target);
             float effort = _rig.GetFloat(PlayerAnimation.ExertionHash);
             Vector3 offset = mutation.Prepare(_body, holding ? 0f : freedom, support, swing, stride, effort, ref goal);
             offset += idle.Prepare(_idle > 0f ? rest : 0f, effort,
                 partner != null && partner != _focus, target, _body.Gills, mutation.Flare);
             _focus = partner;
+            StopPose(speed, holding || thrown || edge > .1f, rest);
+            offset.y -= _sink;
             _rig.bodyPosition += transform.TransformVector(offset + new Vector3(
                 hipSway * _sway, -compression * _dip, 0f));
             // Eyes acquire a target first. The neck eases in and takes over the turn.
@@ -135,12 +143,51 @@ namespace SporeSlop.Player
             rotation = Quaternion.AngleAxis(side * 13f * lift, transform.up) * rotation;
         }
 
-        Vector2 Attention(float turn, float edge, bool holding, out PlyukhGait partner, out Vector3 target)
+        void ClearStop()
+        {
+            _moving = false;
+            _stopTime = float.NegativeInfinity;
+            _nose = _sink = 0f;
+        }
+
+        void StopPose(float speed, bool occupied, float rest)
+        {
+            var form = _body.Form;
+            if (occupied || !form || (form.stopSink == 0f && form.stopReach == 0f))
+            {
+                ClearStop();
+                return;
+            }
+
+            // Require a stride before another stop. Direction changes and stick noise should not retrigger it.
+            if (speed > 1.4f) _moving = true;
+            if (_moving && speed < .35f)
+            {
+                _moving = false;
+                _stopTime = Time.time;
+            }
+            float t = Mathf.Clamp01((Time.time - _stopTime) / .42f);
+            float settle = 16f * t * t * (1f - t) * (1f - t) * rest;
+            _nose = form.stopReach * settle;
+            _sink = form.stopSink * settle;
+        }
+
+        Vector2 Attention(float turn, float edge, bool holding, Transform thrown, out PlyukhGait partner, out Vector3 target)
         {
             partner = null;
             target = Vector3.zero;
             if (edge > 0.12f)
                 return new Vector2(0f, 17f * edge);
+            if (thrown)
+            {
+                Vector3 toProp = transform.InverseTransformDirection(thrown.position - _head.position);
+                if (toProp.z > .15f)
+                {
+                    float yaw = Mathf.Atan2(toProp.x, toProp.z) * Mathf.Rad2Deg;
+                    float pitch = Mathf.Atan2(-toProp.y, toProp.z) * Mathf.Rad2Deg;
+                    return new Vector2(Mathf.Clamp(yaw, -32f, 32f), Mathf.Clamp(pitch, -14f, 18f));
+                }
+            }
             if (holding)
                 return new Vector2(0f, 5f);
             if (_idle < 0.2f)
@@ -190,9 +237,10 @@ namespace SporeSlop.Player
                 return;
             }
             Quaternion headPose = _head.rotation;
-            float fold = idle.Fold;
+            float fold = idle.Fold + 95f * _sink;
+            _neck.position += transform.forward * (_nose * transform.lossyScale.y);
             Rotate(_spine, 5f * _dip - 5f * idle.Retreat + 0.45f * fold, -0.5f * _twist, 7f * _sway + 4f * idle.Lean);
-            Rotate(_chest, -3f * _dip - 3.5f * idle.Breath + 0.35f * fold, 0.9f * _twist, -4f * _sway - 2f * idle.Lean);
+            Rotate(_chest, -3f * _dip - 3.5f * idle.Breath + 0.35f * fold, 0.9f * _twist + 12f * _pivot, -4f * _sway - 2f * idle.Lean);
             Rotate(_shoulders, 3f * _dip + 2f * idle.Breath + 0.2f * fold, 0.6f * _twist, -8f * _sway - 6f * idle.Lean);
             Rotate(_spine, mutation.Pitch * 0.56f, mutation.Twist * 0.56f, mutation.Roll);
             Rotate(_chest, mutation.Pitch * 0.44f, mutation.Twist * 0.44f, -0.5f * mutation.Roll);
@@ -206,12 +254,12 @@ namespace SporeSlop.Player
                 Rotate(_leftArm, -fold, 0f, 0f);
                 Rotate(_rightArm, -fold, 0f, 0f);
             }
-            Rotate(_neck, headNod * _neckDip, _look.x * 0.4f, 4f * _neckRoll);
+            Rotate(_neck, headNod * _neckDip + 6f * _brakeNod, _look.x * 0.4f, 4f * _neckRoll);
 
             // Stabilize the muzzle against the shoulder twist and let it dip late.
             _head.rotation = headPose;
             float lift = 2f * idle.Breath + 6f * idle.Alert - idle.HeadDrop;
-            Rotate(_head, _look.y + headNod * (1.6f * _neckDip - 0.6f * _dip) - lift + mutation.Head,
+            Rotate(_head, _look.y + headNod * (1.6f * _neckDip - 0.6f * _dip) - lift + mutation.Head + 9f * _brakeNod,
                 _look.x * 0.8f + 0.16f * _twist + 0.6f * mutation.Twist,
                 4.5f * _neckRoll + 3f * idle.Lean - 10f * idle.Tilt + mutation.Roll);
             SetEyes();

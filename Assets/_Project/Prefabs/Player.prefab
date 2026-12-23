@@ -21,6 +21,7 @@ GameObject:
   - component: {fileID: 3667709450884877041}
   - component: {fileID: 9099345425415528413}
   - component: {fileID: 6726144679531117223}
+  - component: {fileID: 6862134679531117204}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -45,6 +46,29 @@ Transform:
   - {fileID: 9182736450192837465}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6862134679531117204
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6344013186165660700}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dff4e2ebcc844e92a1ae5dc16cf45a62, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.Player.MutationActions
+  reach: 3.8
+  halfAngle: 36
+  push: 6.4
+  maxSpeed: 9
+  sneezeDelay: 0.85
+  forwardOffset: 0.98
+  radius: 0.82
+  holdSeconds: 2
+  recovery: 0.8
+  launchHeight: 1.65
+  jumpHeightFactor: 1.17
 --- !u!143 &5353972040926164402
 CharacterController:
   m_ObjectHideFlags: 0
@@ -66,7 +90,7 @@ CharacterController:
   m_Height: 2
   m_Radius: 0.3
   m_SlopeLimit: 45
-  m_StepOffset: 0
+  m_StepOffset: 0.27
   m_SkinWidth: 0.08
   m_MinMoveDistance: 0.001
   m_Center: {x: 0, y: 0, z: 0}
@@ -303,7 +327,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6344013186165660700}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: bbe1fe941592f494a90b2c4effe065b9, type: 3}
   m_Name:
@@ -635,7 +659,6 @@ MonoBehaviour:
   recoveryStepHeight: 0.16
   recoveryDepth: 0.17
   slopeLean: 13
-  edgeLean: 18
   inertiaWeight: 0.9
 --- !u!4 &4505483142343770901 stripped
 Transform:

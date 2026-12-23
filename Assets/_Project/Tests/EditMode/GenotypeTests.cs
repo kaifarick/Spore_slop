@@ -184,7 +184,7 @@ namespace SporeSlop.Tests.EditMode
             var child = first.Offspring(CreatureRecord.Founder(rules), rules, new Random(1));
             var json = JsonUtility.ToJson(CreatureSnapshot.Capture(child, rules));
             void Read(string data) => JsonUtility.FromJson<CreatureSnapshot>(data).Restore(rules);
-            Assert.Throws<System.IO.InvalidDataException>(() => Read(json.Replace("\"version\":3", "\"version\":4")));
+            Assert.Throws<System.IO.InvalidDataException>(() => Read(json.Replace("\"version\":4", "\"version\":6")));
             Assert.Throws<System.IO.InvalidDataException>(() => Read(json.Replace(first.Family.Id.ToString("N"), child.Family.Id.ToString("N"))));
             Assert.Throws<ArgumentException>(() => Read(json.Replace("ordinary", "invalid")));
         }
@@ -326,7 +326,7 @@ namespace SporeSlop.Tests.EditMode
             body.ConfirmAge(41.5);
             var profile = new CreatureProfile();
             profile.Confirm(body);
-            string legacy = profile.Encode(rules).Replace("\"version\":5", "\"version\":1").Replace("\"version\":3", "\"version\":1")
+            string legacy = profile.Encode(rules).Replace("\"version\":5", "\"version\":1").Replace("\"version\":4", "\"version\":1")
                 .Replace(",\"longevityFirst\":0,\"longevitySecond\":0", "");
             var loaded = CreatureProfile.Decode(legacy, rules);
             Assert.That(loaded.Active.Family.Id, Is.EqualTo(body.Family.Id));
@@ -425,7 +425,7 @@ namespace SporeSlop.Tests.EditMode
             var body = CreatureRecord.Founder(rules);
             var profile = new CreatureProfile();
             profile.Confirm(body);
-            string legacy = profile.Encode(rules).Replace("\"version\":5", "\"version\":2").Replace("\"version\":3", "\"version\":2");
+            string legacy = profile.Encode(rules).Replace("\"version\":5", "\"version\":2").Replace("\"version\":4", "\"version\":2");
             var restored = CreatureProfile.Decode(legacy, rules);
             Assert.That(restored.Active.Family.Id, Is.EqualTo(body.Family.Id));
             Assert.That(restored.Active.ModelId, Is.EqualTo("plyukh-ochre"));
@@ -451,6 +451,75 @@ namespace SporeSlop.Tests.EditMode
                 Assert.That(a.Visible(first), Is.EqualTo(b.Visible(second)));
                 Assert.That(a.PackCopies(first), Is.Not.EqualTo(a.PackCopies(second)));
             }
+        }
+
+        static LocusDefinition ActiveGene(string name) =>
+            AssetDatabase.LoadAssetAtPath<LocusDefinition>($"Assets/_Project/Genetics/{name}.asset");
+
+        sealed class Transmission : Random
+        {
+            int _bits;
+            public Transmission(int bits) => _bits = bits;
+            public override int Next(int maxValue)
+            {
+                Assert.That(maxValue, Is.EqualTo(2));
+                int copy = _bits & 1;
+                _bits >>= 1;
+                return copy;
+            }
+        }
+
+        [Test]
+        public void IndependentActionsExpressOnceAndTwoCopiesTransmitEveryTime()
+        {
+            var sneeze = ActiveGene("Sneeze");
+            var spring = ActiveGene("SpringTail");
+            var rules = new DiploidGenome(new[] { spring, sneeze });
+            var founder = rules.Founder();
+            Assert.That(rules.TryMutate(founder, sneeze, out var a), Is.True);
+            Assert.That(rules.TryMutate(founder, spring, out var b), Is.True);
+            Assert.That(rules.CanMutate(a, sneeze), Is.False);
+            Assert.That(rules.TryMutate(a, sneeze, out _), Is.False);
+            Assert.That(rules.CanDraw(a, new[] { sneeze }), Is.False);
+            var results = new int[4];
+            var both = MutationAction.Sneeze | MutationAction.SpringTail;
+            for (int pick = 0; pick < 16; ++pick)
+            {
+                var child = rules.Inherit(a, b, new Transmission(pick));
+                var phenotype = rules.Express(rules.FromCopies(rules.PackCopies(child)));
+                ++results[(int)phenotype.Actions];
+                Assert.That(phenotype.JumpFactor, Is.EqualTo(1));
+                Assert.That(phenotype.ThrowFactor, Is.EqualTo(1));
+                Assert.That(rules.ExpressVisible(rules.Visible(child)).Actions, Is.EqualTo(phenotype.Actions));
+                var guaranteed = rules.Inherit(rules.FromCopies(15), founder, new Transmission(pick));
+                Assert.That(rules.Express(guaranteed).Actions, Is.EqualTo(both));
+                Assert.That(rules.PackCopies(guaranteed), Is.EqualTo(5UL));
+            }
+            CollectionAssert.AreEqual(new[] { 4, 4, 4, 4 }, results);
+            Assert.That(rules.Appearance(rules.FromCopies(15)).Strong, Is.Zero);
+            Assert.That(rules.ActionCopies(11, MutationAction.Sneeze), Is.EqualTo(2));
+            Assert.That(rules.ActionCopies(11, MutationAction.SpringTail), Is.EqualTo(1));
+            Assert.That(rules.ActionCopies(3, MutationAction.SpringTail), Is.Zero);
+        }
+
+        [Test]
+        public void OldNineGeneSnapshotsDefaultOnlyTheNewActionsAndKeepPrivateCopies()
+        {
+            var old = NineTraits();
+            var pool = new List<LocusDefinition>(old.Loci) { ActiveGene("Sneeze"), ActiveGene("SpringTail") };
+            var rules = new DiploidGenome(pool);
+            Assert.That(rules.Loci.Count, Is.EqualTo(11));
+            var parent = CreatureRecord.Founder(old).WithMutation(old.FromCopies(603UL));
+            string json = JsonUtility.ToJson(CreatureSnapshot.Capture(parent, old));
+            CreatureRecord Read(string data) => JsonUtility.FromJson<CreatureSnapshot>(data).Restore(rules);
+            Assert.Throws<System.IO.InvalidDataException>(() => Read(json));
+            var loaded = Read(json.Replace("\"version\":4", "\"version\":3"));
+            Assert.That(rules.PackCopies(loaded.Genes), Is.EqualTo(603UL));
+            Assert.That(rules.Express(loaded.Genes).Actions, Is.EqualTo(MutationAction.None));
+            var changed = loaded.WithMutation(rules.FromCopies(603UL | (11UL << 18)));
+            var restored = Read(JsonUtility.ToJson(CreatureSnapshot.Capture(changed, rules)));
+            Assert.That(rules.PackCopies(restored.Genes), Is.EqualTo(rules.PackCopies(changed.Genes)));
+            Assert.That(rules.Express(restored.Genes).Actions, Is.EqualTo(MutationAction.Sneeze | MutationAction.SpringTail));
         }
 
         static DiploidGenome NineTraits()
@@ -493,7 +562,7 @@ namespace SporeSlop.Tests.EditMode
             profile.Confirm(child);
             var incompatible = profile.Encode(old);
             Assert.Throws<System.IO.InvalidDataException>(() => CreatureProfile.Decode(incompatible, rules));
-            var legacy = incompatible.Replace("\"version\":3", "\"version\":2").Replace("\"version\":5", "\"version\":3");
+            var legacy = incompatible.Replace("\"version\":4", "\"version\":2").Replace("\"version\":5", "\"version\":3");
             var active = CreatureProfile.Decode(legacy, rules).Active;
             Assert.That(active.Family.Id, Is.EqualTo(child.Family.Id));
             Assert.That(active.Family.Second.Id, Is.EqualTo(b.Family.Id));

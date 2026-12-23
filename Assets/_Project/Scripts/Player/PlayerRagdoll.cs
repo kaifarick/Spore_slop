@@ -24,10 +24,10 @@ namespace SporeSlop.Player
             Exiting
         }
 
-        const string GettingUpStateName = "GettingUp";
+        string _riseState = "GettingUp";
         const float ExitBlendSeconds = 0.35f;
-        const float StickDeadzone = 0.02f;
-        const float StickMaxStep = 0.2f;
+        const float StickDeadzone = 0.003f;
+        const float StickSpeed = 1.6f;
 
         [Header("References")]
         [Tooltip("Usually Visual — used for facing / tip direction.")]
@@ -62,6 +62,7 @@ namespace SporeSlop.Player
         [SerializeField] bool logGetUpTail;
 
         static readonly RaycastHit[] StandHits = new RaycastHit[32];
+        static readonly Collider[] HeadContacts = new Collider[16];
         static readonly int IsRagdolledHash = Animator.StringToHash("IsRagdolled");
         static readonly int IsGettingUpHash = Animator.StringToHash("IsGettingUp");
 
@@ -76,6 +77,7 @@ namespace SporeSlop.Player
         float _recoverAt = -1f;
         Transform _getUpSupport;
         Vector3 _supportPoint;
+        Vector3 _supportNormal;
         float _getUpClipEndsAt = -1f;
         float _exitEndsAt = -1f;
         float _gettingUpStartedAt = -1f;
@@ -169,10 +171,13 @@ namespace SporeSlop.Player
         {
             if (_getUpPhase == GetUpPhase.Playing)
             {
-                if (ragdollBody != null)
-                    ragdollBody.TickPoseBlend(Time.deltaTime);
-
+                // Sample the clip before blending. A swinging fingertip in the transition
+                // must never push the whole body up off the ground.
                 float stickDy = StickLowestBoneToGround();
+                AlignRiseToSlope();
+                ragdollBody.TickPoseBlend(Time.deltaTime);
+                ClearRisingLimbs();
+                if (_riseState == "GettingUp") LiftChinFromFloor();
                 float nt = GetGettingUpNormalizedTime();
                 if (logGetUpTail && nt >= 0.85f)
                     LogGetUpTail(nt, stickDy);
@@ -198,7 +203,7 @@ namespace SporeSlop.Player
                 return 0f;
 
             AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(0);
-            if (!info.IsName(GettingUpStateName))
+            if (!info.IsName(_riseState))
                 return 0f;
 
             return Mathf.Clamp01(info.normalizedTime);
@@ -261,7 +266,7 @@ namespace SporeSlop.Player
 
             if (!_getUpStateReached)
             {
-                if (info.IsName(GettingUpStateName))
+                if (info.IsName(_riseState))
                 {
                     _getUpStateReached = true;
                     CacheGettingUpClipLength();
@@ -280,7 +285,7 @@ namespace SporeSlop.Player
                 return;
             }
 
-            if (!info.IsName(GettingUpStateName))
+            if (!info.IsName(_riseState))
             {
                 StartGettingUpExit("left GettingUp state");
                 return;
@@ -300,7 +305,7 @@ namespace SporeSlop.Player
                 return true;
 
             AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(0);
-            return !animator.IsInTransition(0) && !info.IsName(GettingUpStateName);
+            return !animator.IsInTransition(0) && !info.IsName(_riseState);
         }
 
         void CacheGettingUpClipLength()
@@ -426,12 +431,16 @@ namespace SporeSlop.Player
 
             _getUpSupport = support.transform;
             _supportPoint = _getUpSupport.InverseTransformPoint(support.point);
-            Vector3 hipsWorld = ragdollBody.Hips.position;
-
-            ragdollBody.CaptureWorldPose(animator);
+            Transform hips = ragdollBody.Hips.transform;
+            Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+            Vector3 hipsWorld = hips.position;
+            Vector3 lyingAxis = head != null ? head.position - hipsWorld : Vector3.zero;
+            _supportNormal = _getUpSupport.InverseTransformDirection(RiseNormal(support, lyingAxis));
+            // Decide once while physics still owns the torso. Compare with the actual slope normal.
+            Transform chest = animator.GetBoneTransform(HumanBodyBones.UpperChest) ?? hips;
+            _riseState = Vector3.Dot(chest.forward, support.normal) > 0f ? "GettingUpBack" : "GettingUp";
+            ragdollBody.CapturePose(animator);
             ragdollBody.SetRagdollActive(false, Vector3.zero, Vector3.zero);
-
-            float lyingYaw = ComputeLyingVisualYaw();
 
             _controller.enabled = false;
             SetGameplayInput(false);
@@ -445,27 +454,28 @@ namespace SporeSlop.Player
             _getUpClipEndsAt = _gettingUpStartedAt + _gettingUpClipLength + 1f;
             _exitEndsAt = -1f;
 
-            // Near hips first — seating standing CC here floats the lying start pose.
-            SetPosition(hipsWorld);
-            if (bodyVisual != null)
-                bodyVisual.localRotation = Quaternion.Euler(0f, lyingYaw, 0f);
-
-            ragdollBody.RestoreWorldPose();
-            ragdollBody.CapturePose(animator);
+            // Seat the root once. The captured hips preserve the actual height of the fallen body.
+            SetPosition(ClearRiser(FindStandingPosition(hipsWorld), support));
 
             animator.applyRootMotion = false;
             animator.enabled = true;
             animator.SetBool(IsRagdolledHash, false);
             animator.SetBool(IsGettingUpHash, true);
-            animator.Play(GettingUpStateName, 0, 0f);
+            animator.Play(_riseState, 0, 0f);
             animator.Update(0f);
             CacheGettingUpClipLength();
-            if (animator.GetCurrentAnimatorStateInfo(0).IsName(GettingUpStateName))
+            if (animator.GetCurrentAnimatorStateInfo(0).IsName(_riseState))
                 _getUpStateReached = true;
 
+            // Match the projected spine of this particular clip, including side and back falls.
+            if (bodyVisual != null && head != null)
+            {
+                Vector3 clipAxis = Vector3.ProjectOnPlane(head.position - hips.position, Vector3.up);
+                lyingAxis.y = 0f;
+                if (lyingAxis.sqrMagnitude > 0.04f && clipAxis.sqrMagnitude > 0.04f)
+                    bodyVisual.Rotate(Vector3.up, Vector3.SignedAngle(clipAxis, lyingAxis, Vector3.up), Space.World);
+            }
             ragdollBody.BeginPoseBlend(getUpPoseBlendDuration);
-            MatchHipsPosition(hipsWorld);
-            StickLowestBoneToGround();
 
             RestoreCameraTargetLocal();
             UpdateCameraFollowHips();
@@ -617,21 +627,121 @@ namespace SporeSlop.Player
             if (Mathf.Abs(error) <= StickDeadzone)
                 return 0f;
 
-            error = Mathf.Clamp(error, -StickMaxStep, StickMaxStep);
+            float step = StickSpeed * Time.deltaTime;
+            error = Mathf.Clamp(error, -step, step);
             SetPosition(transform.position + Vector3.up * error);
             return error;
         }
 
-        void MatchHipsPosition(Vector3 worldHips)
+        // The small humanoid skull collider leaves the much wider muzzle below the support.
+        // Lead the push with the neck, leaving the planted hands and physics bodies in place.
+        void LiftChinFromFloor()
         {
-            if (animator == null)
-                return;
+            if (_getUpSupport == null) return;
+            var head = animator.GetBoneTransform(HumanBodyBones.Head);
+            var neck = animator.GetBoneTransform(HumanBodyBones.Neck);
+            var chest = animator.GetBoneTransform(HumanBodyBones.UpperChest);
+            if (head == null || neck == null || chest == null) return;
 
-            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
-            if (hips == null)
-                return;
+            Vector3 up = _getUpSupport.TransformDirection(_supportNormal);
+            float clearance = Vector3.Dot(head.position - _getUpSupport.TransformPoint(_supportPoint), up);
+            float lift = Mathf.InverseLerp(.52f, .23f, clearance / animator.transform.lossyScale.y);
+            if (lift <= 0f) return;
+            float effort = Mathf.SmoothStep(0f, 1f, (Time.time - _gettingUpStartedAt) / .23f);
+            var axis = Vector3.Cross(head.position - chest.position, up);
+            var pitch = Quaternion.AngleAxis(38f * lift * effort, axis);
+            neck.SetPositionAndRotation(chest.position + pitch * (neck.position - chest.position), pitch * neck.rotation);
+        }
 
-            SetPosition(transform.position + (worldHips - hips.position));
+        // Two adjacent treads can support the shoulders and feet at different heights.
+        // Follow their grade along the lying body, ignoring drops larger than a walkable step.
+        Vector3 RiseNormal(RaycastHit support, Vector3 spine)
+        {
+            spine.y = 0f;
+            if (support.normal.y < .999f || spine.sqrMagnitude < .04f) return support.normal;
+            Vector3 axis = spine.normalized;
+            float reach = .75f * animator.transform.lossyScale.y;
+            float step = _controller.stepOffset + .01f;
+            Vector3 origin = support.point + Vector3.up * step;
+            if (!TryFindWalkableGround(origin + axis * reach, 2f * step, out var front) ||
+                !TryFindWalkableGround(origin - axis * reach, 2f * step, out var back))
+                return support.normal;
+            float grade = (front.point.y - back.point.y) / (2f * reach);
+            return (Vector3.up - axis * grade).normalized;
+        }
+
+        // Tilt the authored pose around the contact plane, easing upright as the hips rise.
+        void AlignRiseToSlope()
+        {
+            if (_getUpSupport == null) return;
+            Vector3 normal = _getUpSupport.TransformDirection(_supportNormal);
+            if (normal.y > .9999f) return;
+            Transform hips = ragdollBody.Hips.transform;
+            float groundY = _getUpSupport.TransformPoint(_supportPoint).y;
+            float height = (hips.position.y - groundY) / animator.transform.lossyScale.y;
+            float weight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.97f, .3f, height));
+            var rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, normal), weight);
+            Vector3 pivot = transform.position;
+            pivot.y = groundY;
+            hips.SetPositionAndRotation(pivot + rotation * (hips.position - pivot), rotation * hips.rotation);
+        }
+
+        // Let each limb clear the surface underneath it while rolling onto hands or feet.
+        // Rotate about the shoulder or hip, keeping the limb lengths and the elbow/knee bend.
+        void ClearFloor(HumanBodyBones joint, HumanBodyBones end, float clearance)
+        {
+            Transform root = animator.GetBoneTransform(joint);
+            Transform tip = animator.GetBoneTransform(end);
+            if (!root || !tip) return;
+            Vector3 offset = tip.position - root.position;
+            float reach = offset.magnitude;
+            clearance *= animator.transform.lossyScale.y;
+            float margin = _controller.stepOffset + .2f;
+            if (reach < .01f || !TryFindWalkableGround(tip.position + Vector3.up * margin, margin + clearance, out var hit))
+                return;
+            Vector3 up = hit.normal;
+            float current = Vector3.Dot(offset, up);
+            float target = Vector3.Dot(hit.point - root.position, up) + clearance;
+            if (current >= target) return;
+            Vector3 axis = Vector3.Cross(offset, up);
+            if (axis.sqrMagnitude < .001f) return;
+            float angle = Mathf.Asin(Mathf.Clamp(target / reach, -1f, 1f)) - Mathf.Asin(Mathf.Clamp(current / reach, -1f, 1f));
+            root.rotation = Quaternion.AngleAxis(Mathf.Min(55f, angle * Mathf.Rad2Deg), axis) * root.rotation;
+        }
+
+        void ClearRisingLimbs()
+        {
+            foreach (var probe in PlayerRagdollBody.GroundProbeBones)
+                if (probe.pivot != HumanBodyBones.LastBone)
+                    ClearFloor(probe.pivot, probe.bone, probe.clearance);
+        }
+
+        // A pelvis can rest closer to a riser than the standing capsule fits. Seat
+        // the clip clear of the edge before blending from the captured world pose.
+        Vector3 ClearRiser(Vector3 position, RaycastHit support)
+        {
+            if (support.normal.y < .999f) return position;
+            float radius = _controller.radius;
+            Vector3 origin = position + _controller.center + Vector3.up * (radius - _controller.height * .5f);
+            float rise = _controller.stepOffset;
+            int count = Physics.SphereCastNonAlloc(origin + Vector3.up * rise, radius, Vector3.down,
+                StandHits, rise, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            Vector3 push = Vector3.zero;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = StandHits[i];
+                float height = hit.point.y - support.point.y;
+                if (hit.distance <= 0f || height <= .01f || height > rise || hit.rigidbody ||
+                    hit.collider.GetComponentInParent<PlayerRagdoll>() != null) continue;
+                Vector3 away = Vector3.ProjectOnPlane(origin - hit.point, Vector3.up);
+                float gap = radius + _controller.skinWidth - away.magnitude;
+                if (away.sqrMagnitude > .0001f && gap > push.magnitude)
+                    push = away.normalized * gap;
+            }
+            if (push == Vector3.zero || !TryFindWalkableGround(position + push, _controller.height, out var floor) ||
+                Mathf.Abs(floor.point.y - support.point.y) > .01f)
+                return position;
+            return position + push;
         }
 
         void SetPosition(Vector3 position)
@@ -644,32 +754,6 @@ namespace SporeSlop.Player
 
             if (wasEnabled)
                 _controller.enabled = true;
-        }
-
-        float ComputeLyingVisualYaw()
-        {
-            if (animator == null)
-                return bodyVisual != null ? bodyVisual.localEulerAngles.y : 0f;
-
-            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
-            Transform leftShoulder = animator.GetBoneTransform(HumanBodyBones.LeftShoulder)
-                                     ?? animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
-            Transform rightShoulder = animator.GetBoneTransform(HumanBodyBones.RightShoulder)
-                                      ?? animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
-
-            if (hips == null || leftShoulder == null || rightShoulder == null)
-                return bodyVisual != null ? bodyVisual.localEulerAngles.y : 0f;
-
-            Vector3 shoulder = rightShoulder.position - leftShoulder.position;
-            Vector3 faceDir = Vector3.Cross(shoulder, Vector3.up);
-            if (Vector3.Dot(hips.up, Vector3.up) < 0f)
-                faceDir = -faceDir;
-
-            faceDir.y = 0f;
-            if (faceDir.sqrMagnitude < 0.0001f)
-                return bodyVisual != null ? bodyVisual.localEulerAngles.y : 0f;
-
-            return Quaternion.LookRotation(faceDir.normalized, Vector3.up).eulerAngles.y;
         }
 
         bool TryGetRecoverySupport(out RaycastHit support)
@@ -692,6 +776,62 @@ namespace SporeSlop.Player
                     return true;
             }
             return false;
+        }
+
+        // Keep the shared collision body independent of genes. Correct the displayed skull and muzzle
+        // against the local support normal even when the head lies on another step than the hips.
+        internal float HeadLift(CreatureForm form, float size)
+        {
+            if (!_isRagdolled && !IsGettingUp) return 0f;
+            Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+            if (head == null) return 0f;
+            Vector3 center = head.TransformPoint(form.headCenter * size);
+            float scale = size * head.lossyScale.y;
+            // Most frames have no contact, or one continuous floor under the head.
+            int overlaps = Physics.OverlapBoxNonAlloc(center, form.headHalfSize * scale, HeadContacts,
+                head.rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            Collider surface = null;
+            bool multiple = overlaps == HeadContacts.Length;
+            for (int i = 0; i < overlaps; i++)
+            {
+                var other = HeadContacts[i];
+                if (other.GetComponentInParent<PlayerRagdoll>() != null) continue;
+                if (surface != null) { multiple = true; break; }
+                surface = other;
+            }
+            if (!multiple && surface == null) return 0f;
+            float margin = _controller.stepOffset + form.headHalfSize.magnitude * scale;
+            if (!multiple && surface is BoxCollider &&
+                surface.Raycast(new Ray(center + Vector3.up * margin, Vector3.down), out var plane, 2f * margin)
+                && plane.normal.y >= Mathf.Cos(_controller.slopeLimit * Mathf.Deg2Rad))
+            {
+                float extent = form.HeadExtent(head.InverseTransformDirection(plane.normal)) * scale;
+                return Mathf.Max(0f, (extent - Vector3.Dot(center - plane.point, plane.normal)) / plane.normal.y);
+            }
+
+            // The muzzle can span two treads. Sweep the rounded corners down to
+            // the local floor instead of changing floors when the centre crosses an edge.
+            float rounding = Mathf.Min(form.headRounding, Mathf.Min(form.headHalfSize.x,
+                Mathf.Min(form.headHalfSize.y, form.headHalfSize.z)));
+            Vector3 inset = (form.headHalfSize - rounding * Vector3.one) * scale;
+            float radius = rounding * scale;
+            float lift = 0f;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 local = new Vector3((corner & 1) == 0 ? inset.x : -inset.x,
+                    (corner & 2) == 0 ? inset.y : -inset.y, (corner & 4) == 0 ? inset.z : -inset.z);
+                Vector3 origin = center + head.rotation * local + Vector3.up * margin;
+                int count = Physics.SphereCastNonAlloc(origin, radius, Vector3.down, StandHits,
+                    margin, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                {
+                    var hit = StandHits[i];
+                    if (hit.distance <= 0f || hit.normal.y < .1f || hit.collider.GetComponentInParent<PlayerRagdoll>() != null)
+                        continue;
+                    lift = Mathf.Max(lift, margin - hit.distance);
+                }
+            }
+            return lift;
         }
 
         bool TryGetGroundY(Vector3 from, out float groundY)
@@ -758,7 +898,7 @@ namespace SporeSlop.Player
                 return from;
 
             float bottomOffset = _controller.center.y - _controller.height * 0.5f;
-            from.y = groundY - bottomOffset;
+            from.y = groundY - bottomOffset + _controller.skinWidth;
             return from;
         }
 

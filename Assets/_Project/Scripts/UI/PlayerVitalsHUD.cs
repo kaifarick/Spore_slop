@@ -65,7 +65,8 @@ namespace SporeSlop.UI
             }
         }
 
-        internal bool IsHeavy => _rescue != null && _rescue.IsHeavy;
+        internal bool RescueEnabled => _rescue != null && _rescue.isActiveAndEnabled;
+        internal bool IsHeavy => RescueEnabled && _rescue.IsHeavy;
         internal void ToggleHeavy() => _toggleHeavy?.Invoke();
 
         public void AdjustSatiety(float amount)
@@ -112,7 +113,7 @@ namespace SporeSlop.UI
         {
             if (ledgeHint == null)
                 return;
-            string text = _rescue == null ? null : _rescue.Phase switch
+            string text = !RescueEnabled ? _mutationHint?.Invoke() : _rescue.Phase switch
             {
                 LedgePhase.Teetering => "Шаг назад или прыжок!",
                 LedgePhase.Slipping or LedgePhase.Hanging => "Зови на помощь!",

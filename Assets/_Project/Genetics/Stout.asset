@@ -13,6 +13,10 @@ MonoBehaviour:
   m_Name: Stout
   m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.Player.CreatureForm
   id: stout
+  headCenter: {x: 0, y: 0.124, z: 0.092}
+  headHalfSize: {x: 0.475, y: 0.262, z: 0.310}
+  headRounding: 0.166
+  stopSink: 0.065
   displayName: "\u041A\u0440\u0435\u043F\u044B\u0448"
   portrait: {fileID: 2800000, guid: 8cde604c00e5844d3967750ec8094674, type: 3}
   source: {fileID: -8432475432374067742, guid: f203cff092224f76be5330b308f929d3, type: 3}
@@ -61,4 +65,14 @@ MonoBehaviour:
   - trait: {fileID: 11400000, guid: cb0b28fda633043eb8929d0c8991c71a, type: 2}
     shapes: []
     sockets: []
+    strength: 1
+  - trait: {fileID: 11400000, guid: 7b13cc88f13c488bbd32add9aaff2ace, type: 2}
+    shapes: []
+    sockets:
+    - cheeks
+    strength: 1
+  - trait: {fileID: 11400000, guid: 0ad4a9eb0f76426b927a8642a480a913, type: 2}
+    shapes: []
+    sockets:
+    - spring
     strength: 1

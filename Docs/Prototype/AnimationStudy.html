@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Можно ли узнать Плюха по шагу? · Исследование движения</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#143b3a;--muted:#43645f;--line:#c3d1c9;--teal:#165954;--paper:#f8f6ef;--sand:#fbdb93}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.53 system-ui,sans-serif}
+main{width:min(1160px,92%);margin:38px auto 70px}
+p,h1,h2,h3,figure{margin:0}
+h1,h2,h3{line-height:1.13;letter-spacing:-.036em;text-wrap:balance}
+h1{font-size:clamp(34px,4.55vw,62px);margin:9px 0 15px}
+h2{font-size:clamp(26px,3vw,38px);margin-bottom:18px}
+h3{font-size:23px;margin:10px 0}
+header p{font-size:clamp(17px,1.5vw,21px);max-width:83ch}
+header,section{margin-bottom:42px}
+.kicker,small{font-size:13px;font-weight:700;letter-spacing:.085em;text-transform:uppercase;color:var(--muted)}
+.review{display:grid;grid-template-columns:1.85fr 1fr;gap:26px;align-items:start}
+video{width:100%;display:block;aspect-ratio:16/9;border-radius:14px;background:#102d2c;object-fit:contain}
+button,a{color:inherit}a{text-underline-offset:.18em;text-decoration-color:#739993}
+button{font:inherit;font-weight:560;font-size:15px;cursor:pointer;padding:7px 12px;border:1px solid #91ada6;background:transparent;border-radius:8px}
+button[aria-pressed=true],button:hover{background:var(--teal);color:white;border-color:var(--teal)}
+button:focus-visible,a:focus-visible{outline:3px solid #c76228;outline-offset:3px}
+.tools,nav{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0;align-items:center}
+nav{margin:0 0 21px}
+.tools{font-size:14px;color:var(--muted)}
+.tools a{margin-left:auto}
+#meter{font-variant-numeric:tabular-nums;min-width:5.2em}
+#caption{min-height:8em}
+#cue{border-left:4px solid #e8ab41;padding-left:14px;margin:16px 0 0}
+.note,footer{font-size:15px;color:var(--muted)}
+section+section,footer{border-top:1px solid var(--line);padding-top:27px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:20px 0}
+.pair article{background:#e2eee8;border-radius:12px;padding:17px 21px 22px}
+.pair article+article{background:#ece8f4}
+.pair p+p,li+li{margin-top:11px}
+.pair b{font-weight:680}
+.row{display:grid;grid-template-columns:1fr 2.3fr 2.3fr;gap:18px;padding:15px 0;border-top:1px solid var(--line)}
+.row b{font-size:18px}
+ol,ul{margin:12px 0;padding-left:1.35em}
+li{max-width:96ch}li::marker{font-weight:700;color:var(--teal)}
+code{font-size:.91em;overflow-wrap:anywhere}
+.wide{max-width:91ch}
+aside{margin-top:20px;padding:18px 22px;background:#f8eaca;border-radius:12px}
+summary{cursor:pointer;font-size:19px;font-weight:670}details{margin-top:18px}
+@media(max-width:850px){.review{grid-template-columns:1fr;gap:4px}#caption{min-height:0}nav{margin-top:8px}}
+@media(max-width:650px){main{margin:24px auto}body{font-size:16px}.pair,.row{grid-template-columns:1fr;gap:9px}button{font-size:14px;padding:7px 10px}.tools a{margin-left:0}section,header{margin-bottom:29px}}
+@media print{body{background:white}main{width:100%}button,nav,.tools{display:none}.review{display:block}video{width:55%}article,.row,li{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="kicker">Соляная бухта · Исследование до обновления</div>
+<p><a href="PlyukhStride.html">Новые циклы Плюха и сравнение с исходной версией →</a></p>
+<h1>Можно ли узнать Плюха по шагу?</h1>
+<p>Пусть Длинноморд ведёт движение носом, а Крепыш переносит вес всем корпусом. Когда любой из них просит пас, напарник должен сразу узнать знакомый жест. Для первой пробы хватит двух манер движения на общем скелете.</p>
+</header>
+<section aria-label="Разбор записей">
+<div class="review">
+<figure>
+<video id="film" controls muted playsinline preload="auto" poster="Art/Trio/Pass.jpg" src="Art/Trio/Camera.mp4" aria-label="Записи проверки Плюхов в Unity"></video>
+<div class="tools">
+<button id="restart">К отметке</button>
+<button id="slower" aria-pressed="false">Замедлить ×0,5</button>
+<button id="back" aria-label="Назад на одну десятую секунды">−0,1 с</button>
+<button id="forth" aria-label="Вперёд на одну десятую секунды">+0,1 с</button>
+<output id="meter" aria-live="off"></output>
+<a id="raw" href="Art/Trio/Camera.mp4">Открыть MP4</a>
+</div>
+<figcaption class="note">Здесь только существующие записи из Unity. Кнопки ставят видео на паузу в выбранный момент. Нажми ▶ в плеере, чтобы увидеть движение.</figcaption>
+</figure>
+<div>
+<nav aria-label="Моменты для сравнения">
+<button data-clip="Art/Trio/Camera.mp4" data-at="5.6" aria-pressed="true">Разбег</button>
+<button data-clip="Art/Trio/Camera.mp4" data-at="6.1">В воздухе</button>
+<button data-clip="Art/Trio/Camera.mp4" data-at="6.65">Посадка</button>
+<button data-clip="Art/Trio/Camera.mp4" data-at="2.4">Пас</button>
+<button data-clip="Art/Trio/Trio.mp4" data-at="28.8">Родство</button>
+<button data-clip="Art/Trio/Trio.mp4" data-at="35.6">Два Длинноморда</button>
+<button data-clip="Art/Camera/Run.mp4" data-at="13">Вдали</button>
+</nav>
+<div id="caption" aria-live="polite">
+<small id="source">Камера игрока · 5,60 с</small>
+<h3 id="title">Три силуэта, похожие локти</h3>
+<p id="seen">Крепыш слева, Длинноморд в центре, Плюх справа. На разбеге все трое разводят локти и наклоняются вперёд. Со спины легко увидеть плечи и спину, морды скрыты.</p>
+<p id="cue">Главная проба — дать каждому свой способ переносить вес. Сохранить одинаковую дистанцию шага при одинаковом теле и вводе.</p>
+</div>
+</div>
+</div>
+<aside><strong>Ограничение сравнения.</strong> У троицы разные мутации. В этом прогоне Плюх, Длинноморд и Крепыш прыгнули примерно на 1,20, 1,79 и 0,77 м. Это эффект генов. Запись показывает, что видно игроку, и не позволяет отделить влияние модели от влияния генов. <a href="Testing.md#mixed-forms-in-co-op">Условия прогона</a>.</aside>
+</section>
+<section>
+<div class="kicker">01 · Постановка</div>
+<h2>Одна остановка, два характера</h2>
+<p class="wide">Оба одновременно подбегают к гнезду и замечают товарища. Важно, какая часть тела первой закончит движение. Пауза должна читаться даже со спины. Невозмутимое выражение морды сохраняем.</p>
+<div class="pair">
+<article>
+<small>04 · Длинноморд</small>
+<h3>Сначала нос, за ним плечи</h3>
+<p><b>В движении.</b> Голова слегка тянется вперёд. Таз меньше ходит в стороны, грудная клетка сильнее поворачивается навстречу шагу. Шея сглаживает движение, морда не дёргается влево-вправо.</p>
+<p><b>На остановке.</b> Стопы уже встали, а нос ещё чуть подаётся вперёд и мягко возвращается. Заметив партнёра, Длинноморд ненадолго вытягивает шею. Кисти остаются внизу.</p>
+<p><b>Проверить.</b> При большой голове запаздывание легко принять за клевок от усталости. Сначала ослабить кивок, сохранив движение вперёд.</p>
+</article>
+<article>
+<small>05 · Крепыш</small>
+<h3>Сначала опора, за ней корпус</h3>
+<p><b>В движении.</b> Яснее переносит таз над опорной ногой. Грудь и плечи поворачиваются почти вместе. Голова держит горизонт. Ноги проходят то же расстояние за то же время.</p>
+<p><b>На остановке.</b> Собирается над одной лапой, плечи коротко оседают и замирают. Через паузу переводит взгляд на партнёра, слегка довернув весь корпус.</p>
+<p><b>Проверить.</b> Брюхо уже снижает таз. Сохранить для мутации глубокое проседание и широкий шаг. Обычный Крепыш не должен казаться медленным или постоянно уставшим.</p>
+</article>
+</div>
+<div class="row"><b>03 · Плюх</b><span>Оставить нынешнюю упругую походку для сравнения. При остановке грудь останавливается первой, голова делает один маленький кивок.</span><span>Если добавим этот акцент позднее, проверим, не выглядит ли он повторным приземлением. Пока Плюх служит контрольным вариантом.</span></div>
+<div class="row"><b>01 · Охристый</b><span>Спокойный, размеренный перекат. В ожидании переминается с лапы на лапу и ненадолго приподнимает одну пятку.</span><span>Использовать существующий перенос веса в покое. Сохранить чистый силуэт кистей, когда начинается жест паса.</span></div>
+<div class="row"><b>02 · Гребник</b><span>Чуть раньше приподнимает грудь при смене направления. Гребень подчёркивает наклон, хвост догоняет поворот, когда он есть.</span><span>Проверить без плавников и с ними. Не добавлять постоянное движение хвоста особи, у которой он ещё не появился.</span></div>
+</section>
+<section>
+<div class="kicker">02 · Основания</div>
+<h2>Что говорят исследования и разработчики</h2>
+<ul>
+<li>В опытах <a href="https://pubmed.ncbi.nlm.nih.gov/17557594/">Westhoff и Troje</a> наблюдатели учились узнавать людей по движущимся точкам при одинаковом размере, пропорциях и частоте шага. После выравнивания амплитуд узнавание заметно ухудшилось. Для первой пробы стоит менять размах плеч и таза при сохранении частоты шага.</li>
+<li><a href="https://la.disneyresearch.com/wp-content/uploads/Evaluating-the-Distinctiveness-and-Attractiveness-of-Human-Motions-on-Realistic-Virtual-Bodies-Paper.pdf">Hoyet и соавторы</a> перенесли движения 30 человек на виртуальные тела. Узнаваемость при одном типе движения плохо предсказывала узнаваемость при другом. Ходьбу, трусцу и спринт проверяем отдельно. Усиление различий само по себе не гарантирует, что персонажи понравятся.</li>
+<li>В <a href="https://www.cs.ucdavis.edu/~neff/papers/PERFORM_TOG.pdf">PERFORM</a> исследователи изменяли выразительность исходного движения параметрами и проверяли восприятие на разных моделях. Это основание попробовать несколько управляемых правок до производства новых клипов. Исследования человеческой походки не устанавливают идеальную пластику вымышленных существ.</li>
+<li>В <a href="https://doi.org/10.1145/1360612.1360626">Spore</a> авторы задавали смысл движения, чтобы переносить его между телами разного строения. У нас задача проще благодаря общему скелету. Для паса обязательны встреча ладоней с предметом и момент отпускания, свобода остаётся в движении плеч до и после контакта.</li>
+<li><a href="https://www.leagueoflegends.com/en-au/news/dev/clarity-in-league/">Riot описывает</a> походку как дополнение к силуэту. При <a href="https://www.leagueoflegends.com/en-us/news/dev/dev-scouting-out-teemo/">обновлении Teemo</a> команда переиспользовала общую анимацию между обликами и отдельно обрабатывала особые движения. Это производственный пример. Для нас мерой успеха будет читаемость напарника на дистанции.</li>
+</ul>
+</section>
+<section>
+<div class="kicker">03 · Разбор проекта</div>
+<h2>Что даёт общий скелет</h2>
+<p class="wide">Все пять основ используют 65 костей. Уже есть общие клипы, перенос веса, реакция на партнёра, усталость и поправки от мутаций. Отдельная манера для каждой основы пока не задаётся. Один и тот же потомок сможет узнаваемо вести носом как Длинноморд и компенсировать тяжёлое брюхо, доставшееся от Крепыша.</p>
+<div class="pair">
+<article><small>Уже работает</small><h3>Гены меняют движение</h3><p>В <a href="Testing.md">записанной проверке семи скелетов</a> брюхо опускало таз до 6,4 см, плавники поднимали свободную стопу дополнительно до 6,6 см. Расхождение в пути персонажей оставалось в пределах 3 мм. Это прежние измерения, они не проверяют предложенные походки.</p></article>
+<article><small>Риск для новой походки</small><h3>На бегу разница ослабевает</h3><p>В <a href="../../Assets/_Project/Scripts/Player/PlyukhGait.cs">PlyukhGait</a> множитель дополнительного движения шага равен 1 при скорости модели до 2 м/с, 0,69 при 4 м/с и 0,38 от 6 м/с. Так устроена одна добавка к позе. Это не амплитуда всей анимации. Сначала посмотреть на грудь и плечи при 4 м/с.</p></article>
+</div>
+<details open>
+<summary>Какие движения обновлять и в каком порядке</summary>
+<ol>
+<li><b>Проба на суше.</b> Сравнить общий вариант с двумя профилями на свободной ходьбе, беге и остановке. Начать с амплитуды таза, встречного поворота груди и того, как быстро голова догоняет корпус. Затем по одному добавить жест ожидания. Профиль выбирается вместе с основой. Вводить новый наследуемый признак для этой проверки не требуется.</li>
+<li><b>Прыжок после проверки походки.</b> В воздухе у всех хорошо читаются раскрытые руки. Проверить, хватит ли одного различия при возврате в стойку. У Длинноморда шея выравнивается последней, Крепыш коротко осаживает плечи. Момент отрыва, траектория и касание остаются прежними.</li>
+<li><b>Общие сигналы для всей стаи.</b> Сохранить запрос паса, ловлю, отпускание предмета, спасение, потерю равновесия и вставание. Усталость, удар и мутация должны перебивать декоративные жесты. Для двух одинаковых основ оставить имеющееся различие фаз ожидания и влияние генов.</li>
+</ol>
+</details>
+<details>
+<summary>Как проверить идею без пяти контроллеров</summary>
+<p>При выборе основы <a href="../../Assets/_Project/Scripts/Player/PlyukhAppearance.cs">PlyukhAppearance.BindForm</a> уже связывает сетку и плечи с профилем <a href="../../Assets/_Project/Scripts/Player/CreatureForm.cs">CreatureForm</a>. В будущем там же можно выбрать параметры пластики для <a href="../../Assets/_Project/Scripts/Player/PlyukhGait.cs">PlyukhGait</a> и <a href="../../Assets/_Project/Scripts/Player/PlyukhIdle.cs">PlyukhIdle</a>. При смене формы сбрасывать остаточный наклон. Для одинакового вида на клиентах достаточно существующего ID основы при одинаковой версии настроек. Синхронизацию костей для этого добавлять незачем.</p>
+<p>Сохранить приоритет <a href="../../Assets/_Project/Scripts/Player/PlyukhMutationPose.cs">мутаций</a>, <a href="../../Assets/_Project/Scripts/Player/LocomotionBalance.cs">опоры и посадки</a>, <a href="../../Assets/_Project/Scripts/Player/CarryHandIK.cs">контакта кистей</a>. В воздухе у баланса собственная ветка расчёта. Изменения наземного шага не обновят полёт сами по себе.</p>
+<p>Если нужен отдельный задумчивый жест, который не получается сделать параметрами, попробовать один клип. В Unity <a href="https://docs.unity3d.com/6000.3/Documentation/Manual/AnimatorOverrideController.html">Animator Override Controller</a> допускает замену клипов с общей логикой. У нас длительности зашиты в <a href="../../Assets/_Project/Scripts/Player/PlayerAnimation.cs">PlayerAnimation</a>. При замене ходьбы или бега понадобятся проверка темпа и <a href="https://docs.unity3d.com/6000.3/Documentation/Manual/class-BlendTree.html">совпадение фаз опоры</a>. Сравнить время анимации на четырёх персонажах и выделения памяти до и после. Стоимость новых вариантов пока не измерялась.</p>
+</details>
+</section>
+<section>
+<div class="kicker">04 · Следующий эксперимент</div>
+<h2>Как отличить походку от внешности</h2>
+<ol>
+<li><b>Убрать подсказки.</b> В будущей пробе <a href="../../Assets/_Project/Scenes/PlyukhDebug.unity">PlyukhDebug</a> показать две манеры на одной нейтральной модели без мутаций. Одинаковые камера, скорость, размер и свет. Сначала два примера для знакомства. Затем перемешать новые фрагменты с другого ракурса и попросить сопоставить их с примерами. Серый силуэт разных моделей всё равно выдавал бы форму тела.</li>
+<li><b>Проверить естественность.</b> На каждой настоящей модели сравнить старую и предложенную версии в случайном порядке. Снять со спины и в три четверти при 1,7, 4 и 7 м/с. Остановиться на семь секунд возле партнёра. До подсказок спросить, что показалось характерным, кто выглядит быстрее или устал и почему.</li>
+<li><b>Добавить гены.</b> Повторить с большим животом, длинными руками и сочетанием коротких ног с большой головой. Проверить двух Длинномордов с разными признаками. В паре попросить определить, кто готов принять пас. Отдельно записать ошибки, когда декоративный жест приняли за сигнал.</li>
+<li><b>Решить, расширять ли.</b> Считать верные сопоставления по каждому типу движения отдельно. В выборе из двух вероятность угадать равна 50%. Для пилота ищем повторяемую разницу на нескольких людях и сохранение узнаваемости паса. Если видна лишь разница в паузах, оставить особые жесты ожидания. Если чтение паса ухудшилось, раньше убирать движение плеч. Оценки ещё не собраны.</li>
+</ol>
+<p class="note">Перед переносом в игру понадобятся <a href="../../Assets/_Project/Tests/PlayMode/CharacterMovementTests.cs">проверки контакта стоп, ладоней, посадки и восстановления</a> и повтор на двух клиентах. В рамках исследования поведение проекта не менялось.</p>
+</section>
+<footer>Материалы проекта · <a href="Movement.md">Движение</a> · <a href="BodyForms.md">Основы и наследование</a> · <a href="Art/Trio/index.html">Полная запись троицы</a> · <a href="Art/Camera/index.html">Камера в забеге</a> · <a href="Art/Family/index.html">Шесть поколений</a></footer>
+</main>
+<script>
+const film = document.querySelector('#film');
+const chapters = Array.from(document.querySelectorAll('button[data-at]'));
+const notes = [
+  ['Камера игрока', document.querySelector('#title').textContent, document.querySelector('#seen').textContent, document.querySelector('#cue').textContent],
+  ['Камера игрока', 'Общий жест прыжка', 'В воздухе все трое широко разводят руки. На этом фоне уже хорошо заметна разная высота прыжка.', 'Оставить общий жест для первого теста. Проверить, нужен ли дополнительный акцент после касания земли.'],
+  ['Камера игрока', 'Кто уже стоит на земле?', 'Крепыш уже опустил руки. Плюх выпрямляется, а Длинноморд ещё сильно наклонён и держит руки в стороны. Пройди от 6,30 до 6,95 с по шагам.', 'Сравнивать возврат в стойку от собственного момента касания каждой особи. Общий старт не означает одновременную посадку.'],
+  ['Камера игрока', 'Кисти видны на расстоянии', 'Длинноморд держит плод перед собой. У Плюха на переднем плане руки опущены. Через несколько мгновений плод вернётся к нему.', 'Как только игрок подаёт сигнал, уводить индивидуальный жест плеч. Иначе партнёр может бросить раньше времени.'],
+  ['Трое в бухте', 'Похожи, но с разными признаками', 'В центре и справа два Длинноморда. У среднего крупные жабры и плавники, у правого заметнее живот. Они смотрят в разные стороны.', 'Семейное сходство можно передать одной манерой вести голову. Пусть живот меняет работу корпуса у правого. Не синхронизировать их паузы.'],
+  ['Трое в бухте', 'Одна основа, разная нагрузка', 'У левого Длинноморда живот выступает вперёд. Правый держит плод. Кисти и силуэт предмета сразу показывают, кому достался пас.', 'В таком кадре лишняя амплитуда груди может мешать контакту. Проверить смену держателя и возврат к свободной походке.'],
+  ['Забег', 'Что видно за поворотом', 'Спина своего Плюха крупная. На дистанции у Крепыша ещё читаются широкая голова и плечи, а кисти уже занимают мало места в кадре.', 'Сначала проверить движение крупных частей тела. Моргание и детали пальцев оценивать вблизи, когда стая останавливается.']
+];
+let selected = 0;
+const slow = document.querySelector('#slower');
+const rate = () => slow.getAttribute('aria-pressed') === 'true' ? 0.5 : 1;
+function seek(time) {
+  film.pause();
+  film.playbackRate = rate();
+  film.currentTime = Math.max(0, Math.min(time, film.duration));
+}
+function mark() {
+  if (film.readyState >= 1) seek(Number(chapters[selected].dataset.at));
+}
+function choose(i) {
+  selected = i;
+  const {clip, at} = chapters[i].dataset;
+  chapters.forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
+  const [name, title, seen, cue] = notes[i];
+  document.querySelector('#source').textContent = name + ' · ' + Number(at).toFixed(2).replace('.', ',') + ' с';
+  document.querySelector('#title').textContent = title;
+  document.querySelector('#seen').textContent = seen;
+  document.querySelector('#cue').textContent = cue;
+  document.querySelector('#raw').href = clip;
+  film.pause();
+  if (film.getAttribute('src') !== clip) {
+    film.removeAttribute('poster');
+    film.src = clip;
+  } else mark();
+}
+chapters.forEach((b,i) => b.onclick = () => choose(i));
+film.onloadedmetadata = mark;
+film.ontimeupdate = () => document.querySelector('#meter').textContent = film.currentTime.toFixed(2).replace('.', ',') + ' с';
+document.querySelector('#restart').onclick = mark;
+document.querySelector('#back').onclick = () => { if (film.readyState) seek(film.currentTime - 0.1); };
+document.querySelector('#forth').onclick = () => { if (film.readyState) seek(film.currentTime + 0.1); };
+slow.onclick = () => {
+  slow.setAttribute('aria-pressed', String(rate() === 1));
+  film.playbackRate = rate();
+};
+choose(0);
+</script>
+</body>
+</html>

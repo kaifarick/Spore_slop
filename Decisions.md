@@ -275,6 +275,8 @@ The host guides both controllers through the pull. This briefly limits steering 
 
 **Owner direction, 2026-12-22 · deferred for research.** Pause further work on automatic ledge grabs and teammate pulls. Keep the existing experiment available. First find an activity that people want to repeat together, then study whether either part earns its place in that activity. Compare the current rescue, a simpler assist and an ordinary fall. Remove unnecessary steps or retire the mechanic if it adds no meaningful decisions or memorable cooperation. Preserve ordinary movement, object pickup and passing. Revisit before making a route depend on rescue. [Review plan](Docs/Prototype/CoreLoop.md#судьба-спасения) · [Roadmap](Docs/Prototype/Roadmap.md#first-playable-outing--iteration-order)
 
+**Owner decision, 2026-12-23 · disabled, source retained.** Supersedes the instruction to leave the experiment available in normal play. Turn off `LedgeRescue` on the shared Player prefab. The current outing is traversable without a pull. A shove still causes the usual stagger and can lead to a fall. It no longer forces a grip, a cargo drop or a wait for another player. Normal fall, ragdoll and respawn rules still apply. Keep the implementation and opt-in fixtures for comparison. When the group activity is settled, decide whether to resume the experiment. **If development stops, remove its code and integrations** using the [R02 cleanup task](Docs/Prototype/Roadmap.md#first-playable-outing--iteration-order).
+
 ## ADR-022 — Partial ragdoll on each displayed character
 
 **Playtest experiment, 2026-12-15.** The playing host still resolves contact and movement. Each peer simulates the spine, neck, upper arms, forearms and shins from its displayed pose. Endpoint velocities, gravity, damped springs, fixed segment lengths and angular limits produce follow-through on impact. Static scenery can deflect free limbs. A single weight on the shared rig controls the blend.
@@ -436,3 +438,21 @@ This replaces the faceted character shape preference in [ADR-023](#adr-023--face
 **Accepted temporarily, 2026-12-22.** The owner wants repeated clean tests without deleting profiles. NetworkPlayer defaults to an in-memory character and family. The five founder choices are available before hosting or joining. On death only the affected player chooses again. If the last living body dies before anyone returns, the host resets the outing and gives everyone a fresh choice on the same connection. Anyone can confirm first. Voluntary rebirth remains a separate transition.
 
 This suspends cross-session loading and saving from [ADR-030](#adr-030--characters-and-lineage-across-sessions) for these tests. It also defers automatic founder replacement until confirmation. Every profile already on disk stays intact. A group using this mode cannot test long-term aging across sessions. Use the explicit persistent mode on all peers for those tests. Revisit before a longitudinal family playtest or release. [Checks](Docs/Prototype/Testing.md#fresh-runs-and-mutation-lab)
+
+## ADR-046 — Three selectable forms
+
+**Accepted temporarily, 2026-12-23.** After comparing the forms in PlyukhDebug, the owner chose the minimalist family for play. Offer Plyukh, Longsnout and Stout in that order on keys 1–3. This updates the five choices in ADR-044 and ADR-045. The narrower selection keeps silhouettes comparable while the team evaluates motion.
+
+Mark Ochre and Grebnik as archived in their CreatureForm assets. Keep both models, portraits, modules and stable IDs so an existing family still loads. A living creature can pass its form to a child as in ADR-041. Only new founder choices and the local preview use the shorter list. Revisit when comparing another family of silhouettes. Keep all peers on the same roster because the post-death menu sends a choice index.
+
+## ADR-047 — Evolutionary sandbox and local goals
+
+**Accepted direction, 2026-12-23.** The owner chose a cooperative evolutionary sandbox. Players experiment with mutations, each other and the environment. Hunger and gathering give the group reasons to explore, choose a route and try a new use for a trait or a find. Leave a campaign objective open for later. The existing population loss rule in R13 still applies.
+
+A local need can bring friends together, but frequent upkeep can interrupt the experiments they came to try. During the [outing test](Docs/Prototype/CoreLoop.md#зачем-выходить-из-гнезда), note whether a group invents a second use for a find and whether food interrupts that attempt. Revisit the pressure if everyone repeats one supply route or routinely abandons experiments to eat. Specific abilities, resources and timings remain proposals. Keep passive hunger paused until food is playable under [ADR-040](#adr-040--active-aging-and-a-shared-fruit).
+
+## ADR-048 — Sneeze and spring tail trial
+
+**Accepted trial, 2026-12-23.** The owner chose Sneeze and Spring Tail as the first active mutations to implement and test together and through inheritance. Each is a separate dominant binary locus on every form. One active copy grants the action. A second improves transmission only. Conception samples the two independently and fixes the result in the private egg with the other traits.
+
+For the trial give one copy on demand through F2 in a fresh run or select the actions in PlyukhDebug. This keeps both actions available for comparing a pair with a single descendant without changing the existing spore pool or granting genes to persistent characters. The spring launches a loose item or helps a teammate who initiates a jump. Test a joint pass, then let players choose their next activity. Revisit acquisition, timing and controls after the [pair trial](Docs/Prototype/ActiveMutations.md). Sail and other actions remain proposals.

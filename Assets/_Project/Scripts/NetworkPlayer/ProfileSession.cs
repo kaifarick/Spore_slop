@@ -37,7 +37,7 @@ namespace SporeSlop.NetworkPlay
         {
             string model = owner == NetworkManager.ServerClientId ? NextFounder :
                 payload == null ? null : Encoding.UTF8.GetString(payload);
-            if (!_rules.Supports(model)) return false;
+            if (!Array.Exists(Forms, form => form.id == model)) return false;
             _founders[owner] = model;
             return true;
         }
@@ -61,7 +61,8 @@ namespace SporeSlop.NetworkPlay
             Persistent = persist;
             _network = network;
             _session = session;
-            Forms = prefab.Forms;
+            Forms = prefab.AppearanceRig.SelectableForms();
+            if (Forms.Length == 0) throw new InvalidOperationException("At least one founder form must be selectable.");
             _rules = prefab.CreateRules();
             var args = Environment.GetCommandLineArgs();
             int index = Array.IndexOf(args, "-plyukhSlot") + 1;
@@ -73,7 +74,7 @@ namespace SporeSlop.NetworkPlay
                 {
                     if (persist) _file = new CreatureProfileFile(DirectoryFor(Number));
                     Local = _file?.Load(data => CreatureProfile.Decode(data, _rules)) ?? new CreatureProfile();
-                    SelectFounder(Array.FindIndex(Forms, f => f.id == (Local.Active?.ModelId ?? CreatureRecord.DefaultModel)));
+                    SelectFounder(Math.Max(0, Array.FindIndex(Forms, f => f.id == Local.Active?.ModelId)));
                     if (_file?.Recovered == true) Notice = "Профиль восстановлен из резервной копии";
                 }
                 catch (Exception e) when (ProfileError(e))

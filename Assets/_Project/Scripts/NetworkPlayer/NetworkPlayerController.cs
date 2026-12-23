@@ -108,7 +108,7 @@ namespace SporeSlop.NetworkPlay
         void LateUpdate()
         {
             _preview?.RestoreGait();
-            if (!IsSpawned)
+            if (!IsSpawned || !_rescue.isActiveAndEnabled)
                 return;
             if (IsServer)
             {
@@ -137,7 +137,7 @@ namespace SporeSlop.NetworkPlay
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         public void ToggleHeavyRpc()
         {
-            if (_rescue.Phase != LedgePhase.Free)
+            if (!_rescue.isActiveAndEnabled || _rescue.Phase != LedgePhase.Free)
                 return;
             _rescue.IsHeavy = !_rescue.IsHeavy;
         }

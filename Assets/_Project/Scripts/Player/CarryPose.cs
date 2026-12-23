@@ -11,16 +11,17 @@ namespace SporeSlop.Player
         [SerializeField, Range(0f, 0.45f)] float squatDepth = 0.375f;
         [SerializeField, Range(0f, 0.12f)] float carrySway = 0.055f;
 
-        Transform _anchor;
+        Transform _anchor, _thrownVisual;
+        public Transform FollowThrough => _throwing && Time.time - _time < .42f ? _thrownVisual : null;
         Vector3 _start, _localStart, _release;
         Quaternion _startRotation, _handFrame;
         float _time, _load, _low, _sway, _lag, _bounce;
-        float _reach, _lift, _settle, _push;
+        float _reach, _lift, _settle, _push, _drive, _releaseSide;
         bool _carrying, _throwing;
 
         public Vector3 Center { get; private set; }
         public Quaternion Rotation { get; private set; }
-        public float ThrowWeight => _throwing ? 1f - Ease(Time.time - _time, 0.14f, 0.35f) : 0f;
+        public float ThrowWeight => _throwing ? 1f - Ease(Time.time - _time, .115f, .415f) : 0f;
         public bool Active => _carrying || ThrowWeight > 0f;
         public float Reach => Active ? _reach * (1f - _push) : 0f;
         public int SampleFrame { get; private set; } = -1;
@@ -33,6 +34,7 @@ namespace SporeSlop.Player
             _anchor = anchor;
             _carrying = true;
             _throwing = false;
+            _thrownVisual = null;
             _time = Time.time - (settled ? reachSeconds + liftSeconds + 1f : 0f);
             _start = Center = start;
             _localStart = anchor.InverseTransformPoint(start);
@@ -40,17 +42,19 @@ namespace SporeSlop.Player
             _handFrame = anchor.rotation;
             _load = Mathf.Clamp01(Mathf.Sqrt(mass) * 0.55f);
             _low = Mathf.InverseLerp(0.32f, 1.04f, anchor.position.y - start.y);
-            _sway = _lag = _bounce = _reach = _settle = _push = 0f;
+            _sway = _lag = _bounce = _reach = _settle = _push = _drive = 0f;
             _lift = settled ? 1f : 0f;
         }
 
-        public void Release(bool thrown)
+        public void Release(bool thrown, Transform visual = null)
         {
             _throwing = thrown && _carrying && _anchor != null;
+            _thrownVisual = _throwing ? visual : null;
             if (_throwing)
                 _release = _anchor.InverseTransformPoint(Center);
             _carrying = false;
-            _push = 0f;
+            _push = _drive = 0f;
+            _releaseSide = _sway > 0f ? 1f : -1f;
             _time = Time.time;
         }
 
@@ -61,8 +65,11 @@ namespace SporeSlop.Player
             {
                 if (ThrowWeight > 0f)
                 {
-                    _push = Ease(t, 0f, 0.11f);
-                    Vector3 push = new Vector3(0f, -0.015f, 0.34f);
+                    // Release physics is immediate. The palms lead, then the shoulders and
+                    // pelvis follow. A heavier load carries the body farther over the step.
+                    _push = Ease(t, 0f, .085f);
+                    _drive = Ease(t, .01f, .135f) * (1f - Ease(t, .15f, .405f)) * (.6f + .4f * _load);
+                    Vector3 push = new Vector3(0f, -.015f, .34f);
                     Center = _anchor.TransformPoint(Vector3.Lerp(_release, push, _push));
                     _handFrame = _anchor.rotation;
                 }
@@ -101,17 +108,17 @@ namespace SporeSlop.Player
 
         public void ApplyBody(Animator rig)
         {
-            float push = ThrowWeight * _push;
             float brace = (1f - _push) * _lift * _load;
             float reach = Reach;
             float settle = _settle * (1f - _push);
-            float down = squatDepth * reach + 0.055f * brace + 0.069f * settle + 0.045f * push;
-            float back = -0.02f * reach + 0.025f * brace - 0.11f * push;
+            float down = squatDepth * reach + 0.055f * brace + 0.069f * settle + 0.07f * _drive;
+            float back = -0.02f * reach + 0.025f * brace - .155f * _drive;
             var root = rig.transform;
-            rig.bodyPosition -= root.TransformVector(new Vector3(0.038f * _sway * brace, down, back));
-            float pitch = 55f * reach + 7f * settle + 23f * push;
+            rig.bodyPosition -= root.TransformVector(new Vector3(0.038f * _sway * brace - .04f * _releaseSide * _drive, down, back));
+            float pitch = 55f * reach + 7f * settle + 34f * _drive;
             rig.bodyRotation = Quaternion.AngleAxis(pitch, root.right) *
-                Quaternion.AngleAxis(5f * _sway * brace, root.forward) * rig.bodyRotation;
+                Quaternion.AngleAxis(-10f * _releaseSide * _drive, root.up) *
+                Quaternion.AngleAxis(5f * _sway * brace - 4f * _releaseSide * _drive, root.forward) * rig.bodyRotation;
         }
 
         public Vector3 Wrist(float side)
@@ -119,6 +126,14 @@ namespace SporeSlop.Player
             float reach = Reach;
             float spread = 0.335f + 0.095f * reach * (1f - reach) + 0.095f * _push * ThrowWeight;
             Vector3 grip = new Vector3(side * spread, -0.06f + 0.18f * reach, -0.13f);
+            if (_throwing)
+            {
+                // One paw opens and comes back first. Blend both into the live arm swing.
+                float lead = side * _releaseSide;
+                float recover = Ease(Time.time - _time, .135f + .035f * lead, .345f + .035f * lead);
+                grip.y -= .35f * recover;
+                grip.z += .06f * lead * _drive - .46f * recover;
+            }
             return Center + _handFrame * grip;
         }
     }

@@ -33,32 +33,31 @@ namespace SporeSlop.Player
             public Quaternion localRotation;
         }
 
-        struct WorldBonePose
-        {
-            public Transform bone;
-            public Vector3 position;
-            public Quaternion rotation;
-        }
-
         BonePose[] _capturedPose = System.Array.Empty<BonePose>();
-        WorldBonePose[] _worldPose = System.Array.Empty<WorldBonePose>();
+        Pose _fallenHips;
         float _poseBlend;
         float _poseBlendDuration = 0.4f;
 
-        static readonly HumanBodyBones[] GroundProbeBones =
+        // Approximate contact surfaces on the common rig. An ankle or a wrist lies above its sole or palm.
+        // LastBone marks torso probes that only seat the clip. Process limbs from the joint to the tip.
+        internal static readonly (HumanBodyBones bone, float clearance, HumanBodyBones pivot)[] GroundProbeBones =
         {
-            HumanBodyBones.Hips,
-            HumanBodyBones.Spine,
-            HumanBodyBones.Chest,
-            HumanBodyBones.Head,
-            HumanBodyBones.LeftFoot,
-            HumanBodyBones.RightFoot,
-            HumanBodyBones.LeftHand,
-            HumanBodyBones.RightHand,
-            HumanBodyBones.LeftLowerLeg,
-            HumanBodyBones.RightLowerLeg,
-            HumanBodyBones.LeftLowerArm,
-            HumanBodyBones.RightLowerArm
+            (HumanBodyBones.Hips, .09f, HumanBodyBones.LastBone),
+            (HumanBodyBones.Spine, .11f, HumanBodyBones.LastBone),
+            (HumanBodyBones.Chest, .12f, HumanBodyBones.LastBone),
+            (HumanBodyBones.Head, .115f, HumanBodyBones.LastBone),
+            (HumanBodyBones.LeftLowerArm, .047f, HumanBodyBones.LeftUpperArm),
+            (HumanBodyBones.RightLowerArm, .047f, HumanBodyBones.RightUpperArm),
+            (HumanBodyBones.LeftHand, .07f, HumanBodyBones.LeftUpperArm),
+            (HumanBodyBones.RightHand, .07f, HumanBodyBones.RightUpperArm),
+            (HumanBodyBones.LeftMiddleDistal, .025f, HumanBodyBones.LeftUpperArm),
+            (HumanBodyBones.RightMiddleDistal, .025f, HumanBodyBones.RightUpperArm),
+            (HumanBodyBones.LeftLowerLeg, .075f, HumanBodyBones.LeftUpperLeg),
+            (HumanBodyBones.RightLowerLeg, .075f, HumanBodyBones.RightUpperLeg),
+            (HumanBodyBones.LeftFoot, .093f, HumanBodyBones.LeftUpperLeg),
+            (HumanBodyBones.RightFoot, .093f, HumanBodyBones.RightUpperLeg),
+            (HumanBodyBones.LeftToes, .018f, HumanBodyBones.LeftUpperLeg),
+            (HumanBodyBones.RightToes, .018f, HumanBodyBones.RightUpperLeg)
         };
 
         public void EnsureBuilt(Animator animator)
@@ -123,26 +122,7 @@ namespace SporeSlop.Player
             }
         }
 
-        /// <summary>Store humanoid bone world transforms (survives moving the player root).</summary>
-        public void CaptureWorldPose(Animator animator)
-        {
-            _worldPose = BuildWorldPoseList(animator);
-        }
-
-        /// <summary>Write stored world transforms back (parents first — HumanBodyBones order).</summary>
-        public void RestoreWorldPose()
-        {
-            for (int i = 0; i < _worldPose.Length; i++)
-            {
-                WorldBonePose pose = _worldPose[i];
-                if (pose.bone == null)
-                    continue;
-
-                pose.bone.SetPositionAndRotation(pose.position, pose.rotation);
-            }
-        }
-
-        /// <summary>Store humanoid bone locals (call after root is placed and world pose restored).</summary>
+        /// <summary>Only the hips change reference frame when the player root is reseated.</summary>
         public void CapturePose(Animator animator)
         {
             if (animator == null || !animator.isHuman)
@@ -151,11 +131,12 @@ namespace SporeSlop.Player
                 return;
             }
 
+            _fallenHips = new Pose(hips.transform.position, hips.transform.rotation);
             var list = new List<BonePose>(24);
             for (HumanBodyBones boneId = HumanBodyBones.Hips; boneId < HumanBodyBones.LastBone; boneId++)
             {
-                if (boneId >= HumanBodyBones.LeftThumbProximal)
-                    break;
+                if (boneId >= HumanBodyBones.LeftThumbProximal && boneId != HumanBodyBones.UpperChest)
+                    continue;
 
                 Transform bone = animator.GetBoneTransform(boneId);
                 if (bone == null)
@@ -172,7 +153,7 @@ namespace SporeSlop.Player
             _capturedPose = list.ToArray();
         }
 
-        /// <summary>Lowest humanoid probe bone Y, for floor sticking during GettingUp.</summary>
+        /// <summary>Lowest estimated contact point during GettingUp.</summary>
         public bool TryGetLowestBoneY(Animator animator, out float lowestY)
         {
             lowestY = float.MaxValue;
@@ -180,13 +161,14 @@ namespace SporeSlop.Player
                 return false;
 
             bool found = false;
-            for (int i = 0; i < GroundProbeBones.Length; i++)
+            float scale = animator.transform.lossyScale.y;
+            foreach (var probe in GroundProbeBones)
             {
-                Transform bone = animator.GetBoneTransform(GroundProbeBones[i]);
+                Transform bone = animator.GetBoneTransform(probe.bone);
                 if (bone == null)
                     continue;
 
-                float y = bone.position.y;
+                float y = bone.position.y - probe.clearance * scale;
                 if (y < lowestY)
                     lowestY = y;
                 found = true;
@@ -195,34 +177,9 @@ namespace SporeSlop.Player
             return found;
         }
 
-        static WorldBonePose[] BuildWorldPoseList(Animator animator)
-        {
-            if (animator == null || !animator.isHuman)
-                return System.Array.Empty<WorldBonePose>();
-
-            var list = new List<WorldBonePose>(24);
-            for (HumanBodyBones boneId = HumanBodyBones.Hips; boneId < HumanBodyBones.LastBone; boneId++)
-            {
-                if (boneId >= HumanBodyBones.LeftThumbProximal)
-                    break;
-
-                Transform bone = animator.GetBoneTransform(boneId);
-                if (bone == null)
-                    continue;
-
-                list.Add(new WorldBonePose
-                {
-                    bone = bone,
-                    position = bone.position,
-                    rotation = bone.rotation
-                });
-            }
-
-            return list.ToArray();
-        }
-
         public void BeginPoseBlend(float duration)
         {
+            if (_capturedPose.Length == 0) return;
             _poseBlendDuration = Mathf.Max(0.05f, duration);
             _poseBlend = 1f;
             ApplyPoseBlend();
@@ -232,7 +189,6 @@ namespace SporeSlop.Player
         {
             _poseBlend = 0f;
             _capturedPose = System.Array.Empty<BonePose>();
-            _worldPose = System.Array.Empty<WorldBonePose>();
         }
 
         /// <summary>
@@ -251,7 +207,11 @@ namespace SporeSlop.Player
 
         void ApplyPoseBlend()
         {
-            float w = _poseBlend;
+            float w = Mathf.SmoothStep(0f, 1f, _poseBlend);
+            // The clip root follows the floor during the blend. The saved pose stays fixed in world space.
+            Transform parent = hips.transform.parent;
+            _capturedPose[0].localPosition = parent.InverseTransformPoint(_fallenHips.position);
+            _capturedPose[0].localRotation = Quaternion.Inverse(parent.rotation) * _fallenHips.rotation;
             for (int i = 0; i < _capturedPose.Length; i++)
             {
                 BonePose pose = _capturedPose[i];
@@ -310,8 +270,8 @@ namespace SporeSlop.Player
                 CreateCapsulePart(headBone, headEnd, 0.1f, 4f, headParent, built, colliders);
                 // The neck capsule stops at the head pivot. Cover the skull on the same body.
                 var skull = head.gameObject.AddComponent<SphereCollider>();
-                skull.radius = 0.105f;
-                skull.center = head.InverseTransformVector(animator.transform.up * 0.075f);
+                skull.radius = .245f;
+                skull.center = new Vector3(0f, .125f, .055f);
                 colliders.Add(skull);
             }
 

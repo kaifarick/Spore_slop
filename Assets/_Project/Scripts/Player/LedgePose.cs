@@ -181,18 +181,21 @@ namespace SporeSlop.Player
             // the front knee takes the load, or through Release on a lost grip.
             Vector3 toLip = _rescue.Lip - _model.position;
             _bodyOffset += toLip * ((1f - _model.localScale.y) * grip * drop / _rig.humanScale);
-            var foot = kick > 0f ? AvatarIKGoal.LeftFoot : AvatarIKGoal.RightFoot;
-            Aim(foot, _rig.GetIKPosition(foot) + Vector3.up * 0.25f - _model.forward * 0.22f,
-                Mathf.Abs(kick) * 0.85f);
-            if (pull > 0.6f)
-            {
-                // Bring one knee over the lip before extending the trailing leg onto the deck.
-                Vector3 deck = _rescue.Lip + Vector3.up * 0.1f;
-                Aim(AvatarIKGoal.LeftFoot, deck + _model.forward * 0.49f - _model.right * 0.14f,
-                    Ease((pull - 0.6f) / 0.26f));
-                Aim(AvatarIKGoal.RightFoot, deck + _model.forward * 0.24f + _model.right * 0.14f,
-                    Ease((pull - 0.76f) / 0.24f));
-            }
+            // Suspend both feet behind the lip. The forward knee in the jump clip would
+            // otherwise drive the toes into the wall even while the player is stationary.
+            HangFoot(AvatarIKGoal.LeftFoot, -1f, Mathf.Max(0f, kick), drop, pull);
+            HangFoot(AvatarIKGoal.RightFoot, 1f, Mathf.Max(0f, -kick), drop, pull);
+        }
+
+        void HangFoot(AvatarIKGoal foot, float side, float kick, float drop, float pull)
+        {
+            Vector3 position = _model.TransformPoint(side * .14f, .29f + .18f * kick, -.18f - .23f * kick);
+            // Bring the leading knee over the lip before extending the trailing leg onto the deck.
+            bool lead = foot == AvatarIKGoal.LeftFoot;
+            float climb = lead ? Ease((pull - .6f) / .26f) : Ease((pull - .76f) / .24f);
+            Vector3 deck = _rescue.Lip + Vector3.up * .1f + _model.forward * (lead ? .49f : .24f)
+                + _model.right * (side * .14f);
+            Aim(foot, Vector3.Lerp(position, deck, climb), drop);
         }
 
         // NetworkTransform can lower the replica between IK and LateUpdate.

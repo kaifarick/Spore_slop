@@ -76,6 +76,8 @@ namespace SporeSlop.Genetics
             if (locus == null || Array.IndexOf(_loci, locus) < 0)
                 return false;
             var pair = original.Pair(locus);
+            if (locus.Action != MutationAction.None)
+                return pair[0] == locus.Recessive && pair[1] == locus.Recessive;
             return pair[0] == locus.Recessive || pair[1] == locus.Recessive;
         }
 
@@ -93,6 +95,18 @@ namespace SporeSlop.Genetics
                 ? selected.Opposite : selected.Dominant;
             changed = original.WithAllele(selected.Id, 0, allele);
             return true;
+        }
+
+        public int ActionCopies(ulong bits, MutationAction action)
+        {
+            if (action == MutationAction.None) return 0;
+            foreach (var locus in _loci)
+            {
+                if (locus.Action == action)
+                    return (int)((bits & 1UL) + ((bits >> 1) & 1UL));
+                bits >>= 2;
+            }
+            return 0;
         }
 
         public LocusDefinition NewTrait(ulong before, ulong after)
@@ -127,8 +141,7 @@ namespace SporeSlop.Genetics
         public bool TryMutate(Genotype original, LocusDefinition locus, out Genotype changed)
         {
             changed = original;
-            if (locus == null || Array.IndexOf(_loci, locus) < 0)
-                return false;
+            if (!CanMutate(original, locus)) return false;
             var pair = original.Pair(locus);
             for (int i = 0; i < 2; i++)
             {
@@ -165,6 +178,7 @@ namespace SporeSlop.Genetics
         public Phenotype Resolve(BodyExpression expression)
         {
             ushort mask = expression.Visible;
+            MutationAction actions = MutationAction.None;
             float arms = 0f, gills = 0f, body = 0f, fins = 0f, plates = 0f;
             var size = UnityEngine.Vector4.zero;
             float toss = 1f, sprint = 1f, jump = 1f, drain = 1f, stagger = 1f;
@@ -179,6 +193,7 @@ namespace SporeSlop.Genetics
                     size[(int)locus.Dimension - 1] += locus.Delta(inverse, strong);
                     continue; // Proportions never participate in gameplay multipliers.
                 }
+                actions |= locus.Action;
                 arms = Math.Max(arms, locus.Forearms);
                 gills = Math.Max(gills, locus.GillFan);
                 body = Math.Max(body, locus.Girth);
@@ -197,7 +212,7 @@ namespace SporeSlop.Genetics
             size.w = Math.Clamp(size.w, -.31f, .48f);
             return new Phenotype(size, arms, gills, body, fins, plates, Math.Clamp(toss, 0.5f, 2f),
                 Math.Clamp(sprint, 0.5f, 1.5f), Math.Clamp(jump, 0.5f, 1.5f),
-                Math.Clamp(drain, 0.5f, 2f), Math.Clamp(stagger, 0.25f, 1.5f));
+                Math.Clamp(drain, 0.5f, 2f), Math.Clamp(stagger, 0.25f, 1.5f), actions);
         }
 
         // The low 32 bits keep the original two primary flags per locus. The high
@@ -242,12 +257,14 @@ namespace SporeSlop.Genetics
     {
         // Fractional deltas, in Proportion order (arms, legs, head, torso).
         public readonly UnityEngine.Vector4 Proportions;
+        public readonly MutationAction Actions;
         public readonly float Forearms, GillFan, Girth, Fins, Plates;
         public readonly float ThrowFactor, SprintFactor, JumpFactor, DrainFactor, StaggerFactor;
 
         internal Phenotype(UnityEngine.Vector4 proportions, float forearms, float gillFan, float girth, float fins, float plates,
-            float throwFactor, float sprintFactor, float jumpFactor, float drainFactor, float staggerFactor)
+            float throwFactor, float sprintFactor, float jumpFactor, float drainFactor, float staggerFactor, MutationAction actions)
         {
+            Actions = actions;
             Proportions = proportions;
             Forearms = forearms;
             GillFan = gillFan;

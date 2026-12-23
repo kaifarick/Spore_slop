@@ -231,7 +231,7 @@ namespace SporeSlop.Player
                 if (applyThrowVelocity)
                 {
                     Vector3 direction = GetThrowDirection();
-                    released.MarkThrown(this);
+                    released.MarkThrown(this, _controller);
                     released.Body.AddForce(direction * ThrowSpeed, ForceMode.VelocityChange);
                 }
             }

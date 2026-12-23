@@ -39,7 +39,7 @@ namespace SporeSlop.Genetics
             }
             return new CreatureSnapshot
             {
-                version = 3, model = record.ModelId, genes = pairs, family = Flatten(record.Family),
+                version = 4, model = record.ModelId, genes = pairs, family = Flatten(record.Family),
                 ageSeconds = record.AgeSeconds, extensionSeconds = record.ExtensionSeconds,
                 longevityFirst = record.Longevity.First, longevitySecond = record.Longevity.Second
             };
@@ -48,7 +48,7 @@ namespace SporeSlop.Genetics
         public CreatureRecord Restore(DiploidGenome rules)
         {
             if (!rules.Supports(model)) throw new NotSupportedException("Unsupported creature model.");
-            if (version is not (1 or 2 or 3) || genes == null ||
+            if (version is not (1 or 2 or 3 or 4) || genes == null ||
                 !double.IsFinite(ageSeconds) || ageSeconds < 0 ||
                 !double.IsFinite(extensionSeconds) || extensionSeconds < 0 || extensionSeconds > Longevity.Extension)
                 throw new InvalidDataException("Invalid body or unsupported profile version.");
@@ -62,8 +62,14 @@ namespace SporeSlop.Genetics
             {
                 if (!pairs.Remove(definition.Id, out var pair))
                 {
-                    // Only the four additions since the five-locus format have known defaults.
-                    if (version >= 3 || definition.Id is not ("stretch-arms" or "stride-legs" or "wide-head" or "wide-trunk"))
+                    // Default only loci introduced after the snapshot was written.
+                    bool introducedLater = definition.Id switch
+                    {
+                        "stretch-arms" or "stride-legs" or "wide-head" or "wide-trunk" => version < 3,
+                        "wind-sneeze" or "wound-tail" => version < 4,
+                        _ => false
+                    };
+                    if (!introducedLater)
                         throw new InvalidDataException("Incompatible loci.");
                     pair = new Pair { first = definition.Recessive, second = definition.Recessive };
                 }

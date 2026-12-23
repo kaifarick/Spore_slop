@@ -19,10 +19,12 @@ namespace SporeSlop.UI
         DiploidGenome _rules;
         PlyukhAppearance _appearance;
         PlayerGrab _grab;
+        MutationActions _actions;
         LocalPlayerInput _input;
         RectTransform _panel;
         Text _model, _stats, _cost;
         Text[] _labels;
+        CreatureForm[] _choices;
         Button[] _forms;
         int[] _levels;
         float _growth = 1;
@@ -34,6 +36,7 @@ namespace SporeSlop.UI
             _rules = rulesSource.CreateRules();
             _appearance = player.GetComponentInChildren<PlyukhAppearance>();
             _grab = player.GetComponent<PlayerGrab>();
+            _actions = player.GetComponent<MutationActions>();
             _input = player.GetComponent<LocalPlayerInput>();
             _input.GrabRequested += Interact;
             player.GetComponent<CreatureVitals>().enabled = false;
@@ -68,16 +71,17 @@ namespace SporeSlop.UI
             _panel.anchoredPosition = new Vector2(14, 0);
             Box(_panel, "Rim", 0, 338, 346, 4, Gold);
             _model = Label(_panel, "", 0, 301, 310, 24, Color.white, TextAnchor.MiddleLeft);
-            _forms = new Button[_appearance.forms.Length];
+            _choices = _appearance.SelectableForms();
+            _forms = new Button[_choices.Length];
             for (int i = 0; i < _forms.Length; i++)
             {
                 int index = i;
                 float step = 314f / _forms.Length;
-                var card = _forms[i] = Action(_panel, "Preview " + _appearance.forms[i].id,
+                var card = _forms[i] = Action(_panel, "Preview " + _choices[i].id,
                     (i + .5f) * step - 157, 241, step - 5, 58, () => ChangeForm(index));
-                var photo = Box(card.transform, "Portrait", 0, 0, step - 11, 52, Color.clear)
+                var photo = Box(card.transform, "Portrait", 0, 0, 52, 52, Color.clear)
                     .gameObject.AddComponent<RawImage>();
-                photo.texture = _appearance.forms[i].portrait;
+                photo.texture = _choices[i].portrait;
                 photo.raycastTarget = false;
             }
             float y = 188;
@@ -89,10 +93,10 @@ namespace SporeSlop.UI
                     int index = i;
                     var locus = _rules.Loci[i];
                     if ((locus.Dimension != Proportion.None) != proportions) continue;
-                    y -= 34;
+                    y -= 29;
                     if (!proportions)
                     {
-                        var toggle = Action(_panel, locus.Id, 0, y, 310, 30, () => Change(index, 1 - _levels[index]));
+                        var toggle = Action(_panel, locus.Id, 0, y, 310, 26, () => Change(index, 1 - _levels[index]));
                         _labels[i] = Label(toggle.transform, "", 0, 0, 284, 17, Color.white, TextAnchor.MiddleLeft);
                     }
                     else
@@ -104,7 +108,7 @@ namespace SporeSlop.UI
                         Label(plus.transform, "+", 0, 0, 42, 21, Color.white);
                     }
                 }
-                y -= 36;
+                y -= 30;
             }
             var random = Action(_panel, "Random traits", -80, -198, 150, 36, Randomize);
             Label(random.transform, "Случайные", 0, 0, 144, 18, Gold);
@@ -112,17 +116,18 @@ namespace SporeSlop.UI
             Label(reset.transform, "Сбросить", 0, 0, 144, 18, Color.white);
             _stats = Label(_panel, "", 0, -244, 320, 16, Mint);
             _cost = Label(_panel, "", 0, -269, 320, 16, Mint);
-            Label(_panel, "1–5   Основа     Tab   Скрыть панель", 0, -309, 320, 16, Color.white);
-            var hint = Box(canvas, "Lab keys", 0, 0, 566, 60, Ink);
+            Label(_panel, $"1–{_choices.Length}   Основа     Tab   Скрыть панель", 0, -309, 320, 16, Color.white);
+            var hint = Box(canvas, "Lab keys", 0, 0, 566, 86, Ink);
             hint.anchorMin = hint.anchorMax = hint.pivot = new Vector2(1, 0);
             hint.anchoredPosition = new Vector2(-14, 14);
-            Label(hint, "ПКМ   Обзор     Колесо   Зум     WASD · Shift · Пробел", 0, 12, 550, 17, Color.white);
-            Label(hint, "E   Взять / отпустить    ЛКМ / Enter   Бросить    R   Упасть    Tab   Меню", 0, -12, 552, 16, Mint);
+            Label(hint, "C   Чих      V   Хвост-пружина      V → E → C   Подача", 0, 25, 550, 17, Gold);
+            Label(hint, "ПКМ   Обзор     Колесо   Зум     WASD · Shift · Пробел", 0, 0, 550, 17, Color.white);
+            Label(hint, "E   Взять / отпустить    ЛКМ / Enter   Бросить    R   Упасть    Tab   Меню", 0, -25, 552, 16, Mint);
         }
 
         void ChangeForm(int index)
         {
-            var form = _appearance.forms[index];
+            var form = _choices[index];
             _appearance.BindForm(form.id, _rules);
             _model.text = $"Основа   /   {form.displayName}";
             for (int i = 0; i < _forms.Length; i++)
@@ -187,6 +192,8 @@ namespace SporeSlop.UI
             if (keys != null)
                 for (int i = 0; i < Mathf.Min(9, _forms.Length); i++)
                     if (keys[Key.Digit1 + i].wasPressedThisFrame) ChangeForm(i);
+            if (keys?.cKey.wasPressedThisFrame == true) _actions.TryUse(MutationAction.Sneeze);
+            if (keys?.vKey.wasPressedThisFrame == true) _actions.TryUse(MutationAction.SpringTail);
             if (_growth >= 1) return;
             _growth = Mathf.Min(1, _growth + Time.deltaTime / rulesSource.GrowthSeconds);
             _appearance.Blend(Mathf.SmoothStep(0, 1, _growth));

@@ -31,11 +31,11 @@ def check_lineage(work, launch, evaluate, until):
         for peer in ([host, other] if other else [host]):
             peers[peer] = launch(peer)
             if peer == "owner":
-                # First entry as Grebnik. When the child returns choose the opposite base
+                # First entry as Longsnout. When the child returns choose the opposite base
                 # for the next founder. The choice cannot alter the living child.
                 choice = 1 if host == "parent" else 0
                 if host == "owner":
-                    choice = int(profile(peer)["active"]["model"] != "grebnik")
+                    choice = int(profile(peer)["active"]["model"] != "longsnout")
                 assert call(peer, NET + SELECT_FORM.replace("INDEX", str(choice)) + "return true;")
             method = "StartHost" if peer == host else "StartClient"
             assert call(peer, SETUP.replace("PORT", str(port)).replace("METHOD", method))
@@ -123,10 +123,10 @@ return grabber.GetType().GetProperty("ThrowSpeed").GetValue(grabber);
     owner = snapshot("owner", 2, 1, 0)[6].replace("-", "")
     assert owner != parent
     models = NEST + 'return string.Join(",",actors.Select(a=>(string)gt.GetProperty("ModelId").GetValue(a.GetComponent("NetworkGenes"))));'
-    assert profile("owner")["active"]["model"] == "grebnik"
-    assert profile("parent")["active"]["model"] == "plyukh-ochre"
+    assert profile("owner")["active"]["model"] == "longsnout"
+    assert profile("parent")["active"]["model"] == "soft-plyukh"
     for peer in run:
-        assert call(peer, models) == "plyukh-ochre,grebnik"
+        assert call(peer, models) == "soft-plyukh,longsnout"
     mark("parent", 1)
     until(lambda: profile("owner"), strong, "mutation confirmed on owner disk")
     mark("parent", 1, "LongArms")
@@ -147,9 +147,9 @@ return grabber.GetType().GetProperty("ThrowSpeed").GetValue(grabber);
     assert tree[-1] == dict(id=descendant.replace("-", ""), first=owner, second=parent), tree
     assert speed("parent", 1) == 7.5
     child_model = saved["active"]["model"]
-    assert child_model in ("plyukh-ochre", "grebnik")
+    assert child_model in ("soft-plyukh", "longsnout")
     for peer in run:
-        assert call(peer, models) == "plyukh-ochre," + child_model
+        assert call(peer, models) == "soft-plyukh," + child_model
         assert abs(arm_scale(peer) - .8) < .001, peer
     print("PASS mixed parents, short arms expressed, long arms hidden, base", child_model, flush=True)
     conceive()

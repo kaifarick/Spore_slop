@@ -199,13 +199,13 @@ return points.Length>=4;
     (work / "forms.cs").write_text(ACTORS + """
 var winner=actors[WINNER];
 var skin=winner.GetComponentsInChildren<UnityEngine.SkinnedMeshRenderer>().Single(s=>s.name=="Plyukh Skin");
-var tail=winner.GetComponentsInChildren<UnityEngine.SkinnedMeshRenderer>().Single(s=>s.name=="Tail Fluke");
+var fin=winner.GetComponentsInChildren<UnityEngine.Transform>().Single(t=>t.name=="Left fin");
 int Scale(string bone, int axis)=>UnityEngine.Mathf.RoundToInt(
     100 * skin.bones.Single(b=>b.name.EndsWith(":"+bone)).localScale[axis]);
-if ((string)type.GetProperty("ModelId").GetValue(winner)!="grebnik" ||
-    (string)type.GetProperty("ModelId").GetValue(actors[2])!="plyukh-ochre") return "";
-return tail.bones.Length==3 && tail.enabled && skin.sharedMesh.name=="Grebnik" &&
-    skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex("FanCrest"))>99
+if ((string)type.GetProperty("ModelId").GetValue(winner)!="longsnout" ||
+    (string)type.GetProperty("ModelId").GetValue(actors[2])!="soft-plyukh") return "";
+return fin.gameObject.activeInHierarchy && skin.sharedMesh.name=="Longsnout" &&
+    skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex("GillFan"))>99
     ?string.Join(",",Scale("LeftArm",1),Scale("RightLeg",1),Scale("Head",0),Scale("Spine1",0)):"";
 """.replace("WINNER", str(winner)))
     samples = [list(map(int, evaluate(peer, "forms").split(","))) for peer in ("host", "guest", "observer")]
@@ -214,7 +214,7 @@ return tail.bones.Length==3 && tail.enabled && skin.sharedMesh.name=="Grebnik" &
         assert arm in (80, 130) and head in (81, 129) and trunk in (81, 134), samples
         assert min(abs(leg - 88), abs(leg - 116)) <= 2, samples
     assert all(max(axis) - min(axis) <= 2 for axis in zip(*samples)), samples
-    print("PASS all peers agree on all proportions, both models, crest and active three-bone tail", flush=True)
+    print("PASS all peers agree on all proportions, both models, expanded gills and active fins", flush=True)
     stop(guest)
     until(lambda: state("host"), lambda s: s[0] == 0 and len(s[1]) == 2, "exit leaves sources spent", timeout=48)
     print("Consumed once, no respawn on guest departure", flush=True)

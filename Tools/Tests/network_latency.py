@@ -225,12 +225,20 @@ System.Collections.IEnumerator Bump(){
     yield return new UnityEngine.WaitForSeconds(.4f);
     var start=UnityEngine.Time.realtimeSinceStartupAsDouble;
     bool stopped=false,attempted=false;
+    bool experiment=((UnityEngine.Behaviour)me.GetComponent("LedgeRescue")).enabled;
+    var startPosition=actors[0].transform.position;
+    bool bumped=false;
+    trace.AppendLine(experiment?"rescue enabled":"rescue disabled");
     string last="";
     Move(0,-1,true);
     while(true){
         var t=UnityEngine.Time.realtimeSinceStartupAsDouble-start;
         if(!stopped && t>=.5){Move(0,0);stopped=true;}
         string state=Phase(actors[0])+"/"+Phase(me);
+        if(!bumped && UnityEngine.Vector3.Distance(startPosition,actors[0].transform.position)>.04f){
+            trace.AppendLine("bumped");
+            bumped=true;
+        }
         if(state!=last){
             trace.AppendLine($"{t:F2} {state} {actors[0].transform.position:F2} {me.transform.position:F2}");
             last=state;
@@ -239,7 +247,7 @@ System.Collections.IEnumerator Bump(){
             grab.Invoke(me,new object[]{false});
             attempted=true;
         }
-        if(t>5 || (attempted && state=="Free/Free"))break;
+        if(t>5 || (attempted && state=="Free/Free") || (!experiment && bumped && t>1.8))break;
         yield return null;
     }
     System.IO.File.WriteAllText(OUTPUT,trace.ToString());
@@ -432,8 +440,14 @@ def interactions(call, state, until, work, item):
     call("guest", RESCUE.replace("OUTPUT", json.dumps(str(file))))
     until(file.exists, bool, "rescue")
     trace = file.read_text()
-    print("Bump and rescue", trace, flush=True)
-    assert "Hanging" in trace and "Helping" in trace, trace
+    print("Ledge bump", trace, flush=True)
+    assert "bumped" in trace, trace
+    experiment = trace.startswith("rescue enabled")
+    if experiment:
+        assert "Hanging" in trace and "Helping" in trace, trace
+    else:
+        phases = [line.split()[1] for line in trace.splitlines() if "/" in line]
+        assert phases == ["Free/Free"], trace
     time.sleep(.5)
     verify([FREE])
     roots = []
@@ -441,7 +455,8 @@ def interactions(call, state, until, work, item):
         s = state(peer)
         assert s[5] == "Free,Free", s
         roots.append(list(map(xyz, s[4].split(";"))))
-    assert all(v[1] > .95 and v[2] > -6.5 for v in roots[0]), roots
+    if experiment:
+        assert all(v[1] > .95 and v[2] > -6.5 for v in roots[0]), roots
     assert all(math.dist(a, b) < .05 for a, b in zip(*roots)), roots
 
 

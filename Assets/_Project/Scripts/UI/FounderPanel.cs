@@ -35,7 +35,7 @@ namespace SporeSlop.UI
                 var form = profile.Forms[i];
                 var card = _cards[i] = Action(_panel, "Founder " + form.id, (i - (_cards.Length - 1) * .5f) * stride,
                     -3, stride - 10, 184, () => Select(index));
-                var photo = Box(card.transform, "Portrait", 0, 17, stride - 18, 142, Color.clear)
+                var photo = Box(card.transform, "Portrait", 0, 17, 142, 142, Color.clear)
                     .gameObject.AddComponent<RawImage>();
                 photo.texture = form.portrait;
                 photo.raycastTarget = false;

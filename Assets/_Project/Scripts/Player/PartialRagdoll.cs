@@ -162,7 +162,7 @@ namespace SporeSlop.Player
             _rightShin.Reset();
         }
 
-        public void Simulate(Vector3 root, float drive, bool airborne, float strength, float dt)
+        public void Simulate(Vector3 root, float drive, bool airborne, float strength, float dt, float handSupport)
         {
             Vector3 travel = root - _previous;
             _previous = root;
@@ -179,16 +179,20 @@ namespace SporeSlop.Player
             float upper = _weight * strength;
             float lower = _legs * strength;
             var contacts = upper > 0.2f ? _hits : null;
-            _spine.Solve(velocity, dt, upper, null);
+            // A planted palm closes the chain from shoulder to floor. Keep the
+            // supporting side on its IK targets while the free arm can still swing.
+            _spine.Solve(velocity, dt, upper * (1f - handSupport), null);
             _neck.Solve(velocity, dt, upper, null);
             _leftArm.Solve(velocity, dt, upper, contacts);
             _leftForearm.Solve(velocity, dt, upper, contacts);
-            _rightArm.Solve(velocity, dt, upper, contacts);
-            _rightForearm.Solve(velocity, dt, upper, contacts);
+            float freeArm = upper * (1f - handSupport);
+            _rightArm.Solve(velocity, dt, freeArm, contacts);
+            _rightForearm.Solve(velocity, dt, freeArm, contacts);
             if (contacts != null)
             {
                 _leftArm.ClearWrist(_leftForearm, contacts);
-                _rightArm.ClearWrist(_rightForearm, contacts);
+                if (freeArm > .2f)
+                    _rightArm.ClearWrist(_rightForearm, contacts);
             }
             _leftShin.Solve(velocity, dt, lower, lower > 0.2f ? _hits : null);
             _rightShin.Solve(velocity, dt, lower, lower > 0.2f ? _hits : null);

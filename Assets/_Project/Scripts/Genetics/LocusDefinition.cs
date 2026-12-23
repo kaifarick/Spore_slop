@@ -4,6 +4,9 @@ using UnityEngine;
 
 namespace SporeSlop.Genetics
 {
+    [Flags]
+    public enum MutationAction : byte { None = 0, Sneeze = 1, SpringTail = 2 }
+
     public enum Proportion { None, ArmLength, LegLength, HeadSize, Build }
 
     [CreateAssetMenu(menuName = "SporeSlop/Genetics/Locus")]
@@ -18,6 +21,8 @@ namespace SporeSlop.Genetics
         [Header("Owner feedback")]
         [SerializeField] string displayName;
         [SerializeField] string description;
+        [SerializeField] MutationAction action;
+        public MutationAction Action => action;
 
         [Header("Pose and sound when expressed (geometry belongs to each form)")]
         [SerializeField, Range(0f, 1f)] float forearms;
@@ -68,6 +73,8 @@ namespace SporeSlop.Genetics
         internal void ValidatePair()
         {
             bool shape = Dimension != Proportion.None;
+            if (action != MutationAction.None && (shape || action is not (MutationAction.Sneeze or MutationAction.SpringTail)))
+                throw new InvalidOperationException($"Expected one action on a binary locus '{id}'.");
             if (ValidateAlleles().Count != (shape ? 3 : 2))
                 throw new InvalidOperationException($"Incorrect variant count for '{id}'.");
             if (shape && !(strongOppositeDelta < oppositeDelta && oppositeDelta < 0 &&

@@ -19,6 +19,13 @@ namespace SporeSlop.Player
         }
 
         public string id, displayName;
+        [Tooltip("Keep this form available to existing lineages, but hide it from new founders and previews.")]
+        public bool archived;
+        [Tooltip("Rounded visual head bounds in head-bone space, in metres at normal size.")]
+        public Vector3 headCenter = new(0f, .13f, .08f), headHalfSize = new(.31f, .25f, .3f);
+        [Min(0f)] public float headRounding = .15f;
+        [Tooltip("Extra forward reach of the muzzle and body sink at a free stop, in metres.")]
+        [Range(0f, .12f)] public float stopReach, stopSink;
         public Texture2D portrait;
         public SkinnedMeshRenderer source;
         public Material material;
@@ -28,6 +35,14 @@ namespace SporeSlop.Player
 
         static readonly string[] Animated = { "Blink", "LookRight", "LookLeft", "LookUp", "LookDown",
             "Inhale", "GillLow", "GillMid", "GillHigh" };
+
+        // Support distance of a box with rounded corners along the floor normal.
+        internal float HeadExtent(Vector3 normal)
+        {
+            float radius = Mathf.Min(headRounding, Mathf.Min(headHalfSize.x, Mathf.Min(headHalfSize.y, headHalfSize.z)));
+            Vector3 direction = new(Mathf.Abs(normal.x), Mathf.Abs(normal.y), Mathf.Abs(normal.z));
+            return Vector3.Dot(direction, headHalfSize - radius * Vector3.one) + radius;
+        }
 
         internal Transform[] MapBones(SkinnedMeshRenderer target)
         {

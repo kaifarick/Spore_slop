@@ -13,6 +13,10 @@ MonoBehaviour:
   m_Name: Grebnik
   m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.Player.CreatureForm
   id: grebnik
+  headCenter: {x: 0, y: 0.172, z: 0.028}
+  headHalfSize: {x: 0.249, y: 0.248, z: 0.376}
+  headRounding: 0.092
+  archived: 1
   displayName: "\u0413\u0440\u0435\u0431\u043D\u0438\u043A"
   portrait: {fileID: 2800000, guid: 6cab950aab8184932b775353f1ab4ff6, type: 3}
   source: {fileID: -5254410811968257132, guid: bb95113365b4c42b8838af01c6ddc077, type: 3}
@@ -63,4 +67,14 @@ MonoBehaviour:
   - trait: {fileID: 11400000, guid: cb0b28fda633043eb8929d0c8991c71a, type: 2}
     shapes: []
     sockets: []
+    strength: 1
+  - trait: {fileID: 11400000, guid: 7b13cc88f13c488bbd32add9aaff2ace, type: 2}
+    shapes: []
+    sockets:
+    - cheeks
+    strength: 1
+  - trait: {fileID: 11400000, guid: 0ad4a9eb0f76426b927a8642a480a913, type: 2}
+    shapes: []
+    sockets:
+    - spring
     strength: 1

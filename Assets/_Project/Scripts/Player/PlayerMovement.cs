@@ -76,6 +76,7 @@ namespace SporeSlop.Player
         bool _sprintRequested;
         bool _worldSpaceInput;
         PlayerGrab _grab;
+        MutationActions _actions;
         LedgeRescue _rescue;
         Vector3 _horizontalVelocity;
         Vector3 _groundNormal = Vector3.up;
@@ -103,6 +104,10 @@ namespace SporeSlop.Player
         public float VerticalVelocity => _verticalVelocity;
         public event System.Action<ImpactKind, Vector3, float> Impact;
         public float HorizontalSpeed { get; private set; }
+        // A bump displaces the capsule even under a stationary player. Recovery
+        // poses supply those steps, while voluntary movement can still resume.
+        internal float GaitSpeed => _staggerTime > 0f
+            ? Mathf.Min(HorizontalSpeed, _horizontalVelocity.magnitude) : HorizontalSpeed;
         public bool IsGrounded => _grounded;
         public float WalkSpeed => walkSpeed;
         // Server-side modifiers always start from prefab values, including after a second mutation.
@@ -112,6 +117,7 @@ namespace SporeSlop.Player
         internal float StaggerFactor { get; set; } = 1f;
         public float SprintSpeed => sprintSpeed * SprintFactor;
         public float JumpHeight => jumpHeight * JumpFactor;
+        internal float JumpSpeed => Mathf.Sqrt(JumpHeight * -2f * gravity);
         public float SprintDrain => sprintDrainPerSecond * DrainFactor;
         public float StaggerDistance => maxStaggerDistance * StaggerFactor;
         public float CurrentStamina { get; private set; }
@@ -124,6 +130,7 @@ namespace SporeSlop.Player
         void Awake()
         {
             _controller = GetComponent<CharacterController>();
+            _actions = GetComponent<MutationActions>();
             _grab = GetComponent<PlayerGrab>();
             _rescue = GetComponent<LedgeRescue>();
             CurrentStamina = maxStamina;
@@ -164,7 +171,8 @@ namespace SporeSlop.Player
                 return;
             if (jump)
             {
-                _verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * gravity);
+                float boost = _grounded && _actions != null ? _actions.JumpMultiplier() : 1f;
+                _verticalVelocity = JumpSpeed * boost;
                 _grounded = false;
                 if (_braceNormal != Vector3.zero)
                     _staggerTime = 0f;
@@ -172,8 +180,10 @@ namespace SporeSlop.Player
             }
 
             Vector3 travel = MoveHorizontal();
+            float startY = transform.position.y;
+            bool followStep = _grounded && travel.sqrMagnitude > 0f;
             ApplyMovement(travel);
-            ResolveGround();
+            ResolveGround(followStep ? startY : null);
             if (_grounded)
                 _ledgeGraceUntil = Time.time + ledgeGraceSeconds;
         }
@@ -191,7 +201,8 @@ namespace SporeSlop.Player
 
         void OnDisable() => _rescue?.Interrupt();
 
-        internal bool CanAssist => CanStagger && _grounded && _controller.enabled;
+        internal bool CanAct => CanStagger && _controller.enabled;
+        internal bool CanAssist => CanAct && _grounded;
 
         internal void Guide(Vector3 goal, Vector3 facing, bool supported)
         {
@@ -455,7 +466,7 @@ namespace SporeSlop.Player
             CurrentStamina = Mathf.Clamp(CurrentStamina + rate * Time.deltaTime, 0f, maxStamina);
         }
 
-        void ResolveGround()
+        void ResolveGround(float? stepStartY)
         {
             ClearFooting();
             if (_verticalVelocity > 0f)
@@ -465,9 +476,25 @@ namespace SporeSlop.Player
             float feetY = transform.position.y + bottomOffset;
             if (!ProbeUnderfoot(out RaycastHit hit))
             {
+                Vector3 sole = transform.position + Vector3.up * bottomOffset;
                 if (_grounded)
-                    _edge = ProbeEdge(new Vector3(transform.position.x, feetY, transform.position.z));
-                return;
+                {
+                    _edge = ProbeEdge(sole);
+                    return;
+                }
+
+                // Follow a descending tread only when we walked off support this frame.
+                // A jump, an ongoing fall or a larger drop keeps the normal air trajectory.
+                if (!stepStartY.HasValue)
+                    return;
+                float descent = Mathf.Max(0f, stepStartY.Value - transform.position.y);
+                float reach = _controller.stepOffset + _controller.skinWidth - descent;
+                if (reach <= 0f || !TryGetGroundHit(sole, reach, out hit) ||
+                    hit.rigidbody != null || hit.collider is CharacterController)
+                    return;
+                CollisionFlags contact = _controller.Move(Vector3.down * hit.distance);
+                if ((contact & CollisionFlags.Below) == 0)
+                    return;
             }
 
             _groundNormal = hit.normal;
@@ -544,7 +571,7 @@ namespace SporeSlop.Player
             _edge = Vector3.zero;
         }
 
-        bool TryGetGroundHit(Vector3 origin, float length, out RaycastHit bestHit)
+        internal bool TryGetGroundHit(Vector3 origin, float length, out RaycastHit bestHit)
         {
             bestHit = default;
             int hitCount = Physics.RaycastNonAlloc(
@@ -627,6 +654,7 @@ namespace SporeSlop.Player
             float? verticalVelocity = null)
         {
             _rescue?.Interrupt();
+            _actions?.Close();
             _controller.enabled = false;
             transform.SetPositionAndRotation(position, rotation);
 
@@ -652,6 +680,7 @@ namespace SporeSlop.Player
             if (!enabled)
             {
                 _rescue?.Interrupt();
+                _actions?.Close();
                 ClearJumpTimers();
                 ClearStagger();
                 ClearFooting();

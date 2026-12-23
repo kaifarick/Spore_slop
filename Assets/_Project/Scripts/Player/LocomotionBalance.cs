@@ -16,11 +16,9 @@ namespace SporeSlop.Player
         [SerializeField, Range(0f, 0.22f)] float recoveryStepHeight = 0.16f;
         [SerializeField, Range(0f, 0.25f)] float recoveryDepth = 0.17f;
         [SerializeField, Range(0f, 25f)] float slopeLean = 13f;
-        [SerializeField, Range(0f, 30f)] float edgeLean = 18f;
         [SerializeField, Range(0f, 1f)] float inertiaWeight = 0.9f;
         [SerializeField, Range(0f, 0.08f)] float weightShift = 0.033f;
         [SerializeField, Range(0f, 0.15f)] float brakingDepth = 0.075f;
-        [SerializeField, Range(0f, 1f)] float armSwing = 0.82f;
 
         static readonly int Speed = Animator.StringToHash("Speed");
         static readonly int Grounded = Animator.StringToHash("IsGrounded");
@@ -42,8 +40,10 @@ namespace SporeSlop.Player
         float _speed;
         float _yaw;
         float _airTime;
-        float _impact;
-        float _landingTime;
+        float _impact, _fallBrace;
+        float _landingTime, _runIn, _handSupport;
+        Vector3? _palm;
+        BrakingStep _step;
         Vector2 _lean;
         Vector2 _leanVelocity;
         ImpactKind _kind;
@@ -51,9 +51,8 @@ namespace SporeSlop.Player
         float _strength;
         float _hitTime;
         Vector3 _downhill;
-        Vector3 _edge;
-        float _edgeTime;
-        float _height, _fallSpeed, _headYaw;
+        float _edge;
+        float _height, _takeoffHeight, _fallSpeed, _headYaw;
         float _breathOffset;
         float _support, _bracing;
         Vector3 _touchdown;
@@ -99,7 +98,8 @@ namespace SporeSlop.Player
             _gait?.ClearPose();
             _fallSpeed = 0f;
             _headYaw = _yaw;
-            _airTime = _impact = _strength = 0f;
+            _airTime = _impact = _strength = _fallBrace = _handSupport = 0f;
+            _step = default;
             _support = _bracing = 0f;
             _lean = _leanVelocity = Vector2.zero;
             ClearFooting();
@@ -137,7 +137,7 @@ namespace SporeSlop.Player
                 _inertia.Reset();
                 return;
             }
-            _inertia.Simulate(transform.position, _inertiaDrive, _freeLegs, inertiaWeight, Time.deltaTime);
+            _inertia.Simulate(transform.position, _inertiaDrive, _freeLegs, inertiaWeight, Time.deltaTime, _handSupport);
         }
 
         void OnAnimatorIK(int layerIndex)
@@ -150,6 +150,10 @@ namespace SporeSlop.Player
             float turnRate = Mathf.DeltaAngle(_yaw, yaw) / Time.deltaTime;
             float acceleration = (speed - _speed) / Time.deltaTime;
             float vertical = (transform.position.y - _height) / Time.deltaTime;
+            // Measure actual height lost since departure. A high jump can descend
+            // just as fast as a fall while still returning to the takeoff surface.
+            if (_airTime <= 0f)
+                _takeoffHeight = _height;
             _height = transform.position.y;
             _yaw = yaw;
             _speed = speed;
@@ -166,6 +170,7 @@ namespace SporeSlop.Player
             bool holding = _animator.GetBool(Holding) || (prop != null && prop.Active);
             _poseFrame = holding ? -1 : Time.frameCount;
             _freeLegs = !grounded;
+            _handSupport = 0f;
             if (_ledgePose != null && _ledgePose.Apply(grounded, holding))
             {
                 _freeLegs &= !_ledgePose.GuidingFeet;
@@ -174,6 +179,7 @@ namespace SporeSlop.Player
                 _inertiaDrive = 1f;
                 _headYaw = yaw;
                 _strength = _impact = 0f;
+                _step = default;
                 _support = _bracing = 0f;
                 _lean = _leanVelocity = Vector2.zero;
                 ClearFooting();
@@ -182,8 +188,7 @@ namespace SporeSlop.Player
                 return;
             }
             float scale = holding ? 0.4f : 1f;
-            // Counter the sprint clip's deep forward fold when the hands frame a
-            // pass. The anchor stays at gameplay height as the shoulders move.
+            // Keep the hold point within reach as the run leans into the stride.
             float carrying = _upperBody < 0 || (_grab != null && _grab.Held != null && _grab.Held.WaistCarry != null)
                 ? 0f : _animator.GetLayerWeight(_upperBody);
             float running = Mathf.InverseLerp(PlayerAnimation.WalkThreshold, PlayerAnimation.RunThreshold,
@@ -220,6 +225,7 @@ namespace SporeSlop.Player
             {
                 ClearFooting();
                 _support = _bracing = 0f;
+                _step = default;
                 // A jump or ledge departure ends the footwork, including on replicas.
                 if (_kind == ImpactKind.Stumble)
                 {
@@ -232,43 +238,41 @@ namespace SporeSlop.Player
                 _sound?.Air(_airTime, _fallSpeed);
                 _inertiaDrive = Mathf.Max(_inertiaDrive, Mathf.InverseLerp(1.5f, 6f, _fallSpeed));
                 float drop = Mathf.SmoothStep(0f, 1f, _fallSpeed / 6f);
-                float tuck = StepArc(_airTime / 0.46f) * (1f - drop);
-                float spreadAir = Mathf.SmoothStep(0f, 0.65f, _airTime / 0.45f);
-                // Unfold the legs as the trajectory turns downward, before the landing blend.
+                // The authored jump carries the arm swing. Only a hard fall or an impact
+                // overrides it. Reach with the lead foot first, then bring in the other.
+                _fallBrace = Mathf.InverseLerp(.55f, 1.8f, _takeoffHeight - _height);
+                _runIn = running * (1f - _fallBrace);
                 ExtendFoot(AvatarIKGoal.LeftFoot, drop);
-                ExtendFoot(AvatarIKGoal.RightFoot, drop);
+                ExtendFoot(AvatarIKGoal.RightFoot, drop * drop);
                 if (!holding)
-                    BalanceArms(spreadAir + flail, shield ? flail : 0f, 0.46f * tuck - 0.23f * drop);
-                Tilt((hitPitch + 9f * tuck - 8f * drop) * scale, (hitRoll - 6f * tuck) * scale);
+                    BalanceArms(flail + _fallBrace, shield ? flail : 0f);
+                Tilt((hitPitch - 4f * drop) * scale, hitRoll * scale);
                 return;
             }
 
             if (_airTime > 0f)
-            {
-                _impact = Mathf.Max(Mathf.InverseLerp(0.12f, 0.65f, _airTime), Mathf.InverseLerp(2f, 8f, _fallSpeed));
-                _sound?.Land(_impact);
-                _touchdown = transform.position;
-                _airTime = _landingTime = _fallSpeed = 0f;
-            }
+                BeginLanding(holding, speed);
 
             // Compress, spring up, then settle with one softer knee bend.
             _landingTime += Time.deltaTime;
-            float phase = _landingTime / landingDuration;
-            float bend = _impact * (Pulse(phase) + 0.21f * Pulse(phase - 0.85f));
+            float phase = _landingTime / (landingDuration * (1f - .29f * _runIn + .38f * _fallBrace));
+            float land = _impact * Pulse(phase);
+            float bend = land * (1f - .42f * _runIn) + .21f * (1f - _runIn) * _impact * Pulse(phase - .85f);
             if (shield)
                 bend += _strength * (Pulse(elapsed / 0.27f) + 0.45f * Pulse((elapsed - 0.25f) / 0.3f));
-            float spread = _impact * Mathf.Clamp01(1f - phase / 1.45f) * 0.65f + flail;
+            // Keep the arm swing through a regular touchdown. Brace only after a long fall.
+            float spread = _fallBrace * _impact * Mathf.Clamp01(1f - phase / .82f) * .65f + flail;
             float follow = _impact * (Pulse((phase - 0.1f) / 0.95f) - 0.42f * Pulse((phase - 0.72f) / 0.85f));
             UpdateFooting();
             if (_kind == ImpactKind.Stumble && _strength > 0f && elapsed < 0.84f)
             {
                 _support = _bracing = 0f;
+                _step = default;
                 RecoverBalance(elapsed, speed, holding, hitPitch, hitRoll, flail);
                 return;
             }
             float slope = Mathf.Clamp01(_downhill.magnitude * 2f);
-            float edge = _edge.magnitude;
-            float rest = 1f - Mathf.Clamp01(speed / 0.8f + slope + edge + bend + flail);
+            float rest = 1f - Mathf.Clamp01(speed / 0.8f + slope + _edge + bend + flail);
             float breath = (Time.time * 2.45f) + _breathOffset;
             // Finish both landing bends on two feet before starting the idle clock.
             if (holding || (_impact > 0f && phase < 1.85f))
@@ -277,54 +281,86 @@ namespace SporeSlop.Player
             // either foot so this follows the clip through speed and scale changes.
             Vector3 feet = _animator.GetIKPosition(AvatarIKGoal.LeftFoot) - _animator.GetIKPosition(AvatarIKGoal.RightFoot);
             float size = _animator.humanScale * transform.localScale.y;
-            float stride = Mathf.Clamp01(speed / PlayerAnimation.WalkThreshold) * (1f - Mathf.Clamp01(edge + flail + bend));
+            if (holding || flail > 0f || (_impact > 0f && phase < 1f))
+                _step = default;
+            else
+                _step.Update(transform, size, speed, acceleration, yaw, Vector3.Dot(feet, transform.forward));
+            float stride = Mathf.Clamp01(speed / PlayerAnimation.WalkThreshold) * (1f - Mathf.Clamp01(flail + bend));
             float support = Mathf.Clamp(feet.y / (0.13f * size), -1f, 1f);
             _support = Mathf.Lerp(_support, stride * support, 1f - Mathf.Exp(-24f * Time.deltaTime));
             float braking = Mathf.InverseLerp(6f, 26f, -acceleration) * (1f - Mathf.Clamp01(flail + bend));
             _bracing = Mathf.Lerp(_bracing, braking, 1f - Mathf.Exp(-17f * Time.deltaTime));
 
-            // Tip over the lip, rock back onto the heels, then keep reaching for balance.
-            float reach = Pulse(_edgeTime / 0.36f);
-            float pull = Pulse((_edgeTime - 0.24f) / 0.42f);
-            float rock = reach - 0.75f * pull - 0.22f + 0.11f * Mathf.Sin(_edgeTime * 7f);
+            // Keep the feet planted and lean into the grade. A drop beside the path is
+            // a gaze and sound cue. The walking cycle continues.
             float pace = Mathf.Clamp01(speed / 5f);
-            Vector3 localSlope = transform.InverseTransformDirection(_downhill.normalized);
-            Vector3 localEdge = transform.InverseTransformDirection(_edge);
             float grade = slope * (0.45f + 0.55f * pace);
-            Vector3 tilt = localEdge * (edgeLean * rock) - localSlope * (slopeLean * grade);
-            float sway = edge * (reach - pull + 0.22f * Mathf.Sin(_edgeTime * 9f))
-                       + grade * pace * 0.3f * Mathf.Sin(Time.time * 10f);
-            float brace = Mathf.Max(edge * (0.77f + 0.23f * reach), grade * 0.85f);
+            Vector3 tilt = -transform.InverseTransformDirection(_downhill.normalized) * (slopeLean * grade);
             float swing = Mathf.Clamp(Vector3.Dot(feet, transform.forward) / (0.72f * size), -1f, 1f);
             if (_gait != null && _gait.isActiveAndEnabled)
             {
-                float free = 1f - Mathf.Clamp01(brace + spread + bend + _bracing);
-                _gait.PrepareStep(_support, swing, stride * free, turnRate, edge, holding, rest * free, free);
+                float free = 1f - Mathf.Clamp01(spread + bend + _bracing + _step.Weight);
+                _gait.PrepareStep(_support, swing, stride * free, turnRate, _edge, holding,
+                    rest * free, free, prop?.FollowThrough, _step);
                 _inertiaDrive = Mathf.Max(_inertiaDrive, _gait.GrowthInertia);
-                _sound?.Ground(speed, support, edge, _gait.Idle);
+                _sound?.Ground(speed, support, _edge, _gait.Idle);
                 rest = 0f; // This rig supplies its own breathing and weight transfer.
             }
             if (!holding)
-            {
-                BalanceArms(Mathf.Max(brace, spread + Mathf.Abs(_lean.y) * 0.04f),
-                    shield ? flail : 0f, shield ? 0f : sway, swing, armSwing * stride * pace);
-            }
+                BalanceArms(spread, shield ? flail : 0f);
             float plant = _impact * (1f - Mathf.SmoothStep(0f, 1f, (_landingTime - 0.055f) / 0.105f));
             AnchorFoot(AvatarIKGoal.LeftFoot, plant: plant);
             AnchorFoot(AvatarIKGoal.RightFoot, plant: plant);
-            float shift = weightShift * _support * size;
-            float crouch = edge * (0.045f + 0.08f * pull) + 0.08f * slope
-                + rest * (0.006f + 0.006f * Mathf.Cos(breath)) + brakingDepth * _bracing;
-            _animator.bodyPosition -= Vector3.up * (((bend + 0.65f * flail) * landingDepth + crouch) * scale);
-            _animator.bodyPosition -= _edge * ((0.055f + 0.05f * pull) * scale);
+            float shift = weightShift * (_support + 1.3f * _step.Shift - _runIn * land) * size;
+            float crouch = 0.08f * slope
+                + rest * (0.006f + 0.006f * Mathf.Cos(breath)) + brakingDepth * (_bracing + .85f * _step.Lean);
+            // Reach down on a real drop, never on a level jump or while either hand is busy.
+            float catchFall = holding ? 0f : _fallBrace * land;
+            float absorb = holding ? 0f : .52f * land * (1f - _runIn);
+            crouch += .365f * catchFall * size;
+            _animator.bodyPosition -= Vector3.up * (((bend + absorb + 0.65f * flail) * landingDepth + crouch) * scale);
             _animator.bodyPosition += transform.right * (scale * (-0.004f * _lean.y + rest * 0.018f * Mathf.Sin(breath * 0.5f)));
             _animator.bodyPosition += transform.right * (shift * scale);
             _animator.bodyPosition -= transform.forward * ((0.055f * bend + 0.04f * _bracing) * scale + 0.065f * carrying);
-            float posture = Mathf.Lerp(12f * running, 12f + 32f * running, carrying) * (1f - plant);
+            float posture = (12f + 12f * running) * carrying * (1f - plant);
+            hitPitch += 10f * _step.Lean + 41f * catchFall;
+            if (catchFall > 0f && _palm.HasValue)
+                hitRoll -= 13f * SupportHand(_palm.Value, size, catchFall);
             Tilt((hitPitch + 7f * bend + 8f * follow + tilt.z + rest * Mathf.Sin(breath)) * scale - posture,
                 (hitRoll - tilt.x + 3f * follow + 75f * shift) * scale);
             if (prop != null && prop.Active)
                 prop.ApplyBody(_animator);
+        }
+
+        void BeginLanding(bool holding, float speed)
+        {
+            _impact = Mathf.Max(Mathf.InverseLerp(.12f, .65f, _airTime), Mathf.InverseLerp(2f, 8f, _fallSpeed));
+            _sound?.Land(_impact);
+            _airTime = _landingTime = _fallSpeed = 0f;
+            _touchdown = transform.position;
+            _palm = null;
+            if (holding || _fallBrace <= .1f || _movement == null)
+                return;
+
+            // Probe once where the supporting shoulder will be at maximum compression.
+            float size = _animator.humanScale * transform.localScale.y;
+            Vector3 ahead = transform.right * (.34f * size)
+                          + transform.forward * (.51f * size + Mathf.Min(speed * .12f, .55f));
+            if (_movement.TryGetGroundHit(_touchdown + ahead + Vector3.up * .45f, .85f, out var hit)
+                && hit.rigidbody == null)
+                _palm = hit.point + hit.normal * (.17f * size);
+        }
+
+        float SupportHand(Vector3 palm, float size, float compression)
+        {
+            Vector3 reach = Vector3.ProjectOnPlane(palm - transform.position, Vector3.up) / size;
+            float weight = Mathf.SmoothStep(0f, 1f, compression * 1.25f)
+                         * (1f - Mathf.InverseLerp(.78f, 1.12f, reach.magnitude));
+            // Release early when the player has already run past the contact.
+            _handSupport = weight * Mathf.InverseLerp(-.25f, .1f, Vector3.Dot(reach, transform.forward));
+            _animator.SetIKPositionWeight(AvatarIKGoal.RightHand, _handSupport);
+            _animator.SetIKPosition(AvatarIKGoal.RightHand, palm);
+            return _handSupport;
         }
 
         internal static Vector3 LandingFoot(Animator rig, AvatarIKGoal foot)
@@ -335,18 +371,28 @@ namespace SporeSlop.Player
             return rig.transform.position + rig.transform.rotation * offset * (rig.humanScale * rig.transform.localScale.y);
         }
 
+        Vector3 FirstContact(AvatarIKGoal foot)
+        {
+            Vector3 point = LandingFoot(_animator, foot);
+            float size = _animator.humanScale * transform.localScale.y;
+            // Bring the left paw forward. The other heel is still swinging when the first paw lands.
+            Vector3 offset = foot == AvatarIKGoal.LeftFoot ? new Vector3(0f, 0f, .115f)
+                : new Vector3(0f, .155f, -.21f);
+            return point + transform.rotation * offset * (size * _runIn);
+        }
+
         void ExtendFoot(AvatarIKGoal foot, float drop)
         {
             if (drop <= 0f)
                 return;
             _animator.SetIKPositionWeight(foot, 0.85f * drop);
-            _animator.SetIKPosition(foot, LandingFoot(_animator, foot));
+            _animator.SetIKPosition(foot, FirstContact(foot));
         }
 
         void ClearFooting()
         {
-            _downhill = _edge = Vector3.zero;
-            _edgeTime = 0f;
+            _downhill = Vector3.zero;
+            _edge = 0f;
         }
 
         void UpdateFooting()
@@ -357,10 +403,7 @@ namespace SporeSlop.Player
             Vector3 gradient = Vector3.ProjectOnPlane(normal, Vector3.up) / Mathf.Max(normal.y, 0.1f);
             float blend = 1f - Mathf.Exp(-15f * Time.deltaTime);
             _downhill = Vector3.Lerp(_downhill, gradient, blend);
-            if (edge != Vector3.zero && _edge.sqrMagnitude < 0.01f)
-                _edgeTime = 0f;
-            _edge = Vector3.Lerp(_edge, edge, blend);
-            _edgeTime += Time.deltaTime;
+            _edge = Mathf.Lerp(_edge, edge.magnitude, blend);
         }
 
         void RecoverBalance(float time, float speed, bool holding, float pitch, float roll, float flail)
@@ -432,28 +475,20 @@ namespace SporeSlop.Player
             _animator.bodyRotation = tilt * _animator.bodyRotation;
         }
 
-        void BalanceArms(float spread, float shield, float sway = 0f, float swing = 0f, float drive = 0f)
+        void BalanceArms(float spread, float shield, float sway = 0f)
         {
+            // The authored paws trail the elbows. Only override them for balance or protection.
             float weight = Mathf.Clamp01(spread) * armBalance;
+            if (weight <= 0f)
+                return;
             Vector3 center = _animator.bodyPosition + transform.up * (0.4f + 0.24f * shield)
                             + transform.forward * (0.15f + 0.14f * shield);
             Vector3 reach = (transform.right * Mathf.Lerp(0.78f, 0.14f, shield)
                            - transform.up * (0.48f * sway) + transform.forward * (0.22f * sway)) * _animator.humanScale;
-            // Each hand follows the opposite foot. Balance and shielding take priority.
-            float moving = drive * (1f - Mathf.Clamp01(spread));
-            float total = weight + moving;
-            if (total <= 0f)
-                return;
-            SetHand(AvatarIKGoal.LeftHand, center - reach, -1f, -swing, moving, total);
-            SetHand(AvatarIKGoal.RightHand, center + reach, 1f, swing, moving, total);
-        }
-
-        void SetHand(AvatarIKGoal hand, Vector3 balance, float side, float swing, float moving, float weight)
-        {
-            Vector3 local = new Vector3(side * 0.32f, 0.035f + 0.16f * Mathf.Max(0f, swing), 0.09f + 0.35f * swing);
-            Vector3 running = _animator.bodyPosition + transform.TransformVector(local) * _animator.humanScale;
-            _animator.SetIKPositionWeight(hand, weight);
-            _animator.SetIKPosition(hand, Vector3.Lerp(balance, running, moving / weight));
+            _animator.SetIKPositionWeight(AvatarIKGoal.LeftHand, weight);
+            _animator.SetIKPositionWeight(AvatarIKGoal.RightHand, weight);
+            _animator.SetIKPosition(AvatarIKGoal.LeftHand, center - reach);
+            _animator.SetIKPosition(AvatarIKGoal.RightHand, center + reach);
         }
 
         void AnchorFoot(AvatarIKGoal foot, Vector3 offset = default, float plant = 0f)
@@ -463,13 +498,19 @@ namespace SporeSlop.Player
             // leading foot at first contact until the running stride takes over.
             Quaternion orientation = _animator.GetIKRotation(foot);
             _gait?.PoseFoot(foot, ref position, ref orientation);
+            _step.PoseFoot(transform, _animator.humanScale * transform.localScale.y, foot, ref position, ref orientation);
             if (plant > 0f)
             {
-                Vector3 contact = LandingFoot(_animator, foot);
+                Vector3 contact = FirstContact(foot);
                 if (foot == AvatarIKGoal.LeftFoot)
                 {
                     Vector3 travel = Vector3.ProjectOnPlane(transform.position - _touchdown, Vector3.up);
-                    contact -= Vector3.ClampMagnitude(travel, 0.48f * _animator.humanScale);
+                    contact -= Vector3.ClampMagnitude(travel, (.48f + .18f * _runIn) * _animator.humanScale * transform.localScale.y);
+                }
+                else
+                {
+                    float swing = Mathf.SmoothStep(0f, 1f, (_landingTime - .03f) / .12f);
+                    contact += transform.forward * (.77f * swing * _runIn * _animator.humanScale * transform.localScale.y);
                 }
                 position = Vector3.Lerp(position, contact, plant);
                 orientation = Quaternion.Slerp(orientation, transform.rotation, plant);
