@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using SporeSlop.Interaction;
+using SporeSlop.NetworkPlay;
 using UnityEngine;
 
 namespace SporeSlop.Player
@@ -27,6 +28,7 @@ namespace SporeSlop.Player
         [SerializeField] bool logEvents;
 
         PlayerInteraction _interaction;
+        ShoulderRide _ride;
         LedgeRescue _rescue;
         Grabbable _held;
         float _catchUntil;
@@ -35,16 +37,19 @@ namespace SporeSlop.Player
         readonly List<Collider> _ignoredDuringHold = new List<Collider>();
 
         public Grabbable Held => _held;
+        public SharedLog Log { get; internal set; }
         internal Transform HoldPoint => holdPoint;
         internal CarryPose Pose => carryPose;
         internal float ThrowFactor { get; set; } = 1f;
         public float ThrowSpeed => throwSpeed * ThrowFactor;
+        internal float PassTravel => throwSpeed * catchWindow;
         public bool ReadyToCatch => Time.time < _catchUntil;
         internal bool ShowCatchPose => ReadyToCatch && _passInSight;
 
         void Awake()
         {
             _interaction = GetComponent<PlayerInteraction>();
+            _ride = GetComponent<ShoulderRide>();
             _rescue = GetComponent<LedgeRescue>();
             _controller = GetComponent<CharacterController>();
 
@@ -58,6 +63,7 @@ namespace SporeSlop.Player
 
         void OnDisable()
         {
+            if (_ride) _ride.Interrupt();
             _rescue?.Interrupt();
             ForceRelease();
         }
@@ -65,18 +71,19 @@ namespace SporeSlop.Player
         public void ForceRelease()
         {
             _catchUntil = 0f;
+            if (Log) Log.Release(this);
             if (_held != null)
                 Drop();
         }
 
         public void Interact()
         {
-            if (!isActiveAndEnabled || (_rescue != null && _rescue.Busy))
+            if (!isActiveAndEnabled || (_ride && _ride.Paired) || (_rescue != null && _rescue.Busy))
                 return;
 
-            if (_held != null)
+            if (Log || _held != null)
             {
-                Drop();
+                ForceRelease();
                 return;
             }
 
@@ -86,8 +93,21 @@ namespace SporeSlop.Player
             if (detected == null)
             {
                 // Buffer an early catch or rescue even when there is no visible pass to signal.
-                _passInSight = _interaction.HasPassInFront(throwSpeed * catchWindow);
+                _passInSight = _interaction.HasPassInFront(PassTravel);
                 _catchUntil = Time.time + catchWindow;
+                return;
+            }
+
+            if (detected.TryGetComponent<SharedLog>(out var log))
+            {
+                log.TryGrip(this);
+                if (Log) _catchUntil = 0f;
+                return;
+            }
+
+            if (detected.TryGetComponent(out HazelBranch branch))
+            {
+                if (branch.Shake(this)) _catchUntil = 0f;
                 return;
             }
 
@@ -148,7 +168,7 @@ namespace SporeSlop.Player
             {
                 _held.Body.linearVelocity = Vector3.zero;
                 _held.Body.angularVelocity = Vector3.zero;
-                _held.Body.isKinematic = true;
+                _held.SetKinematic(true);
             }
 
             foreach (Collider col in _held.Colliders)
@@ -224,7 +244,7 @@ namespace SporeSlop.Player
 
             if (released.Body != null)
             {
-                released.Body.isKinematic = false;
+                released.SetKinematic(false);
                 released.Body.linearVelocity = Vector3.zero;
                 released.Body.angularVelocity = Vector3.zero;
 

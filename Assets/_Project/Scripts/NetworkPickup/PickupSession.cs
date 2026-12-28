@@ -21,6 +21,9 @@ namespace SporeSlop.NetworkPickup
         [SerializeField] Transform[] playerStarts;
         [Tooltip("NetworkPlayer only. Off starts clean playtests without opening any saved family.")]
         [SerializeField] bool persistCharacters;
+        [Tooltip("NetworkPlayer experiment. Enable on all peers before starting the scene.")]
+        [SerializeField] bool enableActiveMutations;
+        internal bool ActiveMutations { get; private set; }
 
         readonly Dictionary<ulong, int> _seats = new();
         readonly List<NetworkObject> _spores = new();
@@ -35,13 +38,19 @@ namespace SporeSlop.NetworkPickup
 
         void Start()
         {
+            var args = Environment.GetCommandLineArgs();
             _network = GetComponent<NetworkManager>();
             var prefab = _network.NetworkConfig.PlayerPrefab;
             if (prefab != null && prefab.TryGetComponent<NetworkGenes>(out var genes))
             {
-                bool persist = persistCharacters || Array.IndexOf(Environment.GetCommandLineArgs(), "-plyukhSave") >= 0;
-                // Prevent a temporary world from accepting or overwriting a visitor's saved family.
-                _network.NetworkConfig.ProtocolVersion = (ushort)(persist ? 6 : 7);
+                bool persist = persistCharacters || Array.IndexOf(args, "-plyukhSave") >= 0;
+                ActiveMutations = enableActiveMutations;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                ActiveMutations |= Array.IndexOf(args, "-plyukhActions") >= 0;
+#endif
+                // Match both profile policy and action availability before accepting a visitor.
+                // The brook pocket adds a replicated state to NetworkForage.
+                _network.NetworkConfig.ProtocolVersion = (ushort)((persist ? 30 : 31) + (ActiveMutations ? 0 : 2));
                 Profiles = new ProfileSession(_network, this, genes, persist);
             }
             _network.ConnectionApprovalCallback = Approve;
@@ -49,7 +58,6 @@ namespace SporeSlop.NetworkPickup
             _network.OnClientDisconnectCallback += FreeSeat;
             _network.OnServerStopped += ClearSeats;
 
-            var args = Environment.GetCommandLineArgs();
             if (Array.IndexOf(args, "-pickupServer") >= 0)
                 _network.StartServer();
             else if (Array.IndexOf(args, "-pickupClient") >= 0)

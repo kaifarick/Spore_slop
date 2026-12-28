@@ -25,8 +25,7 @@ namespace SporeSlop.Player
 
             if (_grab.Pose.Active)
             {
-                Place(animator, AvatarIKGoal.LeftHand, _grab.Pose.Wrist(-1f), blend);
-                Place(animator, AvatarIKGoal.RightHand, _grab.Pose.Wrist(1f), blend);
+                Grip(animator, _grab.Pose, _grab.Pose.AirGrip ? 1f : blend);
                 return;
             }
 
@@ -38,6 +37,12 @@ namespace SporeSlop.Player
             Vector3 side = anchor.right * 0.335f;
             Place(animator, AvatarIKGoal.LeftHand, center - side, blend);
             Place(animator, AvatarIKGoal.RightHand, center + side, blend);
+        }
+
+        internal static void Grip(Animator animator, CarryPose pose, float weight)
+        {
+            Place(animator, AvatarIKGoal.LeftHand, pose.Wrist(-1f), weight);
+            Place(animator, AvatarIKGoal.RightHand, pose.Wrist(1f), weight);
         }
 
         static void Place(Animator animator, AvatarIKGoal hand, Vector3 target, float weight = 1f)

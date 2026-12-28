@@ -23,9 +23,10 @@ void Keys(params string[] names) {
 
 PROP = """
 var type=System.Type.GetType("SporeSlop.NetworkPlay.NetworkGrabbable, Assembly-CSharp",true);
-var props=UnityEngine.Object.FindObjectsByType(type,UnityEngine.FindObjectsSortMode.None);
-if (props.Length!=1) return "count="+props.Length;
-var item=(UnityEngine.Component)props[0];
+var forageType=System.Type.GetType("SporeSlop.NetworkPlay.NetworkForage, Assembly-CSharp",true);
+var forage=UnityEngine.Object.FindFirstObjectByType(forageType);
+var item=forage==null ? null : (UnityEngine.Component)forageType.GetProperty("Target").GetValue(forage);
+if (item==null) return "no fruit";
 var hud=UnityEngine.GameObject.Find("PlayerHUD");
 if (hud==null) return "no HUD";
 var vitals=(UnityEngine.Component)hud.GetComponent("PlayerVitalsHUD").GetType().GetProperty("Vitals").GetValue(hud.GetComponent("PlayerVitalsHUD"));

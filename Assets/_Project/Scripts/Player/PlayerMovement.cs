@@ -1,8 +1,9 @@
+using SporeSlop.NetworkPlay;
 using UnityEngine;
 
 namespace SporeSlop.Player
 {
-    public enum ImpactKind : byte { Wall, Player, Prop, Stumble }
+    public enum ImpactKind : byte { Wall, Player, Prop, Stumble, Brace, Startle, Toss }
 
     /// <summary>
     /// CharacterController locomotion: walk / sprint / jump / gravity.
@@ -62,6 +63,18 @@ namespace SporeSlop.Player
         [Tooltip("Usually the Visual child — not the player root (Cinemachine follows the root).")]
         [SerializeField] Transform rotationTarget;
         internal Quaternion Facing => rotationTarget.rotation;
+        internal ShoulderRide Ride { get; private set; }
+        internal bool OnShoulders => Ride && Ride.Riding;
+        internal bool CarryingPartner => Ride && Ride.Carrying;
+        internal bool StableForRide => CanAssist && !HandContact && _staggerTime <= 0f &&
+            Time.time > _jumpRequestedUntil;
+        internal Vector3 TravelVelocity => _horizontalVelocity + Vector3.up * (_grounded ? 0f : _verticalVelocity);
+        internal Vector3 CarryInput => GetCameraRelativeDirection(_moveInput) * Mathf.Clamp01(_moveInput.magnitude);
+        SharedLog Log => _grab ? _grab.Log : null;
+        public RollingStone Pushing { get; internal set; }
+        public RollingStone Bracing { get; internal set; }
+        internal RollingStone HandContact => Pushing ? Pushing : Bracing;
+        readonly Collider[] _pushCandidates = new Collider[16];
 
         [Header("References")]
         [SerializeField] Transform cameraTransform;
@@ -82,6 +95,8 @@ namespace SporeSlop.Player
         Vector3 _groundNormal = Vector3.up;
         Vector3 _edge;
         Vector3 _wallNormal;
+        Vector3 _rimContact;
+        Vector3 _slidingOff;
         float _wallSpeed;
         bool _blockedBySide;
         PlayerMovement _partner;
@@ -90,7 +105,7 @@ namespace SporeSlop.Player
         float _nextBump;
         Vector3 _staggerTravel;
         Vector3 _braceNormal;
-        float _staggerTime;
+        float _staggerTime, _staggerDuration;
         bool _pulledOver;
         float _verticalVelocity;
         float _jumpRequestedUntil = float.NegativeInfinity;
@@ -106,9 +121,20 @@ namespace SporeSlop.Player
         public float HorizontalSpeed { get; private set; }
         // A bump displaces the capsule even under a stationary player. Recovery
         // poses supply those steps, while voluntary movement can still resume.
-        internal float GaitSpeed => _staggerTime > 0f
+        internal float GaitSpeed => Pushing != null ? Mathf.Min(Pushing.Speed, _targetMoveSpeed) : _staggerTime > 0f
             ? Mathf.Min(HorizontalSpeed, _horizontalVelocity.magnitude) : HorizontalSpeed;
         public bool IsGrounded => _grounded;
+        internal ForageRoute Route { get; set; }
+        internal float FootSlip
+        {
+            get
+            {
+                var clay = Route ? Route.Clay : null;
+                if (!clay || !_controller) return 0f;
+                return clay.Slip(Sole, StaggerFactor);
+            }
+        }
+
         public float WalkSpeed => walkSpeed;
         // Server-side modifiers always start from prefab values, including after a second mutation.
         internal float SprintFactor { get; set; } = 1f;
@@ -118,6 +144,9 @@ namespace SporeSlop.Player
         public float SprintSpeed => sprintSpeed * SprintFactor;
         public float JumpHeight => jumpHeight * JumpFactor;
         internal float JumpSpeed => Mathf.Sqrt(JumpHeight * -2f * gravity);
+        bool _leafRebound;
+        bool _jumpedOff;
+        internal float LaunchSpeed { get; private set; }
         public float SprintDrain => sprintDrainPerSecond * DrainFactor;
         public float StaggerDistance => maxStaggerDistance * StaggerFactor;
         public float CurrentStamina { get; private set; }
@@ -130,6 +159,7 @@ namespace SporeSlop.Player
         void Awake()
         {
             _controller = GetComponent<CharacterController>();
+            Ride = GetComponent<ShoulderRide>();
             _actions = GetComponent<MutationActions>();
             _grab = GetComponent<PlayerGrab>();
             _rescue = GetComponent<LedgeRescue>();
@@ -161,18 +191,32 @@ namespace SporeSlop.Player
 
         void Update()
         {
-            if (!_locomotionEnabled)
+            if (!_locomotionEnabled || OnShoulders)
                 return;
+            if (Bracing && !CanBraceStone)
+                Bracing = null;
 
             bool jump = Time.time <= _jumpRequestedUntil &&
                         (_grounded || Time.time <= _ledgeGraceUntil + _jumpTransit);
             if (_rescue != null && _rescue.Phase != LedgePhase.Free &&
                 _rescue.Tick(GetCameraRelativeDirection(_moveInput), jump))
+            {
+                Pushing = null;
                 return;
+            }
             if (jump)
             {
+                Bracing = null;
+                if (Log) Log.Release(_grab);
                 float boost = _grounded && _actions != null ? _actions.JumpMultiplier() : 1f;
                 _verticalVelocity = JumpSpeed * boost;
+                if (_grounded && ProbeUnderfoot(out var support, followLeaf: true) &&
+                    support.collider.TryGetComponent(out SpringLeaf leaf))
+                {
+                    float height = leaf.TakeOff(JumpHeight, JumpFactor);
+                    _verticalVelocity = Mathf.Max(_verticalVelocity, Mathf.Sqrt(-2f * gravity * height));
+                }
+                LaunchSpeed = _verticalVelocity;
                 _grounded = false;
                 if (_braceNormal != Vector3.zero)
                     _staggerTime = 0f;
@@ -182,10 +226,36 @@ namespace SporeSlop.Player
             Vector3 travel = MoveHorizontal();
             float startY = transform.position.y;
             bool followStep = _grounded && travel.sqrMagnitude > 0f;
+            float approach = _grounded ? 0f : -_verticalVelocity;
             ApplyMovement(travel);
             ResolveGround(followStep ? startY : null);
+            if (_grounded && approach > 0f && ProbeUnderfoot(out var landing) &&
+                landing.collider.TryGetComponent(out SpringLeaf landedOn))
+            {
+                // Equivalent drop in this controller's gravity. Sideways speed
+                // doesn't arm the leaf on an ordinary running step.
+                float down = approach - .5f * gravity * Time.deltaTime;
+                landedOn.Land(down * down / (-2f * gravity));
+            }
             if (_grounded)
+            {
+                _leafRebound = _jumpedOff = false;
+                LaunchSpeed = 0f;
                 _ledgeGraceUntil = Time.time + ledgeGraceSeconds;
+            }
+        }
+
+        internal void ReboundFromLeaf(SpringLeaf leaf, float height)
+        {
+            // Revalidate after compression. Walking away, jumping, rescuing
+            // or bracing a stone all take precedence over the recoil.
+            if (!CanAssist || Bracing || Pushing || !ProbeUnderfoot(out var hit, followLeaf: true) ||
+                hit.collider.gameObject != leaf.gameObject) return;
+
+            ClearJumpTimers();
+            _leafRebound = true; // Stronger steering while rising.
+            _grounded = false;
+            LaunchSpeed = _verticalVelocity = Mathf.Sqrt(-2f * gravity * Mathf.Min(3.15f, height));
         }
 
         public void TryJump() => QueueJump(0f);
@@ -194,12 +264,64 @@ namespace SporeSlop.Player
         {
             if (!_locomotionEnabled || (_rescue != null && _rescue.Busy))
                 return;
+            if (OnShoulders)
+            {
+                Ride.RequestJumpOff();
+                return;
+            }
             // Only a recent real support can qualify. Never extend the deadline cumulatively.
             _jumpTransit = Mathf.Clamp(transitSeconds, 0f, ledgeGraceSeconds);
             _jumpRequestedUntil = Time.time + jumpBufferSeconds;
         }
 
-        void OnDisable() => _rescue?.Interrupt();
+        // The rider has no independent support, jump buffer, leaf contact or push intent.
+        internal void BoardShoulders()
+        {
+            ClearJumpTimers();
+            ClearStagger();
+            ClearFooting();
+            _leafRebound = _jumpedOff = _hasMoveInput = false;
+            _grounded = true; // Resting on the carrier. Use the supported animation layer.
+            _horizontalVelocity = Vector3.zero;
+            _targetMoveSpeed = HorizontalSpeed = LaunchSpeed = _verticalVelocity = 0f;
+            _controller.enabled = false;
+        }
+
+        internal void FollowShoulders(Vector3 seat, Quaternion facing)
+        {
+            transform.position = seat;
+            rotationTarget.rotation = facing;
+        }
+
+        internal void LeaveShoulders(Vector3 position, Vector3 velocity, bool jump, float push)
+        {
+            transform.position = position;
+            _controller.enabled = true;
+            _grounded = false;
+            ClearJumpTimers();
+            _horizontalVelocity = Vector3.ProjectOnPlane(velocity, Vector3.up);
+            _verticalVelocity = velocity.y;
+            _jumpedOff = jump;
+            if (jump)
+            {
+                _horizontalVelocity += CarryInput * push;
+                // On ascent add the passenger's jump height to the remaining rise.
+                // On descent the same push still has to overcome the fall.
+                float pushSpeed = JumpSpeed;
+                _verticalVelocity = velocity.y > 0f
+                    ? Mathf.Sqrt(velocity.y * velocity.y + pushSpeed * pushSpeed)
+                    : velocity.y + pushSpeed;
+            }
+            LaunchSpeed = Mathf.Max(0f, _verticalVelocity);
+            HorizontalSpeed = _horizontalVelocity.magnitude;
+        }
+
+        void OnDisable()
+        {
+            if (Ride) Ride.Interrupt();
+            Pushing = Bracing = null;
+            _rescue?.Interrupt();
+        }
 
         internal bool CanAct => CanStagger && _controller.enabled;
         internal bool CanAssist => CanAct && _grounded;
@@ -224,6 +346,7 @@ namespace SporeSlop.Player
             ClearJumpTimers();
             _staggerTravel = travel;
             _staggerTime = 1f;
+            _staggerDuration = .29f;
             _pulledOver = true;
             _nextBump = Time.time + bumpRecovery;
         }
@@ -240,14 +363,28 @@ namespace SporeSlop.Player
             Vector2 moveInput = _moveInput;
             _hasMoveInput = moveInput.sqrMagnitude >= 0.01f;
             Vector3 moveDirection = GetCameraRelativeDirection(moveInput);
-            bool sprinting = _sprintRequested && CurrentStamina > 0f;
+            var log = Log;
+            bool sprinting = !log && _sprintRequested && CurrentStamina > 0f;
             float inputAmount = _hasMoveInput ? Mathf.Clamp01(moveInput.magnitude) : 0f;
-            _targetMoveSpeed = inputAmount * (sprinting ? SprintSpeed : walkSpeed);
+            _targetMoveSpeed = inputAmount * (log ? log.Speed : sprinting ? SprintSpeed : walkSpeed);
+            if (CarryingPartner) _targetMoveSpeed *= Ride.LoadedSpeed;
             Vector3 targetVelocity = moveDirection * _targetMoveSpeed;
+            if (log)
+            {
+                var toward = log.Steer(_grab, ref targetVelocity);
+                if (toward.sqrMagnitude > .01f)
+                    rotationTarget.rotation = Quaternion.RotateTowards(rotationTarget.rotation, Quaternion.LookRotation(toward),
+                        pivotDegreesPerSecond * Time.deltaTime);
+            }
 
             float rate = _hasMoveInput ? acceleration : deceleration;
             if (!_grounded)
-                rate = _hasMoveInput ? airAcceleration : airDrag;
+            {
+                // A partner chooses the launch time. Let the passenger steer
+                // on the way up even if the first input arrives after liftoff.
+                bool risingFromLeaf = _leafRebound && _verticalVelocity > 0f;
+                rate = !_hasMoveInput ? airDrag : risingFromLeaf ? acceleration : airAcceleration;
+            }
             else if (Vector3.Dot(_horizontalVelocity, targetVelocity) < 0f)
                 rate = reverseBraking;
             else if (!_hasMoveInput)
@@ -257,6 +394,22 @@ namespace SporeSlop.Player
                 float outward = Mathf.Max(0f, Vector3.Dot(direction, _edge));
                 rate *= Mathf.Lerp(1f - descent * downhillMomentum, edgeBraking, outward);
             }
+            // Short forward steps can keep up with a team push. Cutting across
+            // momentum, reversing or braking needs a firm plant and slips more.
+            if (_grounded)
+            {
+                float slip = FootSlip;
+                if (slip > 0f)
+                {
+                    bool buildingSpeed = targetVelocity.sqrMagnitude > _horizontalVelocity.sqrMagnitude;
+                    float alignment = _horizontalVelocity.sqrMagnitude < .01f ? 1f :
+                        Vector3.Dot(_horizontalVelocity.normalized, moveDirection);
+                    float stride = buildingSpeed ? Mathf.InverseLerp(.75f, .98f, alignment) : 0f;
+                    rate *= 1f - slip * (1f - .5f * stride);
+                }
+            }
+            if (_grounded && Route && Route.Brook && !Bracing)
+                Route.Brook.Wade(Sole, ref targetVelocity, ref rate);
             Vector3 previous = _horizontalVelocity;
             _horizontalVelocity = Vector3.MoveTowards(
                 _horizontalVelocity,
@@ -277,9 +430,40 @@ namespace SporeSlop.Player
                 travel = _horizontalVelocity * Time.deltaTime;
             }
 
-            if (moveDirection.sqrMagnitude > 0.01f)
+            if (!log && moveDirection.sqrMagnitude > 0.01f)
                 FaceMovement(moveDirection);
+            Pushing = FindPushContact(ref travel);
+            // The body advances only on physics ticks. A render frame with zero
+            // room for the hands must not restart acceleration from a standstill.
+            if (Pushing != null)
+                _horizontalVelocity = Vector3.ClampMagnitude(_horizontalVelocity, Pushing.Speed + .65f);
             return travel;
+        }
+
+        bool FreeToPress => !CarryingPartner && CanAssist && _staggerTime <= 0f &&
+            (_grab == null || (_grab.Held == null && !Log && !_grab.ReadyToCatch));
+
+        internal bool CanBraceStone => FreeToPress && _moveInput.sqrMagnitude < .01f && HorizontalSpeed < .55f;
+
+        internal bool TryPushIntent(out Vector3 intent)
+        {
+            intent = Vector3.zero;
+            if (!FreeToPress || _moveInput.sqrMagnitude < .01f)
+                return false;
+            intent = GetCameraRelativeDirection(_moveInput) * Mathf.Clamp01(_moveInput.magnitude);
+            return true;
+        }
+
+        RollingStone FindPushContact(ref Vector3 travel)
+        {
+            if (!TryPushIntent(out var intent)) return null;
+            if (Pushing && Pushing.Approach(this, intent, ref travel)) return Pushing;
+            int count = Physics.OverlapSphereNonAlloc(transform.position, .8f + travel.magnitude,
+                _pushCandidates, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; ++i)
+                if (_pushCandidates[i].TryGetComponent(out RollingStone stone) && stone.Approach(this, intent, ref travel))
+                    return stone;
+            return null;
         }
 
         void FaceMovement(Vector3 intent)
@@ -337,9 +521,8 @@ namespace SporeSlop.Player
             // A blow starts at peak speed. A failed grip accelerates as support gives way.
             if (_staggerTime > 0f)
             {
-                float duration = _pulledOver ? 0.29f : 0.16f;
                 float before = _staggerTime;
-                _staggerTime = Mathf.Max(0f, before - Time.deltaTime / duration);
+                _staggerTime = Mathf.Max(0f, before - Time.deltaTime / _staggerDuration);
                 float delta = _pulledOver
                     ? Mathf.SmoothStep(0f, 1f, before) - Mathf.SmoothStep(0f, 1f, _staggerTime)
                     : before * before - _staggerTime * _staggerTime;
@@ -360,11 +543,19 @@ namespace SporeSlop.Player
                 _verticalVelocity = nextVelocity;
             }
 
+            // Clear a rounded rim with the next swept move. Preserve tangential
+            // travel, faster outward motion and jumps during the normal ledge grace.
+            if (_slidingOff != Vector3.zero && motion.y < 0f)
+            {
+                float outward = Vector3.Dot(motion, _slidingOff);
+                motion += _slidingOff * Mathf.Max(0f, -groundedStickForce * Time.deltaTime - outward);
+            }
+            _rimContact = Vector3.zero;
             _wallSpeed = 0f;
             _blockedBySide = false;
             _partner = null;
             _closingSpeed = 0f;
-            CollisionFlags flags = _controller.Move(motion);
+            CollisionFlags flags = MoveBody(motion);
             if ((flags & CollisionFlags.Above) != 0 && _verticalVelocity > 0f)
                 _verticalVelocity = 0f;
             _grounded = (flags & CollisionFlags.Below) != 0 && _verticalVelocity <= 0f;
@@ -394,7 +585,25 @@ namespace SporeSlop.Player
             UpdateSprintStamina(travel);
         }
 
-        bool CanStagger => isActiveAndEnabled && _locomotionEnabled && CarriedBody == null &&
+        CollisionFlags MoveBody(Vector3 motion)
+        {
+            if (!_jumpedOff) return _controller.Move(motion);
+
+            // A passenger brushing a high lip must not get a free stair
+            // step in midair. Keep the authored offset for all other moves.
+            float step = _controller.stepOffset;
+            try
+            {
+                _controller.stepOffset = 0f;
+                return _controller.Move(motion);
+            }
+            finally
+            {
+                _controller.stepOffset = step;
+            }
+        }
+
+        bool CanStagger => isActiveAndEnabled && !OnShoulders && _locomotionEnabled && CarriedBody == null &&
             (_rescue == null || !_rescue.Busy);
 
         internal void HitByProp(Vector3 direction, float speed)
@@ -403,14 +612,59 @@ namespace SporeSlop.Player
                 Stagger(ImpactKind.Prop, direction, Mathf.Clamp01(speed / Mathf.Max(0.1f, walkSpeed)));
         }
 
-        void Stagger(ImpactKind kind, Vector3 direction, float strength)
+        internal void MeetStone(Vector3 direction, float strength, bool prepared)
+        {
+            if (!CanAssist || Time.time < _nextBump) return;
+            // On wet ground the hands can catch the stone, but the feet slide back.
+            _horizontalVelocity += direction * (strength * FootSlip * (prepared ? 1.8f : 2.6f));
+            if (prepared)
+            {
+                Impact?.Invoke(ImpactKind.Brace, direction, strength);
+                return;
+            }
+            Pushing = Bracing = null;
+            Stagger(strength >= .66f ? ImpactKind.Stumble : ImpactKind.Prop, direction, strength);
+        }
+
+        // A warning lets the player dodge, jump or take a prop without a movement penalty.
+        internal void Startle(Vector3 direction)
+        {
+            if (CanAssist && Time.time >= _nextBump)
+                Impact?.Invoke(ImpactKind.Startle, direction, .86f);
+        }
+
+        internal void MeetRam(Vector3 direction, float force, float distance, float lift)
+        {
+            // Never replace a jump, a fall, rescue or a ragdoll transition with a launch.
+            if (!CanAssist) return;
+            Pushing = Bracing = null;
+            float height = Mathf.Min(.7f, lift * JumpFactor * StaggerFactor * StaggerFactor);
+            bool toss = height >= .19f;
+            if (toss)
+            {
+                _actions?.Close();
+                ClearJumpTimers();
+                _grounded = false;
+                _verticalVelocity = Mathf.Sqrt(-2f * gravity * height);
+            }
+            _horizontalVelocity += direction * (force * FootSlip * 2.4f);
+            float reaction = force * Mathf.Lerp(.55f, 1f, StaggerFactor);
+            BeginStagger(toss ? ImpactKind.Toss : ImpactKind.Stumble, direction, reaction,
+                distance * force * StaggerFactor, toss ? .36f : .23f);
+        }
+
+        void Stagger(ImpactKind kind, Vector3 direction, float strength) =>
+            BeginStagger(kind, direction, strength, StaggerDistance * strength, .16f);
+
+        void BeginStagger(ImpactKind kind, Vector3 direction, float strength, float distance, float duration)
         {
             _pulledOver = false;
             _nextBump = Time.time + bumpRecovery;
             if (Vector3.Dot(_horizontalVelocity, direction) < 0f)
                 _horizontalVelocity = Vector3.ProjectOnPlane(_horizontalVelocity, direction);
-            _staggerTravel = direction * (StaggerDistance * strength);
-            _braceNormal = kind == ImpactKind.Stumble ? direction : Vector3.zero;
+            _staggerTravel = direction * distance;
+            _staggerDuration = duration;
+            _braceNormal = kind is ImpactKind.Stumble or ImpactKind.Toss ? direction : Vector3.zero;
             _staggerTime = 1f;
             if (kind == ImpactKind.Stumble && _edge != Vector3.zero)
                 _rescue?.OnBump(_edge, direction, groundMask);
@@ -423,6 +677,21 @@ namespace SporeSlop.Player
         {
             if (_rescue != null && _rescue.Busy)
                 return;
+            if (hit.collider is BoxCollider && Mathf.Abs(hit.normal.y) < .35f &&
+                CanAct && hit.collider.TryGetComponent<ReedPocket>(out var reeds))
+            {
+                reeds.Bump(-Vector3.Dot(_horizontalVelocity, hit.normal));
+                if (reeds.Open) return;
+            }
+            if (hit.collider is MeshCollider or BoxCollider && !hit.rigidbody &&
+                hit.point.y <= Sole.y + _controller.radius + _controller.skinWidth)
+            {
+                // A sharp edge can report an upward normal even when the sole
+                // is outside the rock. Use the actual contact point for the exit.
+                Vector3 away = Vector3.ProjectOnPlane(transform.position - hit.point, Vector3.up);
+                if (away.sqrMagnitude > _rimContact.sqrMagnitude)
+                    _rimContact = away;
+            }
             if (hit.normal.y < Mathf.Cos(_controller.slopeLimit * Mathf.Deg2Rad) && hit.normal.y > -0.7f)
                 _blockedBySide = true;
             if (!_grounded || CarriedBody != null || Mathf.Abs(hit.normal.y) > 0.25f)
@@ -459,7 +728,7 @@ namespace SporeSlop.Player
             const float restSpeed = 0.05f;
             bool moving = velocity.x * velocity.x + velocity.z * velocity.z > restSpeed * restSpeed;
             float rate = 0f;
-            if (moving && _hasMoveInput && _sprintRequested)
+            if (moving && _hasMoveInput && _sprintRequested && !Log)
                 rate = -SprintDrain;
             else if (!moving && !_hasMoveInput)
                 rate = restRecoveryPerSecond;
@@ -479,7 +748,19 @@ namespace SporeSlop.Player
                 Vector3 sole = transform.position + Vector3.up * bottomOffset;
                 if (_grounded)
                 {
-                    _edge = ProbeEdge(sole);
+                    if (_rimContact != Vector3.zero)
+                    {
+                        // Below alone is not a landing. Don't renew jump grace,
+                        // reset a fall or plant the paws on the side of a rock.
+                        _grounded = false;
+                        Vector3 outward = _rimContact.normalized;
+                        // The rounded base reaches a lip before the centre.
+                        // Let a landing finish while we actually move inland.
+                        if (Vector3.Dot(_controller.velocity, outward) >= -.5f)
+                            _slidingOff = outward;
+                    }
+                    else
+                        _edge = ProbeEdge(sole);
                     return;
                 }
 
@@ -512,7 +793,7 @@ namespace SporeSlop.Player
                 transform.position.z));
         }
 
-        bool ProbeUnderfoot(out RaycastHit hit)
+        bool ProbeUnderfoot(out RaycastHit hit, bool followLeaf = false)
         {
             float feetY = transform.position.y + GetBottomOffset();
             float probeHeight = _controller.skinWidth + groundSnapDistance;
@@ -522,6 +803,11 @@ namespace SporeSlop.Player
                 transform.position.z);
             if (!TryGetGroundHit(rayOrigin, probeHeight + groundSnapDistance, out hit))
                 return false;
+
+            // The physics step can lower the leaf between a grounded frame
+            // and takeoff. Allow this gap for a jump or the replicated grip pose.
+            if (followLeaf && hit.rigidbody && hit.collider.TryGetComponent<SpringLeaf>(out _))
+                return feetY - hit.point.y <= groundSnapDistance;
 
             // The rounded capsule touches a slope uphill of its centre. Account for the
             // resulting vertical gap without increasing jump grace over flat ground.
@@ -552,6 +838,16 @@ namespace SporeSlop.Player
 
         // Replicas have a disabled controller. Sample the shared level at the rendered
         // position for their pose only. All movement and braking still run on the host.
+        internal bool HasGripSupport(bool anticipateRecoil)
+        {
+            if (isActiveAndEnabled) return _grounded;
+            if (!ProbeUnderfoot(out var hit, followLeaf: true)) return false;
+            // A transform update can lift the character just after IK. Close
+            // the paws during the last part of compression on that replica.
+            return !anticipateRecoil || !hit.rigidbody ||
+                !hit.collider.TryGetComponent<SpringLeaf>(out var leaf) || !leaf.BracingGrip;
+        }
+
         internal void ReadFooting(out Vector3 normal, out Vector3 edge)
         {
             if (isActiveAndEnabled)
@@ -562,13 +858,13 @@ namespace SporeSlop.Player
             }
             bool supported = ProbeUnderfoot(out RaycastHit hit);
             normal = supported ? hit.normal : Vector3.up;
-            edge = ProbeEdge(supported ? hit.point : transform.position + Vector3.up * GetBottomOffset());
+            edge = ProbeEdge(supported ? hit.point : Sole);
         }
 
         void ClearFooting()
         {
             _groundNormal = Vector3.up;
-            _edge = Vector3.zero;
+            _edge = _slidingOff = Vector3.zero;
         }
 
         internal bool TryGetGroundHit(Vector3 origin, float length, out RaycastHit bestHit)
@@ -619,6 +915,7 @@ namespace SporeSlop.Player
 
         bool IsHeldCollider(Collider col)
         {
+            if (Log && col.transform == Log.transform) return true;
             return _grab != null && _grab.Held != null && BelongsTo(_grab.Held.transform, col);
         }
 
@@ -626,6 +923,8 @@ namespace SporeSlop.Player
         {
             return col.transform == root || col.transform.IsChildOf(root);
         }
+
+        internal Vector3 Sole => transform.position + Vector3.up * GetBottomOffset();
 
         float GetBottomOffset()
         {
@@ -653,7 +952,10 @@ namespace SporeSlop.Player
             bool resetRotationTarget = true,
             float? verticalVelocity = null)
         {
+            if (Ride) Ride.Interrupt();
+            if (Log) Log.Release(_grab);
             _rescue?.Interrupt();
+            Pushing = Bracing = null;
             _actions?.Close();
             _controller.enabled = false;
             transform.SetPositionAndRotation(position, rotation);
@@ -668,7 +970,9 @@ namespace SporeSlop.Player
             ClearStagger();
             HorizontalSpeed = 0f;
             ClearJumpTimers();
+            _leafRebound = _jumpedOff = false;
             _verticalVelocity = verticalVelocity ?? groundedStickForce;
+            LaunchSpeed = 0f;
             _grounded = true;
             _hasMoveInput = false;
             _targetMoveSpeed = 0f;
@@ -679,6 +983,9 @@ namespace SporeSlop.Player
             _locomotionEnabled = enabled;
             if (!enabled)
             {
+                if (Ride) Ride.Interrupt();
+                if (Log) Log.Release(_grab);
+                Pushing = Bracing = null;
                 _rescue?.Interrupt();
                 _actions?.Close();
                 ClearJumpTimers();

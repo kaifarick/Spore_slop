@@ -8,7 +8,6 @@ using SporeSlop.Genetics;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -18,7 +17,7 @@ using UnityEngine.UI;
 
 namespace SporeSlop.Tests.PlayMode
 {
-    public class NetworkPlayerSceneTests : KeyboardPlayModeTest
+    public partial class NetworkPlayerSceneTests : KeyboardPlayModeTest
     {
         const string ScenePath = "Assets/_Project/Scenes/NetworkPlayer.unity";
         Scene _scene;
@@ -39,20 +38,7 @@ namespace SporeSlop.Tests.PlayMode
             Environment.SetEnvironmentVariable(ProfileOverride, _testDirectory);
             _runInBackground = Application.runInBackground;
             Assert.That(SceneManager.GetSceneByPath(ScenePath).isLoaded, Is.False);
-            // Legacy profile and immediate replacement tests explicitly enable disk use in the fixture.
-            void UseTestProfile(Scene scene, LoadSceneMode mode)
-            {
-                if (scene.path != ScenePath) return;
-                using var session = new SerializedObject(NetworkManager.Singleton.GetComponent("PickupSession"));
-                session.FindProperty("persistCharacters").boolValue = true;
-                session.ApplyModifiedPropertiesWithoutUndo();
-            }
-            SceneManager.sceneLoaded += UseTestProfile;
-            try
-            {
-                yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Additive));
-            }
-            finally { SceneManager.sceneLoaded -= UseTestProfile; }
+            yield return LoadPlaytestScene(ScenePath, useTestProfile: true);
             _scene = SceneManager.GetSceneByPath(ScenePath);
             SceneManager.SetActiveScene(_scene);
             _network = NetworkManager.Singleton;
@@ -205,6 +191,46 @@ namespace SporeSlop.Tests.PlayMode
                 _network.LocalClient.PlayerObject != original, "New founder");
             _player = _network.LocalClient.PlayerObject.gameObject;
             Assert.That(Model(), Is.EqualTo("longsnout"));
+        }
+
+        [UnityTest]
+        public IEnumerator BaseSandboxPreservesInheritedActionCopiesWithoutEquippingThem()
+        {
+            var genes = _player.GetComponent("NetworkGenes");
+            var rules = (DiploidGenome)genes.GetType().GetMethod("CreateRules", NonPublic).Invoke(genes, null);
+            var inherited = rules.Founder();
+            foreach (var locus in rules.Loci.Where(l => l.Action != MutationAction.None))
+            {
+                // Homozygous parents model a previous generation, independent of the random draw.
+                inherited = inherited.WithAllele(locus.Id, 0, locus.Dominant)
+                                     .WithAllele(locus.Id, 1, locus.Dominant);
+            }
+            var session = _network.GetComponent("PickupSession");
+            var profiles = session.GetType().GetProperty("Profiles", NonPublic).GetValue(session);
+            var local = (CreatureProfile)profiles.GetType().GetProperty("Local").GetValue(profiles);
+            _network.Shutdown();
+            yield return Until(() => !_network.IsListening && !_network.ShutdownInProgress, "Return to menu");
+            var parent = local.Active.WithMutation(inherited);
+            var child = parent.Offspring(CreatureRecord.Founder(rules).WithMutation(inherited), rules, new System.Random(5));
+            local.Confirm(child);
+            Assert.That(_network.StartHost());
+            yield return Until(() => _network.LocalClient.PlayerObject != null, "Rejoin with inherited actions");
+            _player = _network.LocalClient.PlayerObject.gameObject;
+            genes = _player.GetComponent("NetworkGenes");
+            var raw = Field<Genotype>(genes, "OwnGenotype");
+            Assert.That(rules.PackCopies(raw), Is.EqualTo(rules.PackCopies(child.Genes)));
+            Assert.That(rules.Express(raw).Actions, Is.EqualTo(MutationAction.SpringTail | MutationAction.Sneeze));
+            var actor = _player.GetComponent("MutationActions");
+            Assert.That(((Behaviour)actor).enabled, Is.False);
+            foreach (var action in new[] {MutationAction.Sneeze, MutationAction.SpringTail})
+                genes.GetType().GetMethod("UseMutationRpc", NonPublic).Invoke(genes, new object[] {action});
+            yield return PushTicks(8);
+            Assert.That((bool)actor.GetType().GetProperty("Armed", NonPublic).GetValue(actor), Is.False);
+            Assert.That(GameObject.Find("Gust"), Is.Null);
+            Assert.That(GameObject.Find("Coiled tail"), Is.Null);
+            Assert.That(GameObject.Find("Air sacs"), Is.Null);
+            Assert.That(genes.GetType().GetProperty("KnownActions", NonPublic).GetValue(genes),
+                Is.EqualTo(MutationAction.None));
         }
 
         [UnityTest]
@@ -616,7 +642,7 @@ namespace SporeSlop.Tests.PlayMode
             var hand = rig.GetBoneTransform(HumanBodyBones.LeftHand);
             var speaker = rig.transform.Find("Plyukh Body").GetComponent<AudioSource>();
             var pod = SelectTrait(Spores().First(), "PowerArms");
-            var prop = _network.SpawnManager.SpawnedObjects.Values.Single(obj => obj.GetComponent("NetworkGrabbable") != null);
+            var prop = Seed();
             prop.GetComponent<Rigidbody>().position = Vector3.forward * 6f + Vector3.up;
             yield return new WaitForSeconds(0.35f);
             var start = _player.transform.position;
@@ -707,7 +733,7 @@ namespace SporeSlop.Tests.PlayMode
             var genes = _player.GetComponent("NetworkGenes");
             var skin = _player.GetComponentsInChildren<SkinnedMeshRenderer>().Single(s => s.enabled);
             float Shape(string name) => skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex(name));
-            var prop = _network.SpawnManager.SpawnedObjects.Values.Single(obj => obj.GetComponent("NetworkGrabbable") != null);
+            var prop = Seed();
             var pod = SelectTrait(Spores().First());
             var id = pod.NetworkObjectId;
             var body = prop.GetComponent<Rigidbody>();
@@ -759,7 +785,7 @@ namespace SporeSlop.Tests.PlayMode
             var controller = _player.GetComponent("NetworkPlayerController");
             var request = controller.GetType().GetMethod("GrabRpc", BindingFlags.Instance | BindingFlags.NonPublic);
             var pod = SelectTrait(Spores().First());
-            var prop = _network.SpawnManager.SpawnedObjects.Values.Single(obj => obj.GetComponent("NetworkGrabbable") != null);
+            var prop = Seed();
             var face = _player.transform.Find("Visual").forward;
             var wall = new GameObject("Blocked approach");
             SceneManager.MoveGameObjectToScene(wall, _scene);
@@ -790,7 +816,7 @@ namespace SporeSlop.Tests.PlayMode
             var grab = _player.GetComponent("PlayerGrab");
             var ready = grab.GetType().GetProperty("ReadyToCatch");
             var animator = _player.GetComponentInChildren<Animator>();
-            var prop = _network.SpawnManager.SpawnedObjects.Values.Single(obj => obj.GetComponent("NetworkGrabbable") != null);
+            var prop = Seed();
             var shared = prop.GetComponent("NetworkGrabbable");
             var holder = shared.GetType().GetProperty("HolderClientId");
             var body = prop.GetComponent<Rigidbody>();
@@ -1240,8 +1266,12 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(Vector3.Distance(camera.transform.position, start), Is.LessThan(.04f));
         }
 
-        NetworkObject Seed() => _network.SpawnManager.SpawnedObjects.Values
-            .Single(obj => obj.GetComponent("NetworkGrabbable") != null);
+        NetworkObject Seed()
+        {
+            var forage = Nest().GetComponent("NetworkForage");
+            var target = (Component)forage.GetType().GetProperty("Target").GetValue(forage);
+            return target.GetComponent<NetworkObject>();
+        }
 
         Vector2 Position() => new(_player.transform.position.x, _player.transform.position.z);
 
@@ -1299,7 +1329,7 @@ namespace SporeSlop.Tests.PlayMode
             Physics.SyncTransforms();
         }
 
-        [UnityTest]
+        [UnityTest, Category("ActiveMutations")]
         public IEnumerator JumpConsumesAnotherPlayersTailOnlyOnceAndSavedRunsRejectFreeGenes()
         {
             PlacePlayer(new Vector3(1.5f, 1.08f, 0), Vector3.forward);

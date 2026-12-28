@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Соляная бухта · План вылазки</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#071e2a;color:#ecf5e5;font:17px/1.5 "Avenir Next","Trebuchet MS",Arial,sans-serif}
+main{width:min(1600px,100%);margin:auto}
+nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:16px 3%;background:#071e2a}
+button,a{font:inherit;color:inherit}
+button{border:1px solid #446476;border-radius:22px;background:#0e3241;padding:7px 17px;cursor:pointer}
+button:hover{background:#1b4858}
+button[aria-pressed=true]{color:#102d32;background:#b1f1dc;border-color:#b1f1dc}
+a{color:#a6e9db;text-underline-offset:4px}
+nav a{margin-left:auto}
+button:focus-visible,a:focus-visible{outline:3px solid #ffd58a;outline-offset:3px}
+#window{overflow:auto}
+svg{display:block;width:100%;height:auto;min-width:880px}
+.details{padding:18px 4% 32px;max-width:1130px}
+.details h2{color:#f8cb8f;font-size:23px;margin:0 0 4px}
+.details p{margin:0}
+#places{display:flex;flex-wrap:wrap;gap:8px;padding:0 4% 24px}
+#throwTest{margin:0 4% 42px;border-top:1px solid #486561;padding:16px 0}
+summary{cursor:pointer;font-size:21px;font-weight:bold;color:#ffdc95}
+#throwTest p{max-width:970px;margin:12px 0}
+#throwTest button{margin:4px 8px 6px 0}
+#profile{font-family:"Avenir Next","Trebuchet MS",Arial,sans-serif;max-width:1080px;min-width:0;margin:12px 0}
+#throwTest small{display:block;color:#a6cbc8;max-width:900px}
+body.plate #throwTest{display:none}
+#places button{font-size:15px}
+#window:focus-visible{outline:2px solid #95d8ca;outline-offset:-2px}
+figure{margin:0}
+@media(max-width:780px){nav{gap:6px}nav button,nav a{font-size:14px;padding:6px 11px}nav a{margin-left:0}svg{min-width:995px}#places button{font-size:14px}}
+@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}nav,.details,#places,#throwTest{display:none}svg{min-width:0}}
+body.plate nav,body.plate #places,body.plate .details{display:none}
+body.plate #map{min-width:0}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Что показать на карте">
+<button id="sandbox" data-mode="sandbox" aria-pressed="false">Песочница · эскиз 02</button>
+<button data-mode="all" aria-pressed="true">Весь замысел</button>
+<button id="current" data-mode="current" aria-pressed="false">Уже в Unity</button>
+<button data-mode="walk" aria-pressed="false">Пешком</button>
+<button data-mode="jump" aria-pressed="false">Короткий путь</button>
+<button id="miss" data-mode="miss" aria-pressed="false">После промаха</button>
+<a href="ReedLanterns.mp4">Заросли в игре</a>
+<a href="FieldGuide.html">Полевой атлас</a>
+<a href="SaltBay.png" download>PNG эскиза 01</a>
+</nav>
+<figure>
+<div id="window" tabindex="0" aria-label="План сверху. На узком экране его можно прокручивать по горизонтали.">
+<svg id="map" viewBox="0 0 1600 1080" xmlns="http://www.w3.org/2000/svg" aria-labelledby="mapTitle desc">
+<title id="mapTitle">Соляная бухта. Два биома на одной карте</title>
+<desc id="desc">Гнездо на юго-западе. На севере пологий обход через заросли. Короткий путь вдоль камней на восток прерывают разрыв и высокий уступ. Из-под разрыва на север идёт выход через нору краба. Крона и плод на востоке.</desc>
+<style>
+#map text{font-family:"Avenir Next","Trebuchet MS",Arial,sans-serif;fill:#fff4d8}
+#map .title{font-family:Georgia,"Times New Roman",serif;font-weight:700;letter-spacing:-1px}
+#map .micro{font-weight:700;font-size:16px;letter-spacing:2.9px;fill:#94cfca}
+#map .district{font-size:26px;font-weight:800;letter-spacing:4.7px;paint-order:stroke;stroke:#0b3440;stroke-width:6;stroke-linejoin:round}
+#map .label{font-weight:700;font-size:21px;paint-order:stroke;stroke:#12323a;stroke-width:5.5;stroke-linejoin:round}
+#map .sub{font-weight:600;font-size:17px;fill:#c8e9df;paint-order:stroke;stroke:#113040;stroke-width:4;stroke-linejoin:round}
+#map .legend{font-size:21px;font-weight:600}
+#map .small{font-size:17px;font-weight:600}
+#map .number{font-size:21px;font-weight:800;fill:#092833}
+#map .storytitle{font-size:23px;font-weight:700}
+#map .copy{font-size:20px;fill:#c1dfdb;font-weight:500}
+#map .selectable{cursor:pointer;outline:none}
+#map .spot:hover .ring,#map .spot:focus .ring,#map .spot.picked .ring{fill:white;stroke:#ffe292;stroke-width:6}
+#map .story:hover .storytitle,#map .story:focus .storytitle,#map .story.picked .storytitle{fill:#fff}
+#map .story:hover .rule,#map .story:focus .rule,#map .story.picked .rule{stroke:#fff;stroke-width:4}
+#map[data-mode=current] .idea,#map:not([data-mode=current]) .actual{display:none}
+#map[data-mode=sandbox] .idea,#map:not([data-mode=sandbox]) .sandbox{display:none}
+#map[data-mode=sandbox] .walk,#map[data-mode=sandbox] .jump,#map[data-mode=sandbox] .miss{opacity:.55}
+#map:not([data-mode=sandbox]):not([data-mode=current]) .meadow{display:none}
+#map:not([data-mode=current]):not([data-mode=sandbox]):not([data-mode=miss]) .west{display:none}
+#map[data-mode=miss] .west-label{display:none}
+#map[data-mode=walk] .jump,#map[data-mode=walk] .miss,#map[data-mode=jump] .walk,#map[data-mode=jump] .miss,#map[data-mode=miss] .jump,#map[data-mode=miss] .walk{opacity:.13}
+#map[data-mode=walk] .walk,#map[data-mode=jump] .jump,#map[data-mode=miss] .miss{filter:drop-shadow(0 0 4px #fff)}
+</style>
+<defs>
+<linearGradient id="ocean" x2="0" y2="1">
+<stop stop-color="#092939"/><stop offset=".32" stop-color="#115366"/><stop offset=".63" stop-color="#10465b"/><stop offset="1" stop-color="#082332"/>
+</linearGradient>
+<linearGradient id="rock" x1=".2" y1="0" x2=".8" y2="1">
+<stop stop-color="#f6c37c"/><stop offset=".55" stop-color="#db8e59"/><stop offset="1" stop-color="#ae5d45"/>
+</linearGradient>
+<linearGradient id="sand" x1=".15" y1="0" x2=".4" y2="1">
+<stop stop-color="#ffe2a3"/><stop offset=".55" stop-color="#efb875"/><stop offset="1" stop-color="#dd9059"/>
+</linearGradient>
+<linearGradient id="reed" x2=".1" y2="1">
+<stop stop-color="#144f57"/><stop offset=".47" stop-color="#257763"/><stop offset="1" stop-color="#66a979"/>
+</linearGradient>
+<linearGradient id="blend" x1="0" y1="0" x2="0" y2="1">
+<stop stop-color="#55a374"/><stop offset=".92" stop-color="#f1bb70"/>
+</linearGradient>
+<radialGradient id="light"><stop stop-color="#affff2" stop-opacity=".85"/><stop offset=".25" stop-color="#59ffe9" stop-opacity=".5"/><stop offset="1" stop-color="#38f3e7" stop-opacity="0"/></radialGradient>
+<radialGradient id="glow"><stop stop-color="#fff5aa"/><stop offset="1" stop-color="#ffd873" stop-opacity="0"/></radialGradient>
+<pattern id="grid" width="140" height="140" patternUnits="userSpaceOnUse" x="44" y="65">
+<path d="M140 0H0V140" stroke="#abd3ce" stroke-width="1" fill="none" opacity=".14"/>
+<path d="M0 5V0H5" fill="none" stroke="#addaec" stroke-width="2" opacity=".35"/>
+</pattern>
+<g id="spore">
+<circle r="28" fill="url(#glow)" opacity=".65"/>
+<path d="M-1 13Q-11 0-17 6Q-16 17 0 19Q15 16 17 5Q8 2 0 14" stroke="#243836" stroke-width="3" fill="#9ad653"/>
+<path d="M-2 14L-5 0L4 -1L2 15" fill="#fff2b0" stroke="#203c35" stroke-width="2"/>
+<path d="M-12 1C-18 -9 -6 -19 0 -19C9 -19 16 -9 12 1Q1 8 -12 1Z" stroke="#183735" stroke-width="3" fill="#ffc94e"/>
+<path d="M-10 -5Q-9 -16 1 -16Q9 -14 10 -7Q-1 -2 -10 -5" fill="#ffffcd"/>
+<circle cx="-3" cy="-1" r="2" fill="#dc6a26"/><circle cx="6" cy="-4" r="2.5" fill="white"/>
+</g>
+<g id="nut">
+<path d="M2 -9Q11 -34 26 -18Q16 -9 3 -11" fill="#7fba4c" stroke="#4d4529" stroke-width="2"/>
+<path d="M-16 -5Q-10 -16 0 -14Q20 -13 17 5Q15 16 1 21Q-20 13 -16 -5" fill="#97412f" stroke="#4e2c29" stroke-width="3"/>
+<path d="M-14 -7Q2 -17 13 -6Q9 7 0 17Q-12 10 -14 -7" fill="#ec7941"/>
+<path d="M-9 -7Q-3 -10 3 -9L-4 5L-9 4" fill="#ffce72"/>
+<path d="M-17 -6Q-16 -20 1 -18Q17 -17 18 -6Q0 -11 -17 -6" fill="#ffde88" stroke="#633728" stroke-width="2"/>
+</g>
+<g id="shell">
+<path d="M-16 -2Q-8 -10 17 -8Q16 10 3 12Q-10 14 -16 -2Z" fill="#a74d31" stroke="#582d25" stroke-width="2.4"/>
+<path d="M-16 -3Q0 -17 17 -8Q15 2 -1 4Q-12 5 -16 -3" fill="#ffde90" stroke="#593226" stroke-width="2.2"/>
+<path d="M-9 -3Q-3 -8 12 -7Q6 -1 -9 -3" fill="#b4723a"/>
+</g>
+<g id="crab">
+<ellipse cy="9" rx="39" ry="14" fill="#142b30" opacity=".35"/>
+<g fill="none" stroke="#61242b" stroke-linecap="round" stroke-width="6">
+<path d="M-13 9L-28 15L-31 21M-17 4L-32 6L-38 12M14 9L28 15L32 20M19 3L34 5L39 13"/>
+<path d="M-19 -3L-32 -11M21 -4L33 -10" stroke-width="10"/>
+</g>
+<path d="M-25 -5Q-48 -5 -41 -28L-33 -20L-25 -31Q-15 -16 -25 -5M25 -5Q48 -4 43 -28L32 -21L26 -31Q16 -19 25 -5" fill="#ff8556" stroke="#63242c" stroke-width="3.3" stroke-linejoin="round"/>
+<path d="M-24 0Q-16 -22 5 -17Q24 -15 25 4Q22 17 0 17Q-23 16 -24 0" stroke="#642631" stroke-width="3" fill="#e54a3c"/>
+<path d="M-19 2Q-16 -13 1 -15Q18 -13 19 3Q4 14 -19 2" fill="#ff7c55"/>
+<path d="M-10 7Q0 3 12 6" stroke="#7d3434" fill="none" stroke-width="2.5"/>
+<g fill="#fff6d0" stroke="#482f2b" stroke-width="2.8"><circle cx="-10" cy="-10" r="8"/><circle cx="10" cy="-10" r="8"/></g>
+<circle cx="-8" cy="-10" r="3.5" fill="#1e3032"/><circle cx="13" cy="-9" r="3.5" fill="#1e3032"/>
+</g>
+<g id="reedbud">
+<path d="M-3 15L-14 -6L-4 -1L-2 -17L4 0L15 -13L9 10L0 16Z" stroke="#124b4b" stroke-width="2" fill="#9ed36f"/>
+<path d="M-1 13L-6 -4L-1 -17L6 -6L3 10" fill="#fff690" stroke="#406947" stroke-width="2"/>
+<path d="M0 -16L3 -5L-1 5" fill="#ffb951"/>
+</g>
+<g id="fibre">
+<path d="M-9 18Q-1 0 -17 -18L-6 -15L-4 -23L3 -18L10 -22L16 -19L9 -6L8 7L13 16Z" fill="#f3dc95" stroke="#283b35" stroke-width="3"/>
+<path d="M-3 17Q2 3 -9 -16M3 16Q6 2 2 -20M8 16Q4 0 12 -17" stroke="#ad6b3b" fill="none" stroke-width="2"/>
+<path d="M-10 -2L11 -5L12 3L-9 5Z" fill="#d36444" stroke="#493b30" stroke-width="2"/>
+</g>
+</defs>
+<g id="sheet"></g>
+</svg>
+</div>
+<figcaption class="details" aria-live="polite">
+<h2 id="heading"></h2>
+<p id="info"></p>
+</figcaption>
+</figure>
+<div id="places" aria-label="Игровые ситуации"></div>
+<details id="throwTest">
+<summary>Пас через разрыв · вид сбоку</summary>
+<p>Плюх справа целится в чашу слева. Золотая линия показывает обычный бросок, бирюзовая — бросок с мощными лапами.</p>
+<div role="group" aria-label="Откуда бросить скорлупку">
+<button id="near" aria-pressed="true">У края</button>
+<button id="far" aria-pressed="false">На 1,95 м дальше от края</button>
+</div>
+<svg viewBox="0 0 980 420" id="profile" role="img" aria-label="Расчёт полёта двух скорлупок с одной позиции до первого касания рельефа"></svg>
+<p id="outcome" aria-live="polite"></p>
+<small>Оценка для макета. Бросаем с места с высоты 1,30 м, в 0,50 м перед Плюхом. Радиус скорлупки принят равным 18 см. Линии заканчиваются у первого касания. Вращение, отскок, сопротивление воздуха и движение рук ещё предстоит проверить в игре.</small>
+</details>
+</main>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), map=$('#map');
+if(location.hash==='#plate') document.body.classList.add('plate');
+const mint='#97ffda', honey='#ffcf65', coral='#ff7e68', cream='#fff3cc', aqua='#8af6f3', ink='#12333a';
+const X=x=>324+28*x, Y=z=>625-28*z, world=arr=>arr.map(([x,z])=>[X(x),Y(z)]);
+let seed=8102;
+function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+const f=n=>Math.round(n*10)/10;
+const point=([x,y])=>f(x)+' '+f(y);
+const wrap=(body,attrs='')=>'<g '+attrs+'>'+body+'</g>';
+const cls=(tag,body)=>wrap(body,'class="'+tag+'"');
+const pos=(x,y,k=1,a=0)=>'transform="translate('+point([x,y])+') rotate('+f(a)+') scale('+Math.round(k*100)/100+')"';
+const path=(d,fill='none',stroke='none',sw=1,extra='')=>'<path d="'+d+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'" stroke-linecap="round" stroke-linejoin="round" '+extra+'/>';
+const poly=(pts,fill,stroke,sw,extra)=>path('M'+pts.map(point).join('L')+'Z',fill,stroke,sw,extra);
+const circle=(x,y,r,fill,extra='')=>'<circle cx="'+f(x)+'" cy="'+f(y)+'" r="'+f(r)+'" fill="'+fill+'" '+extra+'/>';
+const use=(id,x,y,k=1,a=0)=>'<use href="#'+id+'" '+pos(x,y,k,a)+'/>';
+const txt=(x,y,msg,c='label',align='middle',tint='',extra='')=>'<text x="'+x+'" y="'+y+'" class="'+c+'" text-anchor="'+align+'" '+(tint?'style="fill:'+tint+'"':'')+' '+extra+'>'+msg+'</text>';
+const rect=(x,y,w,h,fill,rx=0)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'" fill="'+fill+'"/>';
+const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+let art='';
+function draw(s){art+=s}
+
+// Ground footprint in the XZ plane. Relief and the frayed edge are illustrative.
+const coast=world([[-7,-6.5],[-7,8.5],[1,8.5],[1,14.5],[40,14.5],[40,4],[41,4],[41,-6],[29,-6],[29,-3],[21.6,-3],[21.6,-5],[13,-5],[13,-3],[6,-3],[6,-6.5]]);
+const holes=[world([[6,9.5],[13,9.5],[13,3],[6,3]]),world([[21.6,9.5],[29,9.5],[29,3],[21.6,3]])];
+function fray(pts){
+ const out=[];
+ for(let i=0;i<pts.length;i++){
+   const [x,y]=pts[i], [u,v]=pts[(i+1)%pts.length], d=Math.hypot(u-x,v-y);
+   const count=Math.ceil(d/22);
+   for(let j=0;j<count;j++){
+     let t=j/count,b=j===0?0:rand()*11-5;
+     out.push([x+(u-x)*t+(y-v)*b/d,y+(v-y)*t+(u-x)*b/d]);
+   }
+ }
+ return out;
+}
+const edges=[coast,...holes].map(fray);
+const landD=edges.map(pts=>'M'+pts.map(point).join('L')+'Z').join(' ');
+const defs=$('#map defs');
+defs.insertAdjacentHTML('beforeend','<clipPath id="land"><path clip-rule="evenodd" d="'+landD+'"/></clipPath>');
+function rock(x,y,r,kind=0){
+  const palette=[
+    ['#5a4342','#825044','#a96148','#be7752','#eaab71','#ffdb95'],
+    ['#1b3439','#344844','#47625a','#587769','#80a483','#aec592'],
+    ['#163d4b','#214654','#2a5562','#326472','#46818a','#7fada6'],
+    ['#422f2c','#694238','#935348','#ab6356','#d47951','#ffc583']
+  ][kind];
+  const pts=Array.from({length:7},(_,i)=>{
+    let a=(i+.28*rand())*Math.PI*2/7,b=r*(.84+rand()*.32);
+    return [x+Math.cos(a)*b,y+Math.sin(a)*b*.82];
+  });
+  const peak=pts.map(([u,v])=>[x+(u-x)*.69-r*.09,y+(v-y)*.63-r*.24]);
+  let s=poly(pts,palette[0],palette[0],1.3);
+  for(let i=0;i<7;i++){
+    let j=(i+1)%7;
+    s+=poly([pts[i],pts[j],peak[j],peak[i]],palette[[1,2,3,4,4,3,2][i]]);
+  }
+  return s+poly(peak,palette[4])+poly([peak[3],peak[4],peak[5],[x-r*.07,y-r*.28]],palette[5]);
+}
+function leaves(x,y,k,kind=0){
+  const colors=[['#893d38','#cc5840','#ffd17a'],['#0b4645','#18745b','#97d782'],['#235753','#56816d','#c2de8a'],['#652f44','#ad4c50','#ff8d59']][kind];
+  return wrap(repeat(7,i=>{
+    const a=360*i/7+rand()*19,h=14+rand()*16;
+    return wrap(poly([[0,2],[-5,-h*.48],[1,-h],[4,-h*.46]],colors[0])+poly([[0,1],[1,-h],[4,-h*.46]],colors[1])+poly([[0,-h*.7],[1,-h],[3,-h*.67]],colors[2]),'transform="rotate('+f(a)+')"');
+  })+circle(0,0,3,colors[2]),pos(x,y,k));
+}
+function rushes(x,y,k){
+  return wrap(leaves(0,0,1.1,1)+repeat(4,i=>{
+    let x=(i-1.6)*7,y=-10-rand()*18,d='M0 5 Q'+f(x)+' -4 '+point([x,y]);
+    return path(d,'none','#0f4746',4)+path(d,'none','#9ddc9e',1.8)+circle(x,y,18,'url(#light)')+circle(x,y,3.8,'#adfff0')+circle(x-1,y-1,2.1,'#fffed4');
+  }),pos(x,y,k,rand()*42-21));
+}
+function flow(d,w,fill,alpha){
+  return path(d,'none',fill,w,'opacity="'+alpha+'"');
+}
+draw(rect(0,0,1600,1080,'url(#ocean)'));
+draw(rect(0,120,1600,787,'url(#grid)'));
+draw(repeat(335,()=>{let x=1600*rand(),y=135+rand()*752;return flow('M'+point([x,y])+' q8 -4 16 0t16 0',rand()*1.5+1,'#9bede8',.06+rand()*.13)}));
+draw(repeat(720,()=>circle(rand()*1600,125+rand()*760,rand()*1.55,'#99c9c4','opacity=".19"')));
+draw(wrap(path(landD,'#051c2a','none',1,'fill-rule="evenodd"'),'transform="translate(7 22)"'));
+for(const [w,c,a] of [[85,'#499b9b',.13],[61,'#32888f',.36],[43,'#40b3ac',.26],[25,'#4ab6ae',.52],[13,'#c7eacf',.69]]){
+  draw(wrap(flow(landD,w,c,a),'transform="translate(2 10)"'));
+}
+draw(wrap(path(landD,'none','#8fdad9',2,'stroke-dasharray="31 7 11 18" opacity=".39"'),'transform="translate(3 35)"'));
+for(const pts of edges){
+  draw(pts.map(([x,y])=>rock(x+4,y+9,10+rand()*13,2)).join(''));
+}
+for(const [x,y,r] of [[38,534,35],[35,579,15],[74,623,18],[76,329,15],[110,294,24],[86,761,9],[515,797,18],[547,805,11],[1510,384,13],[1567,589,41],[1535,636,18],[1489,845,21],[1141,825,14],[1106,845,20],[663,409,15],[648,430,8],[1105,506,17]]){
+  draw(circle(x,y,r*1.39,'none','stroke="#80cdca" stroke-width="2" opacity=".3"'));
+  draw(rock(x,y,r,2));
+}
+const land=[];
+land.push(rect(80,184,1440,655,'url(#sand)'));
+land.push(rect(80,184,1440,217,'url(#reed)')+rect(80,395,1440,133,'url(#blend)'));
+land.push(rect(665,375,265,430,'#ac6548'));
+land.push(rect(663,370,274,397,'url(#blend)'));
+land.push(rect(671,387,262,123,'url(#blend)'));
+land.push(path('M660 510H935V806H660Z','#ba7357'));
+land.push(path('M699 375L738 415L769 457L771 538L799 595L793 695L760 738L715 763L683 748L682 520L638 442Z','#b48050','none',1,'opacity=".42"'));
+land.push(path('M1130 400L1280 371L1310 675L1264 834H1123Z','#c58953'));
+land.push(path('M1132 346H1448V532H1132Z','url(#blend)'));
+land.push(rect(1280,492,206,327,'url(#sand)'));
+// Wide mantle of the two high banks and the drop onto the recovery shelf.
+const banks=['M484 544L663 539L766 541L772 553L772 691L766 710L663 710L482 708Z',
+'M845 548L853 539L970 541L1157 539L1158 709L968 708L849 710L845 696Z'];
+land.push(wrap(banks.map(d=>path(d,'#82432f','#995641',6)).join(''),'transform="translate(0 13)"'));
+land.push(banks.map(d=>path(d,'url(#sand)','#ffc581',3)).join(''));
+const topLight=path('M1291 515L1441 509L1501 533V807H1277L1276 539Z','url(#sand)','#ffda91',3);
+land.push(topLight);
+land.push(path('M107 435L264 421L337 486L455 529L494 554L515 591L478 644L438 684L409 816H105Z','url(#rock)','none',1,'opacity=".67"'));
+// Angular patches are terrain texture. Routes and gameplay points use scene coordinates.
+for(let i=0;i<380;i++){
+  const x=110+rand()*1370,y=218+rand()*594,w=19+rand()*57,h=9+rand()*33;
+  land.push(poly([[x,y],[x+w*.74,y-h*.36],[x+w,y+h*.33],[x+w*.31,y+h],[x-w*.1,y+h*.64]],i%2?'#f7fbb4':'#343435','none',1,'opacity=".052"'));
+}
+for(let i=0;i<1290;i++){
+ const x=120+rand()*1360,y=195+rand()*620,r=rand()*3.4+.9;
+ land.push(poly([[x-r,y],[x,y-r*.7],[x+1.6*r,y],[x+r,y+r*.67],[x-r*.5,y+r*.56]],i%3?'#1e2b30':'#fffde1','none',1,'opacity="'+(i%3?.14:.43)+'"'));
+}
+for(const pts of edges){
+ for(const [x,y] of pts){
+   let a=rand();if(a<.58)land.push(rock(x,y,6+rand()*15,y<411?1:0));
+   if(a>.57)land.push(leaves(x+rand()*16-8,y+rand()*16-8,.4+rand()*.75,y<411?1:rand()>.4?0:2));
+ }
+}
+for(const [x,y,r] of [[136,406,38],[171,396,21],[240,432,16],[461,776,34],[439,787,22],[486,721,30],[539,693,14],[657,538,29],[626,560,12],[675,743,21],[717,756,24],[884,753,20],[908,734,23],[961,703,17],[1149,787,40],[1171,759,22],[1449,777,37],[1410,785,27],[1464,495,33],[1281,425,12],[1265,476,21],[1397,363,33],[1329,231,20],[588,335,15],[554,218,19],[937,366,24]]){
+  land.push(rock(x,y,r,y<440?1:0));
+}
+for(const x of [761,856]){
+ for(let y=549;y<710;y+=17)land.push(rock(x,y,8+rand()*7,3));
+}
+for(let y=531;y<787;y+=18)land.push(rock(1276,y,10+rand()*6,3));
+for(let i=0;i<5;i++){
+ const x=521+i*23,b=1010+i*22;
+ land.push(flow('M'+x+' 559 q-14 56 1 124',2.4,'#a35835',.45));
+ land.push(flow('M'+b+' 559 q13 57 1 123',2.4,'#ae6138',.4));
+ land.push(flow('M1293 '+(365+i*24)+' q65 13 126 2',2.5,'#2c4845',.44));
+}
+for(const [x,y,r] of [[162,547,.9],[181,412,.7],[217,460,1.2],[459,497,1.2],[470,748,.9],[335,801,1.5],[373,776,.65],[657,533,1.6],[683,700,.8],[716,692,.9],[933,565,.86],[1068,692,1.25],[1097,685,.8],[1191,715,1.1],[1381,748,1.3],[1433,780,.64],[1457,528,1.5],[1204,537,.7],[702,487,.88],[744,500,.7]]){
+ land.push(leaves(x,y,r,rand()>.38?0:2)+leaves(x+20,y+4,r*.61,3));
+}
+draw(wrap(land.join(''),'clip-path="url(#land)"'));
+draw(path(landD,'none','#f7d58c',1.8,'opacity=".54"'));
+
+// Proposed northern biome. The stream stays outside the dry, two-way track.
+const stream='M1209 250 Q1140 235 1051 253 T897 248 T765 254 Q686 253 604 247 T445 252 Q387 241 381 282 Q373 312 385 355 L372 383 Q343 407 341 440';
+let green=path('M357 221L1450 219L1442 338L1301 339L1258 381L1152 343L908 342L861 393L728 392L705 341L480 345L436 406L393 444L348 478L275 455L336 389L363 346Z','#124949','none',1,'opacity=".37"');
+for(let i=0;i<60;i++){
+ const x=370+rand()*1053,y=i%2?217+rand()*34:330+rand()*21;
+ green+=leaves(x,y,.4+rand()*.63,1);
+}
+green+=flow(stream,26,'#164a4a',.84)+flow(stream,19,'#64d6cb',.94)+flow(stream,11,'#3199ab',1)+path(stream,'none','#d2fff1',2.4,'stroke-dasharray="17 15 4 25"');
+green+=path('M353 215Q750 200 1225 228','none','#95f7de',1.8,'opacity=".35" stroke-dasharray="3 12"');
+green+=path('M315 434C311 415 329 404 348 414C365 409 376 430 363 447C374 464 350 478 334 466C312 475 301 452 315 434Z','#2e9db0','#8fdbca',5);
+green+=path('M320 444q15 -5 24 0t14 1M326 450q10 -4 16 0M331 430l8 -3','none','#a0f1df',2);
+for(const [x,y,a] of [[1151,245,0],[843,248,0],[550,245,0],[381,338,-90]]){
+ green+=wrap(path('M5 -4L-3 0L5 4','none','#e1fff1',2.5),pos(x,y,1,a));
+}
+for(let i=0;i<31;i++){
+ let x=378+i*34,y=220+rand()*12;
+ green+=rushes(x,y,.59+rand()*.61);
+}
+for(const [x,y,r] of [[135,427,.89],[171,401,.9],[273,405,1.3],[293,421,.77],[299,460,.8],[326,479,.94],[365,475,.7],[377,411,.67],[357,366,1.16],[358,335,1],[354,297,1.1],[470,398,.9],[489,362,1.35],[527,357,.82],[549,348,1],[710,362,.98],[739,366,1.1],[754,389,.9],[780,360,.74],[913,363,1.2],[879,372,.93],[961,370,1.3],[1034,367,1.28],[1054,363,.9],[1095,365,1.14],[1126,384,1.17],[1180,346,.95],[1275,344,.93],[1327,350,.89],[1427,287,1.1],[1433,319,1],[1430,410,1.18]]){
+ green+=rushes(x,y,r);
+}
+for(let i=0;i<76;i++){
+ let x=403+rand()*994,y=234+rand()*113;
+ green+=circle(x,y,7+rand()*6,'url(#light)')+circle(x,y,rand()*2.2+1,'#dafff4');
+}
+draw(cls('idea',green));
+// Reference centerlines, in metres (X,Z). The shelf passes below the jump.
+const lines={
+ walk:[[-2,-3.8],[3.5,1],[3.5,12],[37.4,12],[37.4,.55]],
+ jump:[[-2,-3.8],[3.5,1],[6,0],[37.4,0]],
+ miss:[[17.3,0],[17.3,12]],
+ join:[[31.5,0],[31.5,12]]
+};
+const length=points=>points.slice(1).reduce((a,p,i)=>a+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
+const routeD=arr=>'M'+world(arr).map(point).join('L');
+function route(d,color,dash='',width=8){
+ return flow(d,width+10,'#173734',.24)+flow(d,width+6,'#163735',.92)+path(d,'none',color,width,dash?'stroke-dasharray="'+dash+'"':'');
+}
+const direct=routeD(lines.jump.slice(1)),shelf=routeD(lines.miss);
+const branch=routeD(lines.join);
+draw(route(routeD(lines.jump.slice(0,2)),mint));
+draw(cls('walk',route(routeD(lines.walk.slice(1)),mint)+route(branch,mint,'',6)));
+draw(cls('miss',route(shelf,coral,'1 15',9)));
+draw(cls('jump',route(direct,honey,'16 13')+path('M775 622Q806 569 842 621','none',ink,10)+path('M775 622Q806 569 842 621','none',honey,5)));
+const junction=(x,z,c)=>circle(X(x),Y(z),10,c,'stroke="'+ink+'" stroke-width="4"')+circle(X(x),Y(z),3,ink);
+draw(junction(3.5,1,mint)+junction(17.3,12,coral)+junction(31.5,0,mint)+junction(31.5,12,mint));
+function arrows(x,y,a,tint){
+ return wrap(path('M-16 -8L-7 0L-16 8M0 -8L9 0L0 8','none',ink,10)+path('M-16 -8L-7 0L-16 8M0 -8L9 0L0 8','none',tint,5),pos(x,y,1,a));
+}
+draw(cls('jump',arrows(744,625,0,honey)+arrows(1264,625,0,honey)));
+draw(cls('miss',arrows(808,517,-90,coral)+arrows(808,359,-90,coral)));
+draw(cls('walk',arrows(1206,502,-90,mint)));
+// The egg cradle and the stone arch.
+let nest='';
+for(let i=0;i<10;i++){
+ const t=(.46+i*.12)*Math.PI;
+ nest+=rock(201+48*Math.cos(t),729+67*Math.sin(t),25+rand()*6,3);
+}
+nest+=path('M160 764Q133 689 212 657L229 680Q176 701 182 760Z','#df8c4c','#844532',3);
+nest+=path('M161 734L162 705L187 679L217 669M183 696L198 713M163 744L182 737','none','#ffc786',4);
+nest+=leaves(151,761,1.23,1)+leaves(212,660,1.2,0);
+nest+=circle(268,735,52,'#743e2e')+circle(268,731,48,'#ec9250','stroke="#79372b" stroke-width="3"')+circle(268,731,40,'#723832','stroke="#ffda86" stroke-width="5"')+circle(268,731,33,'#b85536');
+for(let i=0;i<22;i++){
+ let a=i/22*2*Math.PI;
+ nest+=wrap(path('M-11 0Q-2 7 11 2L8 9Q-3 9 -11 0',i%3?'#ac5930':'#ffce79'),pos(268+44*Math.cos(a),731+44*Math.sin(a),1,i/22*360-90));
+}
+for(const [x,y,a] of [[253,731,-28],[283,733,24],[271,713,-6]]){
+ nest+=wrap(path('M-13 3C-13 -6 -5 -18 0 -18S13 -7 13 3C13 20 -13 20 -13 3','#ffe8aa','#673e34',2)+path('M-8 -3L-2 -10L1 -3L-7 5','#fff9da')+circle(7,4,2.4,'#c38b54'),pos(x,y,1,a));
+}
+draw(nest);
+// High coral crown and its single fruit.
+let crown='';
+for(let i=0;i<13;i++){
+ let a=i*360/13-8,len=i%2?83:59;
+ crown+=wrap(path('M-5 5L-9 -29L-20 -44L-15 -52L-5 -43L-4 -'+len+'L6 -'+(len+2)+'L10 -34L23 -48L27 -35L9 -22L8 4Z',i%2?'#b24a3b':'#c26942','#643f38',2.6)+path('M1 -20L2 -'+(len-2)+'L6 -'+len+'L7 -34Z','#ff9d59')+circle(2,-len,5,'#ffec88'),pos(1425,626,.79+rand()*.28,a));
+}
+crown+=leaves(1425,626,1.95,3)+leaves(1425,626,1.14,0);
+crown+=circle(1371,625,52,'url(#glow)')+path('M1349 626Q1349 605 1370 598Q1399 607 1394 633Q1385 655 1365 647Q1347 641 1349 626Z','#bb442f','#593236',4)+path('M1354 624Q1355 609 1372 603Q1392 612 1389 632Q1378 644 1360 637Z','#ff8942')+path('M1358 620L1369 605L1373 622L1366 634Z','#ffe388')+leaves(1373,602,.53,2);
+draw(crown);
+// Experimental play props and the den.
+let play=use('nut',X(24),Y(-1.5),1.1,-19)+use('nut',X(24)+23,Y(-1.5)+8,.83,26);
+play+=use('reedbud',X(10.7),Y(10.45),1.14,-26)+use('reedbud',X(10.7)+17,Y(10.45)+5,.88,18);
+play+=use('fibre',X(24.8),Y(10.5),1.1,-20)+use('fibre',X(24.8)+16,Y(10.5),.85,10);
+play+=use('shell',1111,248,.92,-5)+use('fibre',1110,237,.71,42);
+play+=path('M190 530Q204 502 223 524L246 530Q218 566 190 530Z','#285441');
+for(const [x,y,k] of [[196,521,.7],[217,516,.85],[235,526,.67]])play+=use('nut',x,y,k);
+play+=wrap(path('M-28 1Q-21 -24 2 -19L27 -9L23 11L-8 23L-27 15Z','#794331','#59362f',3)+path('M-24 -6Q-4 -23 24 -8L26 0L2 9L-18 6Z','#ffdd8f','#82452c',3)+path('M-16 -4Q-2 -14 18 -4Q-3 8 -16 -4','#87503b'),pos(X(15.65),Y(-1.6),.74));
+play+=use('shell',807,662,.96,27)+use('shell',787,693,.82,-24);
+play+=path('M834 467Q823 424 853 411Q892 387 913 424L926 464Z','#392e30');
+for(const [x,y,r] of [[840,435,22],[854,417,19],[882,410,28],[912,425,21],[919,449,15]])play+=rock(x,y,r);
+play+=path('M844 453Q861 402 897 436L901 453Z','#24232a');
+play+=use('shell',900,463,.82,8)+use('shell',917,467,.78,-21)+use('crab',864,459,.96,-5);
+for(let i=0;i<7;i++){
+ let a=505+i*15,b=835+6*Math.cos(i*.75);
+ play+=path('M'+point([b,a])+'l-6 -5m7 4l5 -7','none','#773f31',2.8);
+}
+draw(cls('idea',play));
+// The roof is cut away here to show the two entrances. Solid footprints
+// use the same metre grid as the surrounding paths.
+function outcrop(x,z,w,d){
+ const a=14*w,b=14*d,r=Math.min(a,b)*.32;
+ const shape=poly([[r-a,-b],[a-r,-b],[a,-b+r],[a,b-r],[a-r,b],[r-a,b],[-a,b-r],[-a,r-b]],'#53676b','#12383b',3);
+ const lip=poly([[r-a,3-b],[a-r,3-b],[a-2,2*r-b],[a-r,b*.09],[-a+r,b*.28],[-a+2,r-b]],'#a5a791','#354950',1.8);
+ return wrap(shape+lip,pos(X(x),Y(z)));
+}
+let grotto=outcrop(16.11,9.29,.85,1.66)+outcrop(19.28,6.52,2.78,1.19)+outcrop(19.52,9.91,2.71,.94);
+grotto+=poly(world([[18.15,7.14],[20.64,7.14],[20.64,9.42],[18.15,9.42]]),'#192e33bb');
+grotto+=path(routeD([[17.3,8.15],[21.11,8.15],[21.11,5.25],[20.41,5.25]]),'none',cream,4,'stroke-dasharray="3 7"');
+grotto+=path('M835 391l-7 6 7 6M901 391l7 6-7 6','none',cream,3);
+grotto+=txt(1027,398,'Укрытие','label')+leader('M968 392H938L901 381',901,381,cream);
+const orchard=grotto+use('nut',X(-3.9),Y(3.55),1.1,-19)+use('nut',X(22.35),Y(-1.92),1.1,13)
+ +use('crab',X(19.24),Y(5.32),1,-5)
+ +'<ellipse cx="'+X(17.3)+'" cy="'+Y(-.58)+'" rx="31" ry="64" fill="#c57854" stroke="#f7ad82" stroke-width="2"/>'
+ +use('shell',X(17.3),Y(-.58),.88,-22);
+draw(cls('actual',orchard));
+const spores=[[1.5,-2.6],[13.1,-1.7],[21,1.6],[30.8,6.6],[11.9,11.3]];
+for(const [x,z] of spores)draw(use('spore',X(x),Y(z),1.03));
+// The field guide places its own markers on the same shoreline.
+const habitatArt = art;
+
+// Lettering is always above the illustration. Leaders terminate on the feature.
+function leader(d,x,y,c=cream) {
+ return path(d,'none','#0f353c',4)+path(d,'none',c,1.8)+circle(x,y,4.2,c,'stroke="#11333a" stroke-width="2"');
+}
+draw(txt(800,852,'КАМЕНИСТЫЙ БЕРЕГ','district','middle','#ffdc9a'));
+draw(cls('idea',txt(828,177,'СВЕТЯЩИЕСЯ ЗАРОСЛИ','district','middle','#9ffff0')));
+draw(cls('actual',txt(819,177,'КАМЫШОВЫЕ ФОНАРИКИ','district','middle',mint)));
+draw(txt(254,636,'Гнездо','label')+leader('M254 651L266 679',266,679));
+draw(txt(101,681,'Арка','sub')+leader('M110 691L136 712L155 712',155,712));
+draw(txt(1410,465,'Крона','label')+txt(1411,488,'Сок долголетия','sub')+leader('M1408 495V525L1381 555L1372 581',1372,581));
+draw(txt(584,472,'Разрыв  2,6 м','label')+leader('M584 486H641L686 558L794 592',794,592));
+draw(txt(1311,836,'Уступ  1,55 м','label')+txt(1311,860,'С листа или с плавниками','sub')+leader('M1239 826H1224L1276 664',1276,664,honey));
+draw(txt(813,744,'Нижняя полка','label'));
+draw(cls('idea',
+ txt(189,578,'Перекус','label')+
+ txt(536,407,'Сердцевины','label')+leader('M540 382L600 361L624 351',624,351,mint)+
+ txt(1037,398,'Волокно','label')+leader('M1034 372L1033 355',1033,355,mint)+
+ txt(1037,474,'Нора краба','label')+leader('M966 466L945 466L912 426',912,426,coral)+
+ txt(1019,761,'Солёные орехи','label')+leader('M1015 737L1009 706L1006 691',1006,691,honey)+
+ txt(581,766,'Каменная чаша','label')+leader('M600 741L691 719L751 685',751,685)+
+ txt(293,368,'Заводь','label')+leader('M300 379L329 410',329,410,mint)+
+ txt(1140,196,'Ручей','sub')+leader('M1150 204L1165 238',1165,238,mint)
+));
+draw(cls('actual',txt(189,578,'Перекус','label')
+ +txt(1037,474,'Нора краба','label')+leader('M966 466L945 466L891 461',891,461,coral)
+ +txt(1019,761,'Солёный орех','label')+leader('M1015 737L976 717L955 693',955,693,honey)));
+// Orientation and five-metre bar.
+draw(wrap(path('M0 -33L11 9L0 3L-11 9Z',cream)+path('M0 -28L8 4L0 0Z',ink)+circle(0,0,18,'none','stroke="#a6d9cd" stroke-width="1"')+txt(0,-43,'+ Z','small')+txt(41,4,'+ X','small'),pos(97,232)));
+draw(path('M139 869V858H279V869M209 859V867','none',cream,2.4)+txt(209,847,'5 м','small'));
+draw(rect(0,0,1600,122,'#092937')+path('M49 121H1551','none','#407076',1));
+draw(txt(60,40,'ПЛАН ВЫЛАЗКИ     /     ВИД СВЕРХУ','micro','start'));
+draw(txt(58,96,'Соляная бухта','title','start',cream,'font-size="54"'));
+draw(cls('idea',txt(504,89,'Эскиз 01','legend','start','#9dc6bf')));
+draw(cls('actual',txt(504,89,'Рельеф Unity','legend','start','#9dc6bf')));
+draw(route('M744 39H810',mint,'',7)+txt(830,46,'Обход пешком  ·  ≈ 64 м','legend','start'));
+draw(route('M744 83H810',honey,'14 12',7)+txt(830,90,'С прыжками  ·  ≈ 41 м','legend','start'));
+draw(route('M1198 39H1264',coral,'1 14',8)+txt(1284,46,'Выход с полки','legend','start'));
+draw(use('spore',1231,83,.92)+txt(1284,90,'Спора','legend','start'));
+const stories=[
+ {x:707,y:581,c:honey,title:'Пас через разрыв',lines:['Брось скорлупку в чашу. Если','перелетит, её поймает друг.','Не долетит — ищи на полке.'],
+ info:'Бросающий целится в чашу на западном краю. Друг встаёт за ней, чтобы ловить перелёты. После мутации «Мощные лапы» нужно отойти от края примерно на два метра. Ниже можно сравнить обе позиции.'},
+ {x:905,y:505,c:'#ff9681',title:'Кто там стучит?',lines:['Краб уносит скорлупку к норе.','Бросьте ещё две в разные','стороны. Куда он свернёт?'],
+ info:'Попадите скорлупкой в рыжий камень под разрывом. До смыкания клешней можно успеть перехватить добычу. Опоздали? Краб сложит её у норы, откуда можно забрать ту же половинку.'},
+ {x:948,y:330,c:mint,title:'Ложный след',lines:['Шаг зажигает стебли. Брось','скорлупку в сторону, пока друг','ищет тебя по вспышкам.'],
+ info:'Сквозь стебли можно пробежать прямо или прокрасться по сухим камням. На шаг и на приземление скорлупки расходится одинаковая световая волна. Если ищущий бежит на вспышку, он сам выдаёт своё место.'},
+ {x:464,y:333,c:aqua,title:'Гонка с посылкой',lines:['Пусти волокно в скорлупке','по ручью. Кто первым доберётся','до заводи у арки?'],
+ info:'Дальняя цель для проверки после сухой тропы. Один игрок запускает скорлупку с волокном справа, второй срезает путь к заводи по сухому берегу. Если никто не успел, груз застревает там, где его можно подобрать. Волокно можно всё время нести в лапах.'}
+];
+function badge(i,x,y){
+ return circle(x+1.5,y+3,23,'#0d2b37','opacity=".32"')+circle(x,y,20,stories[i].c,'class="ring" stroke="#092934" stroke-width="3.5"')+txt(x,y+7,i+1,'number');
+}
+function hit(i,body,kind){
+ return wrap(body,'class="selectable '+kind+'" data-i="'+i+'" role="button" aria-label="'+stories[i].title+'" tabindex="0"');
+}
+draw(rect(0,894,1600,186,'#072632')+path('M0 894H1600','none','#5d9693',1));
+draw(cls('idea',stories.map(({x,y},i)=>hit(i,badge(i,x,y),'spot')).join('')));
+function card(i,title,lines){
+ let x=50+i*380;
+ return rect(x-10,920,378,152,'transparent')+
+ path('M'+x+' 921h346','none',stories[i].c,2,'class="rule" opacity=".8"')+
+ badge(i,x+20,957)+txt(x+53,965,title,'storytitle','start',stories[i].c)+
+ lines.map((t,j)=>txt(x,1000+j*27,t,'copy','start')).join('');
+}
+draw(cls('idea',stories.map((item,i)=>hit(i,card(i,item.title,item.lines),'story')).join('')));
+draw(cls('actual',[
+ ['Камыши',['По камешкам идите тихо.','Бросьте шишку в бутоны,','чтобы оставить ложный след.']],
+ ['Нижняя полка',['За норой сквозной грот.','Ждите друга у тропы или','обойдите его вдоль воды.']],
+ ['Короткий путь',['Прыгните с листа к кроне.','По прямой около 41 м.','Есть и пологий обход.']],
+ ['Обратно домой',['На западе видна арка.','Вернитесь в гнездо за новым','поколением, если готовы.']]
+].map(([t,l],i)=>card(i,t,l)).join('')));
+// For the current-scene view, align the four numbered notes with existing places.
+draw(cls('actual',[[486,324],[805,674],[1297,579],[212,682]].map(([x,y],i)=>badge(i,x,y)).join('')));
+// Existing objects from NetworkForage. The clay mark indicates the centre, not the traction boundary.
+let meadow=path('M182 549Q219 493 258 504L285 535Q252 576 182 549Z','#874a42','#fcc596',2);
+meadow+=path('M204 542L241 518M225 547L262 524','none','#dda289',4);
+meadow+=path('M197 640L245 473','none',ink,4,'stroke-dasharray="6 8"');
+meadow+=wrap(path('M-16 -9L10 -12L19 4L-13 12Z','#713722',honey,2)+path('M-6 -4L-5 5M5 -5L6 4','none',cream,4),pos(X(-2.83),Y(5.43)));
+meadow+=circle(X(-1.9),Y(2.1),21,'#706056','stroke="#382c2a" stroke-width="3"')+path('M255 552Q281 558 287 579','none',cream,5);
+for(const [x,z] of [[.8,4.8],[.67,5.75],[1.75,4.67]]) meadow+=wrap(path('M-10 8L-5 -9L3 -12L10 6Q0 14 -10 8Z','#d87835','#563726',2)+path('M0 -7L-3 -17L4 -11','none',mint,4),pos(X(x),Y(z)));
+meadow+=wrap(path('M-10 1Q-20 21 3 21Q18 14 11 0Z','#614236',ink,2)+path('M-12 0Q-25 -5 -20 -21L-9 -10H9L21 -21Q22 -7 12 0Z',cream,ink,2)+circle(0,-4,13,'#9b6148')+circle(-6,-8,2,ink)+circle(6,-8,2,ink),pos(X(-4.52),Y(-.61),1,-14));
+meadow+=txt(182,447,'Бодун','label')+leader('M176 459L146 491V602L176 629',176,629)+txt(358,424,'Шишки','sub')+txt(270,610,'Глина','sub');
+draw(cls('meadow',meadow));
+// One optional walkable slope. Its full footprint stays west of the existing shelf lane.
+const trialTint='#ecbaff';
+let trial=orchard+txt(508,89,'Эскиз 02','legend','start',trialTint);
+trial+=txt(1010,176,'КАМЫШОВЫЕ ФОНАРИКИ','district','middle',mint);
+// The dry way is the original green line. Keep the lamp strip south of it.
+let reeds='';
+for(let i=0;i<13;i++){
+ const x=X(7.24+i*.685+.076*Math.sin(2.93*i)),y=Y(10.41+.144*Math.sin(1.77*i));
+ reeds+=use('reedbud',x,y,.6,12*Math.sin(i*2.35));
+ if(i!==6 && i!==7) reeds+=circle(x+4,Y(11.18+.13*Math.cos(i*2.4)),4.8,'#58af99','stroke="#113d43" stroke-width="2"');
+ if(i>1 && i<6) reeds+=circle(x,y,16,'url(#light)')+circle(x,y,4.2,'#d7ffff');
+}
+draw(cls('actual',reeds));
+trial+=reeds;
+let crownBlade=path('M0 54C-12 73 -54 48 -54 0Q-53 -61 0 -64Q51 -62 54 -4C57 39 15 73 0 54Z','#4a8651','#203f36',3);
+for(let i=0;i<14;i++) crownBlade+=wrap(path('M0 0Q2 -24 5 -46','none','#add973',2),pos(0,0,1,360*i/14));
+const springPad=wrap(crownBlade+circle(0,0,6,honey),pos(X(31.27),Y(-2.61)));
+draw(cls('actual',springPad));
+trial+=springPad;
+trial+=txt(1027,469,'Нора краба','label')+leader('M957 466L929 466L895 475',895,475,coral);
+trial+=txt(995,746,'Орех','label')+leader('M991 723L961 692',961,692,honey);
+let west=route(routeD([[17.3,7.65],[15.4,7.5],[14.55,7.12],[14.55,6.7]]),trialTint,'',5);
+west+=route(routeD([[14.55,7.12],[14.1,8.35],[14.2,9.7],[14.87,11],[15.6,12]]),trialTint,'',5);
+west+=poly(world([[13.45,3],[13.45,6.7],[15.65,6.7],[15.65,3]]),'#643f67',trialTint,3);
+for(let i=0;i<5;i++)west+=path('M713 '+(523-i*18)+'l18 -9 18 9','none',trialTint,3);
+west+=cls('west-label',txt(590,392,'Новый спуск','label','middle',trialTint)+leader('M637 400L663 418L706 452',706,452,trialTint));
+draw(cls('west',west));
+trial+=txt(342,158,'Возврат к разбегу  ·  расчёт по рельефу','label','start',trialTint)+txt(342,187,'Было 35,8 м     /     Теперь 13,4 м','sub','start');
+trial+=[[309,521],[753,404],[485,324],[1327,548]].map(([x,y],i)=>badge(i,x,y)).join('');
+trial+=[
+ ['Вратарь с рогами',['Шишки стали воротами.','Друг вызывает Бодуна.','Кто остановит валун?']],
+ ['Почта с недостачей',['Отправить вниз орех.','Получить половинку.','Догнать курьера по склону.']],
+ ['Ложный след',['Шаги раскрывают бутоны.','Шишка в соседних зарослях','уводит погоню в сторону.']],
+ ['Общий лист',['Встать рядом с орехом.','Друг прыгает на лист.','Кто долетит до кроны?']]
+].map(([t,l],i)=>card(i,t,l)).join('');
+draw(cls('sandbox',trial));
+$('#sheet').innerHTML=art;
+const details={
+ sandbox:['Песочница без активных мутаций · предложение','На западной поляне уже есть Бодун, глина, валун и шишки. У кроны можно запустить орех с листа. В гроте у норы два выхода. Шаг или брошенный предмет оставляет светлый след в камышах примерно на шесть секунд. Длины возврата оценены по рельефу без прыжков между полкой и западным разбегом. Длину прогулки к кроне вверху показывает отдельный маршрут.'],
+ all:['Два берега, одно гнездо','Рельеф, гнездо, пять спор и крона взяты из NetworkPlayer. В Unity уже можно съесть орех и выманить краба скорлупкой. На севере есть светящиеся заросли, у норы можно спрятаться, под кроной есть два упругих листа. Чаша и ручей пока в планах. Номера на карте открывают подробности.'],
+ current:['Что есть в сцене','Под уступом у кроны один большой лист. Подпрыгните рядом с друзьями. При каждом возвращении на лист взлетят все, кто на нём стоит. Чтобы выйти из серии, направьте Плюха в сторону уступа или песка. На севере есть выбор. Пройдите тихо по камням или оставьте светящийся след в камышах. У норы загляните под свод со стороны тропы. Второй вход ведёт к узкой кромке у воды.'],
+ walk:['Обход без прыжков · около '+Math.round(length(lines.walk))+' м до кроны','Из гнезда выйдите на северную тропу и поверните направо. По дальнему подъёму можно дойти до кроны и вернуться тем же путём с предметом в лапах. Около споры прыгните через цветы и посмотрите, где прервётся след. На середине пути есть ответвление к полке.'],
+ jump:['Через разрыв · около '+Math.round(length(lines.jump))+' м до кроны','Перепрыгните разрыв или передайте находку на другой берег. Подняться на уступ можно с упругого листа или с плавниками. Для обхода сверните на север к склону. Длина указана для прямого варианта.'],
+ miss:['Промах открывает тропу','Под разрывом есть полка. Заберите вещь или посмотрите, как краб несёт скорлупку к норе. По пути к норе поверните налево на развилке и поднимитесь по склону к разбегу. Если идти прямо, выйдете на северную тропу. Справа за крабом вход в грот.']
+};
+let mode='all';
+function describe(title,text){$('#heading').textContent=title;$('#info').textContent=text}
+function modeSelect(m){
+ mode=m; map.dataset.mode=m;
+ document.querySelectorAll('button[data-mode]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.mode===m)));
+ document.querySelectorAll('[data-i]').forEach(n=>n.classList.remove('picked'));
+ $('#places').style.display=m==='current'||m==='sandbox'?'none':'';
+ $('#throwTest').hidden=m==='sandbox';
+ describe(...details[m]);
+}
+function pick(i){
+ const item=stories[i];
+ modeSelect(['jump','miss','walk','walk'][i]);
+ document.querySelectorAll('[data-i="'+i+'"]').forEach(n=>n.classList.add('picked'));
+ describe((i+1)+' · '+item.title,item.info);
+ $('#throwTest').open=i===0;
+ if($('#window').scrollWidth>$('#window').clientWidth){
+  $('#window').scrollLeft=item.x*map.clientWidth/1600-$('#window').clientWidth/2;
+ }
+}
+$('#places').innerHTML=stories.map((s,i)=>'<button data-i="'+i+'">'+(i+1)+' · '+s.title+'</button>').join('');
+document.querySelectorAll('button[data-mode]').forEach(b=>b.onclick=()=>modeSelect(b.dataset.mode));
+document.querySelectorAll('[data-i]').forEach(n=>{
+ n.onclick=()=>pick(Number(n.dataset.i));
+ if(n.matches('g'))n.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();n.onclick()}};
+});
+// Compare the two measured prefab speeds. Only the proposed shell radius is assumed.
+function showThrow(far){
+ const station=far?20.95:19, ox=station-.5, px=x=>490+(x-17.3)*83, py=y=>385-y*83;
+ const profile=$('#profile');
+ const left=px(16),right=px(18.6),floor=py(.5),edge=py(2),basket=px(15.65);
+ let s=rect(0,0,980,420,'#103947',20);
+ s+=path('M0 '+edge+'H'+left+'V'+floor+'H'+right+'V'+edge+'H980V420H0Z','#7f5041','#ffc588',3);
+ s+=path('M'+(basket-27)+' '+edge+'q27 35 54 0Z','#3c2925',honey,4);
+ s+=circle(px(station),py(3.55),19,'#ffb35a','stroke="#4a2824" stroke-width="3"');
+ s+=circle(px(station)-9,py(3.57),4,ink);
+ s+=path('M'+px(station)+' '+py(3.24)+'v45l-8 22M'+px(station)+' '+py(3.24)+'l-39 -6M'+px(station)+' '+py(2.65)+'l11 42','none','#ffb35a',15);
+ const type=(x,y,t,c=cream,a='middle')=>'<text x="'+f(x)+'" y="'+f(y)+'" fill="'+c+'" font-size="24" font-weight="600" text-anchor="'+a+'">'+t+'</text>';
+ s+=type(32,45,'Мощные лапы   7,5 м/с',mint,'start')+type(32,82,'Обычные   5 м/с',honey,'start');
+ s+=type(basket-26,284,'Чаша')+type(490,389,'Полка')+type(px(station),277,'Позиция');
+ s+=path('M'+(left+12)+' 311h'+(right-left-24)+'m0 -6v12M'+(left+12)+' 305v12','none',cream,2)+type(490,299,'2,6 м');
+ const results=[];
+ for(const [speed,tint] of [[5,honey],[7.5,mint]]){
+    const vx=speed/Math.hypot(1,.2),r=.18, points=[];
+    for(let i=0;i<1200;i++){
+      const t=i*.001,x=ox-vx*t,y=3.30+.2*vx*t-4.905*t*t;
+      points.push([px(x),py(y)]);
+      const lip=Math.hypot(Math.max(0,x-16),Math.max(0,y-2));
+      if(lip<=r||y<=.5+r){results.push(x);break}
+    }
+    const target=points[points.length-1];
+    s+=path('M'+points.map(point).join('L'),'none',tint,5,speed>5?'stroke-dasharray="11 9"':'')+circle(...target,r*83,tint,'stroke="#14333b" stroke-width="3"');
+ }
+ profile.innerHTML=s;
+ $('#near').setAttribute('aria-pressed',String(!far));$('#far').setAttribute('aria-pressed',String(far));
+ $('#outcome').textContent=far?'Теперь обычный бросок уходит на нижнюю полку. С мощными лапами скорлупка попадает в зону чаши.':
+ 'С этого места обычный бросок попадает в зону чаши. С мощными лапами скорлупка перелетает её почти на два метра. Здесь может встать напарник.';
+ profile.dataset.impactX=results.map(x=>x.toFixed(2)).join(' ');
+}
+$('#near').onclick=()=>showThrow(false);
+$('#far').onclick=()=>showThrow(true);
+showThrow(false);
+const startMode=location.hash.slice(1);
+modeSelect(Object.hasOwn(details,startMode)?startMode:'all');
+if(location.search==='?habitats'){
+ document.body.classList.add('plate');
+ map.setAttribute('viewBox','0 120 1600 770');
+ $('#sheet').innerHTML=habitatArt;
+}
+</script>
+</body>
+</html>

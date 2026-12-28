@@ -16,10 +16,13 @@ namespace SporeSlop.Interaction
         [Tooltip("An unmarked cube can use the nearest pair of faces without spinning through the hands.")]
         [SerializeField] bool interchangeableFaces;
         CarryPose _pose;
-        Vector3 _releasePosition, _dropOffset;
+        GripOffsets _grip;
+        Vector3 _releaseOffset;
+        bool _thrown;
         Quaternion _releaseRotation;
         float _releaseTime, _returnDuration;
 
+        RigidbodyInterpolation _freeInterpolation;
         public Rigidbody Body { get; private set; }
         public Collider[] Colliders { get; private set; }
         public bool IsHeld => Holder != null;
@@ -31,6 +34,12 @@ namespace SporeSlop.Interaction
         internal event System.Action<PlayerGrab, bool> HolderChanged;
         internal PlayerGrab Holder { get; private set; }
         internal RagdollWaistCarry WaistCarry { get; set; }
+
+        internal void FitGrip(GripOffsets offsets)
+        {
+            _grip = offsets;
+            _pose?.Refit(offsets, Body.mass);
+        }
 
         internal void SetHolder(PlayerGrab holder, bool thrown = false)
         {
@@ -48,14 +57,20 @@ namespace SporeSlop.Interaction
                 return;
             if (_pose != null)
             {
-                _releasePosition = visual.position;
+                _releaseOffset = visual.position - transform.position;
                 _releaseRotation = visual.rotation;
-                _dropOffset = thrown ? Vector3.zero : _releasePosition - transform.position;
+                _thrown = thrown;
                 _releaseTime = Time.time;
-                // On an interrupted low lift the collider can still be a full metre above
-                // the mesh. Allow it to fall that far without making the prop jump up.
-                float fall = Mathf.Sqrt(Mathf.Max(0f, -2f * _dropOffset.y) / Mathf.Max(0.1f, -Physics.gravity.y));
-                _returnDuration = thrown ? 0.115f : Mathf.Max(0.31f, fall);
+                // The throw grant can trail several free samples. Allow more
+                // time to close that gap without a burst of apparent velocity.
+                if (thrown)
+                    _returnDuration = Mathf.Clamp(_releaseOffset.magnitude / 3.7f, .115f, .32f);
+                else
+                {
+                    // After an interrupted reach let the collider fall to the low mesh.
+                    float fall = Mathf.Sqrt(Mathf.Max(0f, -2f * _releaseOffset.y) / Mathf.Max(.1f, -Physics.gravity.y));
+                    _returnDuration = Mathf.Max(.31f, fall);
+                }
                 _pose.Release(thrown, visual);
                 _pose = null;
             }
@@ -75,7 +90,8 @@ namespace SporeSlop.Interaction
                 rotation *= Quaternion.LookRotation(forward, up);
             }
             _pose = holder.Pose;
-            _pose.Take(holder.HoldPoint, start, rotation, Body != null ? Body.mass : 1f, settled);
+            _pose.Take(holder.HoldPoint, start, rotation, Body != null ? Body.mass : 1f, settled, _grip,
+                visual.position - start);
         }
 
         static Vector3 NearestAxis(Vector3 direction)
@@ -104,9 +120,9 @@ namespace SporeSlop.Interaction
                 return;
             float t = Mathf.Clamp01((Time.time - _releaseTime) / _returnDuration);
             float blend = Mathf.SmoothStep(0f, 1f, t);
-            Vector3 position = _dropOffset == Vector3.zero
-                ? Vector3.Lerp(_releasePosition, transform.position, blend)
-                : transform.position + _dropOffset * (1f - t * t);
+            // Follow every new flight sample from the first frame. Only the
+            // initial hand offset needs blending, not the distance travelled.
+            Vector3 position = transform.position + _releaseOffset * (1f - (_thrown ? blend : t * t));
             visual.SetPositionAndRotation(position,
                 Quaternion.Slerp(_releaseRotation, transform.rotation, blend));
             if (blend >= 1f)
@@ -122,7 +138,17 @@ namespace SporeSlop.Interaction
             if (Body == null)
                 Body = GetComponentInParent<Rigidbody>();
 
+            if (Body != null)
+                _freeInterpolation = Body.interpolation;
             Colliders = GetComponentsInChildren<Collider>();
+        }
+
+        // Only the physics owner switches modes. Scripted poses (hands, branch, claws)
+        // must never replay a previous physics sample after the snap.
+        internal void SetKinematic(bool scripted)
+        {
+            Body.interpolation = scripted ? RigidbodyInterpolation.None : _freeInterpolation;
+            Body.isKinematic = scripted;
         }
 
         internal void MarkThrown(PlayerGrab thrower, CharacterController controller)

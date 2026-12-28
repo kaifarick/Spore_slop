@@ -110,26 +110,40 @@ namespace SporeSlop.Player
 
         static bool Clear(Vector3 origin, Vector3 target, Rigidbody body) =>
             !Physics.Linecast(origin, target, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
-            hit.rigidbody == body;
+            (body != null && hit.rigidbody == body);
+
+        internal Vector3 GustOrigin => transform.position + Vector3.up * .32f;
+
+        internal bool InGust(Vector3 point, Rigidbody target = null) => InGust(GustOrigin, Forward, point, target);
+
+        internal bool InGust(Vector3 origin, Vector3 forward, Vector3 point, Rigidbody target = null)
+        {
+            Vector3 delta = point - origin;
+            float distance = Vector3.Dot(delta, forward);
+            Vector3 side = delta - distance * forward;
+            side.y = 0f;
+            return distance > 0f && delta.sqrMagnitude <= reach * reach && Mathf.Abs(delta.y) <= 1.65f &&
+                side.magnitude <= .32f + Mathf.Tan(halfAngle * Mathf.Deg2Rad) * distance &&
+                Clear(origin, point, target);
+        }
 
         void Blow()
         {
-            Vector3 origin = transform.position + Vector3.up * .32f;
+            Vector3 origin = GustOrigin;
             Vector3 forward = Forward;
-            float spread = Mathf.Tan(halfAngle * Mathf.Deg2Rad);
             int count = Physics.OverlapSphereNonAlloc(origin, reach, _hits, Physics.DefaultRaycastLayers,
-                QueryTriggerInteraction.Ignore);
+                QueryTriggerInteraction.Collide);
             int pushed = 0;
             for (int i = 0; i < count; ++i)
             {
+                if (_hits[i].isTrigger)
+                {
+                    if (_hits[i].TryGetComponent(out SporeSlop.NetworkPlay.HazelBranch branch))
+                        branch.Gust(this);
+                    continue;
+                }
                 if (!Free(_hits[i], out var body) || Array.IndexOf(_pushed, body, 0, pushed) >= 0) continue;
-                Vector3 delta = body.worldCenterOfMass - origin;
-                float distance = Vector3.Dot(delta, forward);
-                Vector3 side = delta - distance * forward;
-                side.y = 0f;
-                if (distance <= 0f || delta.sqrMagnitude > reach * reach ||
-                    side.magnitude > .32f + spread * distance || Mathf.Abs(delta.y) > 1.65f ||
-                    !Clear(origin, body.worldCenterOfMass, body)) continue;
+                if (!InGust(body.worldCenterOfMass, body)) continue;
                 Vector3 velocity = body.linearVelocity;
                 Vector3 horizontal = Vector3.ProjectOnPlane(velocity, Vector3.up);
                 body.linearVelocity = Vector3.ClampMagnitude(horizontal + forward * push, maxSpeed)
@@ -170,6 +184,7 @@ namespace SporeSlop.Player
         // Called only on an accepted jump edge. No continuous force or automatic launch.
         internal float JumpMultiplier()
         {
+            if (!isActiveAndEnabled) return 1f;
             int count = Physics.OverlapSphereNonAlloc(transform.position, 2.5f, _hits,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; ++i)

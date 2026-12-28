@@ -99,12 +99,14 @@ namespace SporeSlop.NetworkPlay
                     else if (keys.xKey.wasPressedThisFrame) _local.UseEgg(EggAction.Next);
                     else if (keys.yKey.wasPressedThisFrame) _local.UseEgg(EggAction.Confirm);
                 }
-                else if (keys.cKey.wasPressedThisFrame)
+                else if (keys.tKey.wasPressedThisFrame)
+                    _local.GetComponent<ShoulderRide>().Press();
+                else if (_local.ActionsEnabled && keys.cKey.wasPressedThisFrame)
                     _local.UseMutationRpc(SporeSlop.Genetics.MutationAction.Sneeze);
-                else if (keys.vKey.wasPressedThisFrame)
+                else if (_local.ActionsEnabled && keys.vKey.wasPressedThisFrame)
                     _local.UseMutationRpc(SporeSlop.Genetics.MutationAction.SpringTail);
                 else if (keys.qKey.wasPressedThisFrame)
-                    _local.DrinkRpc();
+                    _local.ConsumeRpc();
                 else if (keys.bKey.wasPressedThisFrame)
                     _local.UseEgg(EggAction.Browse);
                 else if (keys.gKey.wasPressedThisFrame)

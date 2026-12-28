@@ -11,7 +11,7 @@ namespace SporeSlop.NetworkPlay
     [DisallowMultipleComponent]
     public sealed class NetworkGenes : NetworkBehaviour
     {
-        enum Offer : byte { None, Absorb, Exhausted, Drink, AlreadyExtended, Empty }
+        enum Offer : byte { None, Absorb, Exhausted, Drink, AlreadyExtended, Empty, PickNut, PickShell, Eat, Shell, PickCone, Cone, Shake, TakeLog, PivotLog, CarryLog }
         struct Appearance : INetworkSerializeByMemcpy
         {
             public FixedString32Bytes Form;
@@ -31,6 +31,9 @@ namespace SporeSlop.NetworkPlay
         readonly NetworkVariable<NestPrompt> _prompt = new(default, NetworkVariableReadPermission.Owner);
         readonly NetworkVariable<Origin> _origin = new(default, NetworkVariableReadPermission.Owner);
         ForageRoute _route;
+        ShorePlants _plants;
+        internal bool HasReefPlates { get; private set; }
+        internal Vector3 Feet => _actions.Feet;
         PlayerGrab _grab;
         CreatureVitals _vitals;
         PlayerMovement _movement;
@@ -39,7 +42,8 @@ namespace SporeSlop.NetworkPlay
         MutationAction KnownActions { get; set; }
         internal int MyCopies(MutationAction action) =>
             IsSpawned && IsOwner ? _rules.ActionCopies(_copies.Value, action) : 0;
-        internal bool CanTestMutations => IsSpawned && IsOwner &&
+        internal bool ActionsEnabled => IsSpawned && _rules is { ActiveMutations: true };
+        internal bool CanTestMutations => ActionsEnabled && IsOwner &&
             NetworkManager.GetComponent<PickupSession>().Profiles is { Persistent: false };
         PlayerInteraction _interaction;
         PlyukhAppearance _appearance;
@@ -49,7 +53,9 @@ namespace SporeSlop.NetworkPlay
 
         internal PlyukhAppearance AppearanceRig => GetComponentInChildren<PlyukhAppearance>(true);
         internal float GrowthSeconds => growthSeconds;
-        internal DiploidGenome CreateRules() => new(loci, System.Array.ConvertAll(AppearanceRig.forms, f => f.id));
+        // Profile decoding and the standalone workbench use the complete genome.
+        string[] ModelIds() => System.Array.ConvertAll(AppearanceRig.forms, f => f.id);
+        internal DiploidGenome CreateRules() => new(loci, ModelIds());
         public string ModelId => _look.Value.Form.ToString();
 
         public Genotype OwnGenotype => IsOwner && IsSpawned ? _rules.FromCopies(_copies.Value) : null;
@@ -96,11 +102,16 @@ namespace SporeSlop.NetworkPlay
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        internal void DrinkRpc()
+        internal void ConsumeRpc()
         {
             if (!IsSpawned || NetworkManager.ShutdownInProgress || _route == null || _route.Run == null ||
-                Prompt.Action == NestAction.Choosing || GetComponent<LedgeRescue>().Busy ||
-                !_route.Run.TryDrink(_grab, this)) return;
+                !Alive || Prompt.Action == NestAction.Choosing || GetComponent<LedgeRescue>().Busy) return;
+            if (_grab.Held != null && _grab.Held.TryGetComponent<SaltNut>(out var nut))
+            {
+                if (nut.TryEat(_grab, _vitals)) GetComponent<NetworkPlayerVitals>().Activity();
+                return;
+            }
+            if (!_route.Run.TryDrink(_grab, this)) return;
             GetComponent<NetworkPlayerVitals>().Activity();
             NetworkManager.GetComponent<PickupSession>().Profiles?.Confirm(OwnerClientId, _individual);
             DrankRpc();
@@ -116,7 +127,7 @@ namespace SporeSlop.NetworkPlay
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         internal void TestMutationRpc(MutationAction action)
         {
-            if (!IsSpawned || !Alive || Prompt.Action == NestAction.Choosing ||
+            if (!ActionsEnabled || !Alive || Prompt.Action == NestAction.Choosing ||
                 NetworkManager.GetComponent<PickupSession>().Profiles is not { Persistent: false } ||
                 action is not (MutationAction.Sneeze or MutationAction.SpringTail)) return;
             foreach (var locus in _rules.Loci)
@@ -131,15 +142,34 @@ namespace SporeSlop.NetworkPlay
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         internal void UseMutationRpc(MutationAction action)
         {
-            if (IsSpawned && Alive && Prompt.Action != NestAction.Choosing && _actions.TryUse(action))
+            if (ActionsEnabled && Alive && Prompt.Action != NestAction.Choosing && _actions.TryUse(action))
                 GetComponent<NetworkPlayerVitals>().Activity();
         }
 
-        void SetTail(bool open) => _tail.Value = open;
+        ShoreReactions Wildlife => _route != null && _route.Run != null
+            ? _route.Run.GetComponent<ShoreReactions>() : null;
+
+        void SetTail(bool open)
+        {
+            _tail.Value = open;
+            if (open) Wildlife?.React(_actions, MutationAction.SpringTail, true);
+        }
+
+        void OnMutationFired(MutationAction action)
+        {
+            Wildlife?.React(_actions, action);
+            var at = action == MutationAction.Sneeze ? _actions.GustOrigin : _actions.Pad;
+            if (_plants) _plants.Pulse(_actions, action, at, _actions.Forward);
+            MutationPulseRpc(action, at, _actions.Forward);
+        }
         void ObserveTail(bool previous, bool open) => _actions.ShowTail(open);
 
         [Rpc(SendTo.NotServer, InvokePermission = RpcInvokePermission.Server)]
-        void MutationPulseRpc(MutationAction action) => _actions.ShowPulse(action);
+        void MutationPulseRpc(MutationAction action, Vector3 at, Vector3 forward)
+        {
+            _actions.ShowPulse(action);
+            if (_plants) _plants.Pulse(_actions, action, at, forward);
+        }
 
         internal void UseEgg(EggAction action)
         {
@@ -204,15 +234,17 @@ namespace SporeSlop.NetworkPlay
             _actions = GetComponent<MutationActions>();
             _interaction = GetComponent<PlayerInteraction>();
             _appearance = GetComponentInChildren<PlyukhAppearance>();
-            _rules = CreateRules();
+            var session = NetworkManager.GetComponent<PickupSession>();
+            _rules = new DiploidGenome(loci, session.ActiveMutations, ModelIds());
+            _actions.enabled = _rules.ActiveMutations;
             if (IsServer)
             {
                 _draws = new System.Random(System.Guid.NewGuid().GetHashCode());
                 _offer.Value = Offer.None;
                 _tail.Value = false;
                 _actions.TailChanged += SetTail;
-                _actions.Fired += MutationPulseRpc;
-                var profiles = NetworkManager.GetComponent<PickupSession>().Profiles;
+                _actions.Fired += OnMutationFired;
+                var profiles = session.Profiles;
                 _individual ??= CreatureRecord.Founder(_rules, Longevity.Draw(_draws),
                     profiles?.FounderFor(OwnerClientId) ?? _appearance.SelectableForms()[0].id);
                 var family = _individual.Family;
@@ -229,7 +261,9 @@ namespace SporeSlop.NetworkPlay
                 _copies.OnValueChanged += Notify;
             _appearance.BindForm(ModelId, _rules);
             _appearance.Show(_rules, _look.Value.Traits, 0f);
-            KnownActions = _rules.Resolve(_look.Value.Traits).Actions;
+            ReadTraits(_look.Value.Traits);
+            _plants = NetworkManager.GetComponent<ShorePlants>();
+            if (_plants) _plants.Track(this);
             if (!IsServer)
             {
                 _tail.OnValueChanged += ObserveTail;
@@ -239,10 +273,12 @@ namespace SporeSlop.NetworkPlay
 
         public override void OnNetworkDespawn()
         {
+            if (_plants) _plants.Forget(transform);
+            _plants = null;
             _look.OnValueChanged -= Grow;
             _tail.OnValueChanged -= ObserveTail;
             _actions.TailChanged -= SetTail;
-            _actions.Fired -= MutationPulseRpc;
+            _actions.Fired -= OnMutationFired;
             _actions.ResetActions();
             KnownActions = MutationAction.None;
             _copies.OnValueChanged -= Notify;
@@ -279,6 +315,7 @@ namespace SporeSlop.NetworkPlay
 
             _individual = _individual.WithMutation(changed);
             Apply(changed);
+            Wildlife?.SeeChange(_actions);
             return true;
         }
 
@@ -312,8 +349,15 @@ namespace SporeSlop.NetworkPlay
                 previous.Traits.Opposite == current.Traits.Opposite) return;
             _start = Time.time;
             _growing = true;
-            KnownActions = _rules.Resolve(current.Traits).Actions;
+            ReadTraits(current.Traits);
             _appearance.Show(_rules, current.Traits, growthSeconds);
+        }
+
+        void ReadTraits(BodyExpression expression)
+        {
+            var traits = _rules.Resolve(expression);
+            KnownActions = traits.Actions;
+            HasReefPlates = traits.Plates > 0;
         }
 
         void Notify(ulong previous, ulong current)
@@ -331,10 +375,25 @@ namespace SporeSlop.NetworkPlay
         {
             if (!IsSpawned || !IsOwner)
                 return null;
+            if (_movement.Ride && _movement.Ride.Hint is string rideHint)
+                return rideHint;
             if (_offer.Value == Offer.Absorb)
                 return "E  ·  Поглотить спору";
             if (_offer.Value == Offer.Exhausted)
                 return "Все признаки уже есть";
+            if (Prompt.Action != NestAction.Choosing)
+            {
+                if (_offer.Value == Offer.PickNut) return "E  ·  Взять солёный орех";
+                if (_offer.Value == Offer.PickShell) return "E  ·  Поднять скорлупку";
+                if (_offer.Value == Offer.Shake) return "E  ·  Тряхнуть орешник";
+                if (_offer.Value == Offer.TakeLog) return "E  ·  Взяться за конец бревна";
+                if (_offer.Value == Offer.PivotLog) return "Поворот  ·  E отпустить";
+                if (_offer.Value == Offer.CarryLog) return "Несём  ·  E отпустить";
+                if (_offer.Value == Offer.PickCone) return "E  ·  Поднять шишку";
+                if (_offer.Value == Offer.Cone) return "Шишка     E  ·  Отпустить     ЛКМ  ·  Бросить";
+                if (_offer.Value == Offer.Eat) return "Q  ·  Съесть орех     ЛКМ  ·  Бросить";
+                if (_offer.Value == Offer.Shell) return "Скорлупка     E  ·  Отпустить     ЛКМ  ·  Бросить";
+            }
             if (_messageUntil > Time.time) return _message;
             if (Prompt.Action == NestAction.Choosing) return null;
             return _offer.Value switch
@@ -358,12 +417,27 @@ namespace SporeSlop.NetworkPlay
             {
                 var target = _interaction.CurrentTarget;
                 var offer = Offer.None;
-                if (_grab.isActiveAndEnabled && _grab.Held == null && target != null &&
+                if (_grab.Log)
+                    offer = _grab.Log.Together ? Offer.CarryLog : Offer.PivotLog;
+                else if (_grab.isActiveAndEnabled && _grab.Held == null && target != null &&
                     target.TryGetComponent<Evolugen>(out var source) && source.Available)
                     offer = source.CanAffect(this) ? Offer.Absorb : Offer.Exhausted;
                 else if (_route != null && _route.Run != null && _route.Run.HoldingFruit(_grab))
                     offer = _route.Run.JuiceTaken ? Offer.Empty :
                         _individual.CanExtend ? Offer.Drink : Offer.AlreadyExtended;
+                else if (_grab.isActiveAndEnabled)
+                {
+                    var item = _grab.Held != null ? _grab.Held.transform : target;
+                    if (item != null && item.TryGetComponent<SaltNut>(out var nut) && !nut.InClaws)
+                        offer = _grab.Held != null ? (nut.IsShell ? Offer.Shell : Offer.Eat) :
+                            (nut.IsShell ? Offer.PickShell : Offer.PickNut);
+                    else if (item && item.TryGetComponent<HazelBranch>(out _) && _movement.CanAssist && !_movement.HandContact)
+                        offer = Offer.Shake;
+                    else if (item != null && item.TryGetComponent<SharedLog>(out _) && _movement.CanAssist && !_movement.HandContact)
+                        offer = Offer.TakeLog;
+                    else if (item != null && item.TryGetComponent<SaltCone>(out _))
+                        offer = _grab.Held != null ? Offer.Cone : Offer.PickCone;
+                }
                 _offer.Value = offer;
             }
 

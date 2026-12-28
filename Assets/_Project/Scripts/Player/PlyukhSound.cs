@@ -19,7 +19,7 @@ namespace SporeSlop.Player
 
         System.Random _random;
         PlyukhAppearance _appearance;
-        int _foot, _lastStep = -1;
+        int _lastStep = -1;
         bool _atEdge, _alert, _falling;
         float _phase = -1f, _nextStep, _nextHit, _nextCall, _nextSniff, _voiceUntil;
 
@@ -99,7 +99,6 @@ namespace SporeSlop.Player
 
         internal void Silence()
         {
-            _foot = 0;
             _phase = -1f;
             _atEdge = _alert = _falling = false;
             _voiceUntil = _nextHit = _nextStep = _nextCall = 0f;
@@ -132,17 +131,22 @@ namespace SporeSlop.Player
         {
             if (!isActiveAndEnabled || Time.time < _nextHit)
                 return;
+            if (kind == ImpactKind.Startle)
+            {
+                Call(true, strength);
+                return;
+            }
             _nextHit = Time.time + 0.22f;
             _nextStep = Time.time + 0.15f;
             AudioClip hit = kind switch
             {
                 ImpactKind.Wall => wall,
                 ImpactKind.Prop => prop,
-                ImpactKind.Stumble => stumble,
+                ImpactKind.Stumble or ImpactKind.Toss => stumble,
                 _ => bump
             };
             Play(body, hit, impactVolume * Mathf.Lerp(0.42f, 1f, strength));
-            if (kind == ImpactKind.Stumble || kind == ImpactKind.Prop)
+            if (kind is ImpactKind.Stumble or ImpactKind.Prop or ImpactKind.Toss)
                 Call(true, strength);
             else if (strength > 0.24f)
                 Call(false, strength);
@@ -161,7 +165,6 @@ namespace SporeSlop.Player
         {
             if (!isActiveAndEnabled)
                 return;
-            _foot = 0;
             _phase = -1f;
             if (!_falling && seconds > 0.35f && fallSpeed > 9f)
             {
@@ -177,11 +180,10 @@ namespace SporeSlop.Player
             _falling = false;
             if (strength < 0.12f)
                 return;
-            _nextStep = Time.time + 0.18f;
             Play(feet, landing, impactVolume * Mathf.Lerp(0.36f, 0.94f, strength));
         }
 
-        internal void Ground(float speed, float support, float edge, PlyukhIdle idle)
+        internal void Ground(float speed, int step, float edge, PlyukhIdle idle)
         {
             if (!isActiveAndEnabled)
                 return;
@@ -193,22 +195,13 @@ namespace SporeSlop.Player
             if (edge < 0.1f)
                 _atEdge = false;
 
-            // Read the original ankle heights, before slope and idle heel corrections.
-            if (speed < 0.28f)
-                _foot = 0;
-            else if (Mathf.Abs(support) > 0.06f)
+            if (step != 0 && Time.time >= _nextStep)
             {
-                int loaded = support > 0f ? 1 : -1;
-                if (_foot != 0 && loaded != _foot && Time.time >= _nextStep)
-                {
-                    _nextStep = Time.time + 0.095f;
-                    _lastStep = (_lastStep + 1 + _random.Next(steps.Length - 1)) % steps.Length;
-                    float pace = Mathf.Clamp01(speed / 7f);
-                    float weight = 0.2f * _appearance.Belly + 0.12f * _appearance.Plates - 0.16f * _appearance.Fins;
-                    Play(feet, steps[_lastStep], stepVolume * Mathf.Lerp(0.38f, 1f, pace) * (1f + weight),
-                        1f + loaded * 0.035f + 0.09f * pace - 0.7f * weight);
-                }
-                _foot = loaded;
+                _lastStep = (_lastStep + 1 + _random.Next(steps.Length - 1)) % steps.Length;
+                float pace = Mathf.Clamp01(speed / 7f);
+                float weight = 0.2f * _appearance.Belly + 0.12f * _appearance.Plates - 0.16f * _appearance.Fins;
+                Play(feet, steps[_lastStep], stepVolume * Mathf.Lerp(0.38f, 1f, pace) * (1f + weight),
+                    1f + step * 0.035f + 0.09f * pace - 0.7f * weight);
             }
             Breathe(idle);
         }

@@ -162,6 +162,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6344013186165660700, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
       insertIndex: -1
       addedObject: {fileID: 7984503035357928858}
+    - targetCorrespondingSourceObject: {fileID: 6344013186165660700, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7002562386375424538}
     - targetCorrespondingSourceObject: {fileID: 9182736450192837464, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6157445483454710539}
@@ -290,6 +293,10 @@ MonoBehaviour:
       NameHash: -339256135
       Synchronize: 1
       ParameterType: 1
+    - name: AirPhase
+      NameHash: 1854912052
+      Synchronize: 1
+      ParameterType: 1
   AnimatorParametersExpanded: 0
 --- !u!114 &4711405869988119507
 MonoBehaviour:
@@ -345,6 +352,24 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 7b13cc88f13c488bbd32add9aaff2ace, type: 2}
   - {fileID: 11400000, guid: 0ad4a9eb0f76426b927a8642a480a913, type: 2}
   growthSeconds: 0.65
+--- !u!114 &7002562386375424538
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6166439623839998497}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 918a42e75d6534c7593d1cfee138a2f8, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.NetworkPlay.ShoulderRide
+  ShowTopMostFoldoutHeaderGroup: 1
+  reach: 1.55
+  offerSeconds: 2.2
+  loadedSpeed: 0.8
+  stepOffSpeed: 2.25
+  seat: {x: 0.7, y: 0.57}
 --- !u!4 &7349443298587518474 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7523150986081409079, guid: 313e83138e7d18d4fb8d03eedb88bd9d, type: 3}

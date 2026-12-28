@@ -101,9 +101,9 @@ var move=type.GetMethod("RequestMove",flags) ?? type.GetMethod("MoveRpc",flags);
 var grab=type.GetMethod("GrabRpc",flags);
 void Move(float x,float z,bool sprint=false,bool jump=false) =>
     move.Invoke(me,new object[]{new UnityEngine.Vector2(x,z),sprint,jump});
-var propType=System.Type.GetType("SporeSlop.NetworkPlay.NetworkGrabbable, Assembly-CSharp",true);
-var fruit=UnityEngine.Object.FindObjectsByType(propType,UnityEngine.FindObjectsSortMode.None)
-    .Cast<UnityEngine.Component>().SingleOrDefault();
+var forageType=System.Type.GetType("SporeSlop.NetworkPlay.NetworkForage, Assembly-CSharp",true);
+var forage=UnityEngine.Object.FindFirstObjectByType(forageType);
+var fruit=forage==null ? null : (UnityEngine.Component)forageType.GetProperty("Target").GetValue(forage);
 string Holder()=>fruit.GetType().GetProperty("HolderClientId").GetValue(fruit).ToString();
 """
 

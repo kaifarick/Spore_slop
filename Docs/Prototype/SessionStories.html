@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Чем займёмся сегодня? · Плюхи</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1220px;padding:clamp(16px,3vw,40px);font:16px/1.49 system-ui,sans-serif;background:#f7f3e8;color:#183d37}
+header,.head,.picker,nav,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,h3,p,figure{margin:0}h1{font-size:clamp(32px,4.35vw,56px);line-height:1.04;letter-spacing:-.061em}
+h2{font-size:clamp(23px,2.4vw,32px);line-height:1.13;letter-spacing:-.034em}h3{font-size:18px;line-height:1.23;letter-spacing:-.015em}
+a{color:#1b645a;text-underline-offset:4px}small,.top{display:block;font-size:12px;font-weight:720;letter-spacing:.1em;text-transform:uppercase;color:#506960}
+.top{margin-bottom:5px}.head{margin:23px 0 17px}nav{justify-content:flex-start;gap:6px}
+button{color:#1a544b;background:transparent;cursor:pointer;border:1px solid #91a79b;border-radius:20px;font:650 15px system-ui;padding:9px 16px}
+button[aria-pressed=true]{color:#fff;background:#1a554c;border-color:#1a554c}
+button:hover{box-shadow:0 0 0 2px #d6944b}button:focus-visible{outline:3px solid #d6944b;outline-offset:2px}
+.picker button{min-width:40px;padding:9px 11px}.picker span{font-size:14px;font-weight:650}
+main{display:grid;grid-template-columns:1.25fr 1fr;gap:clamp(19px,2.6vw,36px);align-items:start}
+img{display:block;width:100%;height:auto;aspect-ratio:1.6;object-fit:cover;border-radius:18px;background:#d6d4bf}
+figcaption{font-size:14px;color:#51655f;margin-top:8px}article>p{margin-top:11px}
+#roles{padding:0;list-style:none;margin:9px 0 0;display:grid;gap:8px}
+li{display:flex;gap:10px;align-items:flex-start}li b{background:#e8ddc0;color:#764625;border-radius:50%;font-size:14px;min-width:25px;height:25px;line-height:25px;text-align:center}
+.flow{border-top:1px solid #b6c0b3;margin-top:16px;padding-top:13px}
+.flow p{margin-top:4px}section{border-radius:17px;margin-top:21px;padding:21px 25px;background:#e6ead9}
+section p{margin-top:12px;max-width:86ch}section button{padding:7px 12px;font-size:14px}
+footer{margin-top:21px;font-size:14px;color:#51655f}
+@media(max-width:850px){main{grid-template-columns:1fr}section{padding:16px}.head{margin:17px 0}article>p{margin-top:8px}button{padding:8px 11px;font-size:14px}.picker button{padding:7px 10px}.top{font-size:11px}footer{gap:7px}}
+</style>
+<header>
+ <div><p class="top">Соляная бухта · Три сценария для обсуждения</p><h1>Чем займёмся сегодня?</h1></div>
+ <a href="SessionGoals.md">К исследованию</a>
+</header>
+<div class="head">
+ <nav id="route" aria-label="Затея">
+  <button>Общий полёт</button><button>Перехват</button><button>Ложный след</button>
+ </nav>
+ <div class="picker"><span>Сколько Плюхов?</span><nav id="size" aria-label="Состав компании"><button>2</button><button>3</button><button>4</button></nav></div>
+</div>
+<main>
+ <figure>
+  <img id="photo" alt="">
+  <figcaption class="line"><span id="caption"></span><a id="clip">Фрагмент из Unity ↗</a></figcaption>
+ </figure>
+ <article aria-live="polite">
+  <small class="top" id="place"></small>
+  <h2 id="goal"></h2>
+  <p id="start"></p>
+  <div class="flow">
+   <h3>Как могут вмешаться друзья</h3>
+   <ol id="roles"></ol>
+  </div>
+  <div class="flow"><h3>Когда уже есть что вспомнить</h3><p id="ending"></p></div>
+ </article>
+</main>
+<section>
+ <div class="line">
+  <h3>Что дальше?</h3>
+  <nav id="outcome" aria-label="Исход"><button>Получилось</button><button>Промахнулись</button><button>Захотелось домой</button></nav>
+ </div>
+ <p id="next" aria-live="polite"></p>
+</section>
+<footer><span>Кадры прежних проверок. Роли и исходы придуманы для обсуждения. В игре их никто не назначает.</span><a href="IslandRoutes.html">Карта троп</a></footer>
+<script>
+const stories=[
+ {place:'У дальней кроны',photo:'CrownRecoil',clip:'Leaves',caption:'Отдача общего листа',
+ goal:'«А если прыгнет только один из нас?»',
+ start:'На листе лежит орех. Рядом помещается вся компания. Кто-то уже готовится прыгнуть.',
+ roles:['Приземляется рядом с другом и запускает общий отскок.','Остаётся на листе и пытается подхватить орех до взлёта.','Скатывает с песчаного склона вторую находку.','Ждёт на уступе и просит передать ему что-нибудь прямо в полёте.'],
+ ending:'Один прыгнул, взлетели сразу несколько Плюхов. Кто-то ушёл на уступ, а кто-то до сих пор отскакивает.',
+ next:['Оставить орех на земле и попробовать перебросить шишку с одного берега на другой через лист. Или просто поменяться местами.','Орех отскочил в сторону. Пока один догоняет его на песке, другой пробует уйти с листа в последний момент.','Можно закончить на общем полёте. Идея для следующей версии — дать унести маленькую живую почку и проверить, захотят ли друзья устроить такую же площадку возле гнезда.']},
+ {place:'На развилке ручья',photo:'BrookReturn',clip:'BrookReturn',caption:'Валун у развилки',
+ goal:'«Сможешь поймать её на другом берегу?»',
+ start:'Две отмели, один валун и знакомая шишка. В какую сторону теперь тянет пену?',
+ roles:['Сдвигает валун, возвращается к истоку и пускает шишку.','Выбирает отмель по пене и бежит на перехват.','Забирает управление валуном. Подающему можно остаться у воды.','Занимает второй выход и пробует отправить находку обратно пасом.'],
+ ending:'Та же шишка с прежнего места впервые пришла к напарнику с другой стороны.',
+ next:['Попробовать открыть камыш перед двумя шишками сразу. Успеет ли друг схватить хотя бы одну?','Один угадал отмель, но опоздал. Друг подбирает шишку, идёт вверх, показывает замах и отдаёт её с другой стороны.','Можно оставить русло как получилось и вернуться позже в этом забеге. В следующем мире друзья смогут повторить трюк по памяти.']},
+ {place:'За норой',photo:'DenSurprise',clip:'Ambush',caption:'Встреча за укрытием',
+ goal:'«Это ты бежал или ты что-то бросил?»',
+ start:'В зарослях осталась светящаяся дорожка. Фонарики одинаково реагируют на Плюха и на движущийся предмет.',
+ roles:['Бросает шишку вдоль зарослей и уходит по камням.','Решает, бежать ли за огнями или заглянуть за укрытие.','Выходит с другой стороны норы и пытается перехватить беглеца.','Зажигает второй след и прячется у прохода.'],
+ ending:'Ищущий сам задел цветок и выдал себя тому, за кем охотился.',
+ next:['Поменяться ролями и устроить погоню без единого вспыхнувшего цветка. Другой вариант — привести к норе валун и отправить его вместо разведчика.','Шишка не долетела. Спрятаться за ближайшим выступом и дождаться, когда напарник сам выйдет её поднимать.','Остановиться на удачной засаде. В следующей встрече показать трюк другому составу. У нового Плюха может оказаться сильнее бросок, и привычная точка подачи изменится.']}
+];
+const el=id=>document.getElementById(id);
+let state={route:0,size:0,outcome:0};
+function show(){
+ const item=stories[state.route];
+ for(const group of Object.keys(state))Array.from(el(group).children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===state[group])));
+ for(const k of ['place','caption','goal','start','ending'])el(k).textContent=item[k];
+ el('photo').src='Art/SaltBay/'+item.photo+'.jpg';el('photo').alt=item.caption;
+ el('clip').href='Art/SaltBay/'+item.clip+'.mp4';
+ el('roles').replaceChildren(...item.roles.slice(0,2+state.size).map((text,i)=>{
+  const li=document.createElement('li'), num=document.createElement('b');
+  num.textContent=i+1;li.append(num,document.createTextNode(text));return li;
+ }));
+ el('next').textContent=item.next[state.outcome];
+}
+for(const group of Object.keys(state))Array.from(el(group).children).forEach((b,i)=>b.addEventListener('click',()=>{state[group]=i;show()}));
+show();
+</script>
+</html>

@@ -16,13 +16,16 @@ namespace SporeSlop.NetworkPlay
         [SerializeField] RectTransform bearing;
         [SerializeField] Camera view;
         [SerializeField] GameObject[] stored;
+        [SerializeField] IslandBrook brook;
 
         NetworkManager _network;
         int _shown = -1;
         float _noticeUntil;
         internal NetworkForage Run { get; set; }
+        internal WetClay Clay => Run ? Run.Clay : null;
         internal NetworkNest Nest { get; set; }
         internal Transform NestPoint => nest;
+        internal IslandBrook Brook => brook;
         public int Goal => goal;
 
         void Awake() => _network = GetComponent<NetworkManager>();

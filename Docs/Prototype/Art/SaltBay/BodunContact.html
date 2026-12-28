@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Под рога · Плюхи Соляной бухты</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#193f3c;background:#f5f2e7;font:16px/1.45 system-ui,-apple-system,sans-serif}
+body{max-width:1280px;width:93%;margin:0 auto 30px}
+header,footer,.tools,.stats{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{margin:26px 0 20px}
+h1,h2,p{margin:0}
+h1,h2{font:normal clamp(38px,4vw,60px)/1.07 Georgia,serif;letter-spacing:-.03em}
+h2{font-size:clamp(29px,3vw,39px);margin:7px 0 13px}
+small,.stamp{color:#974617;font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.11em}
+a{color:inherit;text-underline-offset:4px}
+main{display:grid;grid-template-columns: minmax(0,1.9fr) minmax(310px,1fr);gap:clamp(18px,3vw,45px)}
+video{background:#173936;display:block;width:100%;aspect-ratio:8/5;border-radius:12px}
+.tools,footer{margin-top:13px;font-size:14px}
+.tools{justify-content:flex-start;gap:9px}
+button{color:inherit;font:inherit;border:1px solid #bdc9bc;background:transparent;cursor:pointer;border-radius:6px;padding:8px 13px}
+button:hover{background:#fffdf6}
+button[aria-pressed=true]{color:white;background:#193f3c;border-color:#193f3c}
+button:focus-visible{outline:3px solid #c46b32;outline-offset:2px}
+nav{display:grid;gap:5px;margin:17px 0}
+nav button{display:grid;grid-template-columns:27px 1fr auto;align-items:center;text-align:left;gap:5px;padding:9px;font-size:15px}
+nav span{opacity:.75;font-size:13px;font-variant-numeric:tabular-nums}
+.stats{border-block:1px solid #bdc9bc;padding:12px 0;}
+.stats b{display:block;font:normal 30px Georgia,serif}
+.stats div{flex:1}
+aside p{font-size:15px;min-height:4.4em}
+footer{padding-top:16px;border-top:1px solid #bdc9bc;color:#50665e;align-items:flex-start}
+footer p{max-width:780px}
+@media(max-width:850px){main{grid-template-columns:1fr}header{margin-top:18px}aside p{min-height:0}nav{margin-top:12px}}
+</style>
+<header><div><div class="stamp">Соляная бухта · Наблюдение за Бодуном</div><h1>Под рога</h1></div>
+<a href="BodunContact.mp4">Открыть видео · 19 с</a></header>
+<main>
+<section>
+<video id="film" aria-label="Пять столкновений с Бодуном в Unity" muted controls playsinline preload="auto" poster="BodunContact.jpg" src="BodunContact.mp4"></video>
+<div class="tools"><button id="again">Повторить удар</button><button id="slow" aria-pressed="false">Замедлить вдвое</button><button id="pause">Стоп-кадр</button></div>
+</section>
+<aside>
+<small id="count"></small><h2 id="title"></h2>
+<p id="note"></p>
+<nav id="takes" aria-label="Выбрать эпизод"></nav>
+<div class="stats"><div><small>Подъём</small><b id="rise"></b></div><div><small>Отдача</small><b id="travel"></b></div></div>
+</aside>
+</main>
+<footer><p>Пять постановочных эпизодов из NetworkPlayer. Во втором Плюх стоит на 55 см левее. В остальных меняется только набор признаков. Подъём измерен относительно исходной высоты, отдача — по песку. Числа округлены по проверкам PlayMode.</p>
+<a href="Playbook.html#charge">Затея для двоих ↗</a></footer>
+<script>
+const shots=[
+ ["Прямой удар","Плюх замечает рога, прикрывает голову и взлетает. В воздухе он подбирает ноги, а при посадке сгибает колени.",44,74,69],
+ ["По касательной","Рог цепляет Плюха сбоку. Он переступает, отводит лапу и возвращает равновесие.",0,38,182],
+ ["Тяжёлое брюхо","Плюх взлетает ниже и быстрее возвращается на песок. По горизонтали он проходит те же 74 см.",29,74,296],
+ ["Беговые плавники","Самый высокий подброс. В замедлении хорошо видно, как Плюх поджимает колени по очереди.",66,74,412],
+ ["Рифовый панцирь","Плюх остаётся на земле. Видно, как он отшатывается и переставляет лапы, пока Бодун останавливается.",0,26,528]
+]
+const el=id=>document.getElementById(id), film=el('film')
+let current=-1
+const buttons=shots.map(([name,,height],i)=>{
+ const b=document.createElement("button")
+ b.innerHTML='<span>0'+(i+1)+'</span>'+name+'<span>'+height+' см</span>'
+ b.onclick=()=>jump(i)
+ el("takes").append(b)
+ return b
+})
+function show(i){
+ if(current===i)return
+ current=i
+ const [name,note,rise,travel]=shots[i]
+ el("count").textContent='Эпизод 0'+(i+1)+' / 05'
+ el("title").textContent=name
+ el("note").textContent=note
+ el("rise").textContent=rise+' см'
+ el("travel").textContent=travel+' см'
+ buttons.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)))
+}
+function jump(i){
+ show(i)
+ film.currentTime=i*3.8+.01
+ film.play().catch(()=>{})
+}
+function sync(){show(Math.min(4,Math.floor(film.currentTime*30/114)))}
+film.ontimeupdate=film.onseeked=sync
+el('again').onclick=()=>jump(current)
+el('pause').onclick=()=>{film.pause();film.currentTime=shots[current][4]/30}
+el('slow').onclick=e=>{
+ film.playbackRate = film.playbackRate === 1 ? .5 : 1
+ e.currentTarget.setAttribute('aria-pressed',String(film.playbackRate===.5))
+}
+show(0)
+</script>
+</html>

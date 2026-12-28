@@ -1,11 +1,11 @@
 using SporeSlop.Interaction;
+using SporeSlop.NetworkPlay;
 using UnityEngine;
 
 namespace SporeSlop.Player
 {
     /// <summary>
-    /// Generic interactable detection only (facing + body-height box → nearest capability root).
-    /// Does not know Grab/Hold — callers read <see cref="CurrentTarget"/> and check capabilities.
+    /// Detect the nearest capability ahead, then check for loose props under the toes.
     /// Reach is short and measured to collider surface so grab requires standing against the object.
     /// </summary>
     public class PlayerInteraction : MonoBehaviour
@@ -31,6 +31,7 @@ namespace SporeSlop.Player
         [SerializeField] bool drawGizmos = true;
 
         CharacterController _controller;
+        PlayerMovement _movement;
         readonly Collider[] _overlapHits = new Collider[16];
 
         public Transform CurrentTarget { get; private set; }
@@ -44,6 +45,7 @@ namespace SporeSlop.Player
             }
 
             _controller = GetComponent<CharacterController>();
+            _movement = GetComponent<PlayerMovement>();
         }
 
         void Update()
@@ -103,7 +105,7 @@ namespace SporeSlop.Player
             Vector3 reachOrigin = GetReachOrigin();
             float maxReachSq = maxReachDistance * maxReachDistance;
             float bestDistanceSq = float.MaxValue;
-            Transform best = null;
+            Transform best = null, plant = null;
 
             for (int i = 0; i < hitCount; i++)
             {
@@ -112,6 +114,15 @@ namespace SporeSlop.Player
                     continue;
                 if (hit.transform == transform || hit.transform.IsChildOf(transform))
                     continue;
+
+                if (!incomingOnly && hit.isTrigger && hit.TryGetComponent(out HazelBranch branch))
+                {
+                    if (branch.CanShake && (hit.ClosestPoint(reachOrigin) - reachOrigin).sqrMagnitude <= maxReachSq &&
+                        Vector3.Dot(hit.bounds.center - reachOrigin, orientation * Vector3.forward) > 0f &&
+                        !Physics.Linecast(reachOrigin, hit.bounds.center, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        plant = branch.transform;
+                    continue;
+                }
 
                 var source = incomingOnly ? null : hit.GetComponent<Evolugen>();
                 if (source == null && hit.isTrigger && (triggerInteraction == QueryTriggerInteraction.Ignore ||
@@ -143,11 +154,63 @@ namespace SporeSlop.Player
                 best = target.transform;
             }
 
+            if (best || incomingOnly || !_controller || !_controller.isGrounded)
+                return best;
+
+            var loose = AtFeet(reachOrigin, orientation);
+            var timber = loose ? null : AtCut(orientation * Vector3.forward);
+            // Leave E available for a pass that is already on its way.
+            if ((loose || plant || timber) && TryGetComponent(out PlayerGrab receiver) &&
+                HasPassInFront(receiver.PassTravel, inFlightOnly: true))
+                return null;
+            return loose ? loose : timber ? timber : plant;
+        }
+
+        // A log sits beyond the ordinary pickup box when held at arm's length.
+        // Leave small-item reach unchanged, including the fallback under the toes.
+        Transform AtCut(Vector3 forward)
+        {
+            var outing = _movement && _movement.Route ? _movement.Route.Run : null;
+            var log = outing ? outing.Timber : null;
+            return log && log.CanReach(transform, forward) ? log.transform : null;
+        }
+
+        // Stepping onto a fallen prop can lift the entire forward box above it.
+        // Only search the front of the footprint, never the space below a ledge.
+        Transform AtFeet(Vector3 origin, Quaternion orientation)
+        {
+            var forward = orientation * Vector3.forward;
+            float radius = _controller.radius + _controller.skinWidth;
+            float depth = Mathf.Min(radius, originForwardOffset + detectRange);
+            var feet = new Vector3(origin.x, _controller.bounds.min.y, origin.z);
+            var half = new Vector3(Mathf.Min(radius, detectWidth * .5f), radius * .5f, depth * .5f);
+            int count = Physics.OverlapBoxNonAlloc(feet + forward * half.z, half, _overlapHits,
+                orientation, detectMask, QueryTriggerInteraction.Ignore);
+            float nearest = maxReachDistance * maxReachDistance;
+            Transform best = null;
+            for (int i = 0; i < count; ++i)
+            {
+                var hit = _overlapHits[i];
+                var body = hit.attachedRigidbody;
+                if (!body || body.isKinematic || !body.TryGetComponent(out Grabbable prop) ||
+                    !prop.isActiveAndEnabled || prop.IsHeld || prop.WaistCarry != null)
+                    continue;
+
+                var center = hit.bounds.center;
+                if (center.y > feet.y + half.y || Vector3.Dot(center - feet, forward) < 0f)
+                    continue;
+                float distance = (hit.ClosestPoint(feet) - feet).sqrMagnitude;
+                if (distance > nearest || (Physics.Linecast(origin, center, out var obstacle,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && obstacle.rigidbody != body))
+                    continue;
+                nearest = distance;
+                best = prop.transform;
+            }
             return best;
         }
 
         // Look farther along the pickup lane for a pass cue. This never extends pickup reach.
-        internal bool HasPassInFront(float travel)
+        internal bool HasPassInFront(float travel, bool inFlightOnly = false)
         {
             GetDetectionBox(out _, out Vector3 halfExtents, out Quaternion orientation);
             Vector3 origin = GetReachOrigin();
@@ -161,7 +224,7 @@ namespace SporeSlop.Player
                 Collider hit = _overlapHits[i];
                 if (hit is CharacterController player)
                 {
-                    if (player == _controller || !player.TryGetComponent(out PlayerGrab sender))
+                    if (inFlightOnly || player == _controller || !player.TryGetComponent(out PlayerGrab sender))
                         continue;
                     Grabbable prop = sender.Held;
                     if (prop == null || prop.WaistCarry != null || prop.Body == null)
@@ -220,7 +283,9 @@ namespace SporeSlop.Player
                 return false;
 
             Vector3 offset = body.worldCenterOfMass - origin;
-            if (Vector3.Dot(offset, forward) <= 0f || Vector3.Dot(body.linearVelocity, forward) >= -minCatchSpeed)
+            bool dropping = body.linearVelocity.y < -minCatchSpeed && offset.y > 0f &&
+                body.TryGetComponent(out SaltNut nut) && nut.Falling;
+            if (Vector3.Dot(offset, forward) <= 0f || (!dropping && Vector3.Dot(body.linearVelocity, forward) >= -minCatchSpeed))
                 return false;
 
             return !Physics.Linecast(origin, body.worldCenterOfMass, out RaycastHit hit,

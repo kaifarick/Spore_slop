@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Одно бревно у истока · Соляная бухта</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(16px,3vw,42px);max-width:1220px;font:16px/1.48 system-ui,sans-serif;background:#f8f5eb;color:#163936}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p,figure,dl,dd{margin:0}h1{font-size:clamp(32px,4vw,52px);letter-spacing:-.055em;line-height:1.04}
+h2{font-size:21px;letter-spacing:-.025em;line-height:1.18}
+header{margin-bottom:20px} header p,dt,.num{font-size:12px;letter-spacing:.11em;text-transform:uppercase;font-weight:720;color:#526960}
+a{color:#1d645c;text-underline-offset:4px}main{display:grid;grid-template-columns:1.5fr 1fr;gap:clamp(20px,3vw,44px)}
+svg{width:100%;display:block;border-radius:20px;background:#e6c997}
+svg text{font:650 17px system-ui;fill:#143a3a;text-anchor:middle}
+.waterlabel{fill:#fff6d8;letter-spacing:1px;font-size:15px}
+figcaption,footer,.note{font-size:14px;color:#49625d}figcaption{margin-top:9px}
+aside{align-self:center;display:grid;gap:18px}aside p{margin-top:7px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+button{color:#1b4e47;border:1px solid #9caea1;border-radius:20px;background:none;padding:9px 13px;font:650 14px system-ui;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#1b544c;color:white;border-color:#1b544c}
+label,output{font-weight:680}output,dd{font-variant-numeric:tabular-nums}
+input{display:block;width:100%;margin:7px 0 0;accent-color:#206a61;cursor:grab;height:25px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-block:1px solid #c0cabc;padding:14px 0}
+dd{font-size:27px;font-weight:680;letter-spacing:-.04em}dd[data-wet=true]{color:#a7351c}
+footer{margin-top:24px;padding-top:16px;border-top:1px solid #c0cabc}
+@media(max-width:820px){main{grid-template-columns:1fr}aside{gap:15px}header{gap:8px}nav{gap:5px}button{padding:9px 11px}}
+</style>
+<header>
+ <div><p>Соляная бухта · Проектная проба</p><h1>Одно бревно у истока</h1></div>
+ <a href="FieldBuilding.md">К исследованию</a>
+</header>
+<main>
+ <figure>
+  <svg viewBox="0 0 680 530" role="img" aria-labelledby="title description">
+   <title id="title">Ручей и бревно, вид сверху</title>
+   <desc id="description">Вода течёт сверху вниз. Две точки отмечают середины спилов. Меняйте угол и положение бревна справа или под схемой.</desc>
+   <defs>
+    <linearGradient id="depth" x2="0" y2="1"><stop stop-color="#418d83"/><stop offset="1" stop-color="#236b69"/></linearGradient>
+    <linearGradient id="wood" x2="0" y2="1"><stop stop-color="#df9e59"/><stop offset=".48" stop-color="#ad6737"/><stop offset="1" stop-color="#874428"/></linearGradient>
+    <pattern id="grit" width="91" height="66" patternUnits="userSpaceOnUse"><path d="M12 46l5 -1m41 -26l2 1m13 34h5M4 13h1m32 17h1" fill="none" stroke="#996b3d" stroke-width="2.5" stroke-linecap="round" opacity=".23"/></pattern>
+    <g id="grass" fill="#627b4a"><path d="M0 0Q-5 -23 -25 -29Q-9 -10 0 0M0 0Q-5 -30 11 -44Q3 -15 0 0M0 0Q14 -21 26 -18Q9 -5 0 0"/><path d="M0 0L-8 -47L5 -25Z" fill="#8c955b"/></g>
+    <g id="flow" stroke="#cbe9d1" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M0 0v46m-9 -10l9 10l9 -10M-16 5v13m34 6v11"/></g>
+   </defs>
+   <rect width="680" height="530" fill="url(#grit)"/>
+   <path id="bank" fill="none" stroke="#c7a46d" stroke-width="38" opacity=".68"/>
+   <path id="water" fill="url(#depth)" stroke="#9fcdb2" stroke-width="12"/>
+   <path id="line" fill="none" stroke="#f6edc4" stroke-width="2.5" stroke-dasharray="6 6"/>
+   <g opacity=".85"><use href="#grass" x="80" y="185"/><use href="#grass" transform="translate(103 180) scale(.67)"/><use href="#grass" transform="translate(606 413) rotate(34)"/><use href="#grass" transform="translate(86 425) rotate(-22)"/></g>
+   <text x="340" y="32">От поляны</text>
+   <g transform="translate(331 124) rotate(-9)"><use href="#flow"/></g>
+   <g transform="translate(350 385)"><use href="#flow"/></g>
+   <text x="350" y="468" class="waterlabel">К РАЗВИЛКЕ</text>
+   <text x="350" y="493" class="waterlabel">↓</text>
+   <path d="M185 260H495m-310 -9v18m310 -18v18" stroke="#fff4cc" stroke-width="2" stroke-dasharray="5 6" opacity=".83"/>
+   <g id="log">
+    <rect x="-190" y="-17" width="380" height="49" rx="7" fill="#342819" opacity=".33"/>
+    <rect x="-190" y="-24" width="380" height="48" rx="5" fill="url(#wood)" stroke="#5d3925" stroke-width="3"/>
+    <path d="M-170 -12Q-103 -15 -63 -11T56 -11M90 -10L166 -14M-168 11Q-124 15 -102 9T-22 12M20 15L162 10" fill="none" stroke="#793c26" stroke-width="3"/>
+    <path d="M-172 -23v46M172 -23v46" stroke="#f3c878" stroke-width="12"/>
+    <rect x="-44" y="-16" width="88" height="32" fill="#593420" rx="10"/><text y="6" fill="#fff" style="fill:#fff3dd">3,80 м</text>
+    <g stroke="white" stroke-width="3"><circle id="a" cx="-190" r="10"/><circle id="b" cx="190" r="10"/></g>
+   </g>
+   <g id="leftTag"><rect width="116" height="34" rx="17" x="-58" y="-17" fill="#fcf6e8"/><text id="aValue" y="6"/></g>
+   <g id="rightTag"><rect width="116" height="34" rx="17" x="-58" y="-17" fill="#fcf6e8"/><text id="bValue" y="6"/></g>
+   <path d="M30 479v10h100v-10" fill="none" stroke="#183e3b" stroke-width="3"/><text x="80" y="512">1 м</text>
+  </svg>
+  <figcaption>Вид сверху. Пунктир идёт по кромке воды. Центр бревна остаётся на сечении Z = 11,60 м. В этом месте между берегами 3,10 м.</figcaption>
+ </figure>
+ <aside>
+  <div><h2>Где окажутся спилы?</h2><p>Сравни две диагонали. Изгиб русла даёт разный запас на берегах даже при одинаковом угле поворота.</p></div>
+  <nav aria-label="Примеры укладки">
+   <button data-pos="0,0">Поперёк</button><button data-pos="30,0">+30°</button><button data-pos="-30,0">−30°</button><button data-pos="0,50">Сдвиг</button>
+  </nav>
+  <div><div class="row"><label for="angle">Поворот в плане</label><output id="deg" for="angle"></output></div><input id="angle" type="range" min="-38" max="38" value="0"></div>
+  <div><div class="row"><label for="shift">Сдвиг поперёк русла</label><output id="offset" for="shift"></output></div><input id="shift" type="range" min="-60" max="60" value="0"></div>
+  <dl aria-live="polite">
+   <div><dt>Левый спил</dt><dd id="left"></dd></div>
+   <div><dt>Правый спил</dt><dd id="right"></dd></div>
+  </dl>
+  <div><h2 id="finding"></h2><p id="why"></p><p class="note">Знак «+» показывает, насколько центр спила заходит за кромку на сушу по оси X. «−» означает, что центр над водой. Числа округлены до сантиметра.</p></div>
+ </aside>
+</main>
+<footer><span>Расчёт в плане по форме русла. Опора, трение, высота и движение предметов требуют проверки в Unity.</span><a href="../../Assets/_Project/Scripts/NetworkPlayer/IslandBrook.cs">Формулы ручья</a></footer>
+<script>
+const el = id => document.getElementById(id);
+const z0 = 11.6, scale = 100;
+const centre = z => -5.13 + .38 * Math.sin((z-10)*.53);
+const X = x => 340 + scale*(x-centre(z0));
+const Y = z => 260 + scale*(z-z0);
+// Above the fork the margin is a single channel with a rounded source.
+function edge(z,side) {
+ const taper = Math.min(1,Math.max(0,(z-14.1)/3.2));
+ const radius = 1.34+.21*Math.cos((z-z0)*1.24)-.34*taper*taper*(3-2*taper);
+ const cap = Math.max(0,10.85-z);
+ const across = Math.sqrt(Math.max(0,radius*radius-cap*cap));
+ const t = Math.min(1,Math.max(0,(z-13.3)/4.8));
+ return centre(z)+side*(across+2.23*t*t*(3-2*t));
+}
+let shore=[];
+for(let z=9;z<=14.6;z+=.005) if(edge(z,1)>edge(z,-1)) shore.push(z);
+const path=(side,zz)=>zz.map(z=>X(edge(z,side)).toFixed(2)+','+Y(z).toFixed(2)).join(' ');
+const outline='M'+path(-1,shore.slice().reverse())+' '+path(1,shore)+'Z';
+for(let id of ['bank','water','line']) el(id).setAttribute('d',outline);
+function signed(v,unit) {return (v===0?'':v>0?'+':'−')+Math.abs(v)+unit}
+function update() {
+ const deg=Number(el('angle').value), dx=Number(el('shift').value), rad=deg*Math.PI/180;
+ el('deg').value=signed(deg,'°');
+ el('offset').value=signed(dx,' см');
+ for(let button of document.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.pos===deg+','+dx));
+ el('log').setAttribute('transform','translate('+(340+dx)+' 260) rotate('+deg+')');
+ const margin=[-1,1].map(side=>{
+  const x=centre(z0)+dx/scale+side*1.9*Math.cos(rad), z=z0+side*1.9*Math.sin(rad);
+  const d=side*(x-edge(z,side)), cm=Math.round(d*100);
+  const id=side<0?'a':'b', label=side<0?'left':'right';
+  el(id).setAttribute('fill',cm<0?'#ab452a':'#155b4d');
+  el(label+'Tag').setAttribute('transform','translate('+X(x)+' '+(Y(z)-53)+')');
+  el(label).textContent=el(id+'Value').textContent=signed(cm,' см');
+  el(label).dataset.wet=String(cm<0);
+  return cm;
+ });
+ const min=Math.min(...margin);
+ el('finding').textContent=min<0?'Один конец над водой':min<10?'Спил у самой кромки':'Оба конца над берегами';
+ el('why').textContent=min<0?'Попробуй сдвинуть бревно к короткой стороне. В игре напарнику понадобится место для подхода к спилу.':min<10?'Даже малый сдвиг меняет положение конца относительно воды. Попробуй зеркальный угол.':'Первая проба в игре — отпустить оба конца и проверить, задержится ли шишка у бревна. Затем поднять один край.';
+}
+for(let id of ['angle','shift']) el(id).addEventListener('input',update);
+for(let b of document.querySelectorAll('button')) b.addEventListener('click',()=>{
+ const [angle,shift]=b.dataset.pos.split(',');
+ el('angle').value=angle;el('shift').value=shift;update();
+});
+update();
+</script>
+</html>

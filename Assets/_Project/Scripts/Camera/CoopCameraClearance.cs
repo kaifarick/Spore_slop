@@ -1,3 +1,4 @@
+using SporeSlop.NetworkPlay;
 using SporeSlop.Player;
 using Unity.Cinemachine;
 using UnityEngine;
@@ -17,6 +18,12 @@ namespace SporeSlop.PlayerCamera
         [Tooltip("Additional sideways and forward travel while the hands support a prop.")]
         [SerializeField] Vector2 carryOffset = new(.8f, .55f);
         [SerializeField, Min(.01f)] float carryTime = .18f;
+        [Tooltip("Right, up and forward travel to see over the boulder during a push.")]
+        [SerializeField] Vector3 pushOffset = new(-.65f, 2.5f, 1.15f);
+        [SerializeField, Min(.01f)] float pushTime = .25f;
+        [Tooltip("Extra height and forward travel when looking along the brook.")]
+        [SerializeField] Vector2 brookOffset = new(1.7f, 1.15f);
+        [SerializeField, Min(.01f)] float brookTime = .3f;
         [Header("Orbit and ledge")]
         [SerializeField, Min(1f)] float maxAutoTiltSpeed = 95f;
         [SerializeField, Range(0, .2f)] float turnLookAhead = .1f;
@@ -35,6 +42,9 @@ namespace SporeSlop.PlayerCamera
         PlayerMovement _movement;
         Vector3 _correction;
         float _carry, _peek;
+        float _push, _pushVelocity;
+        float _brook, _brookVelocity, _pair, _passenger, _foliage, _foliageVelocity;
+        HazelBranch[] _branches;
         float _lift, _liftVelocity, _braceGrace, _pivotHeight, _verticalSpeed;
         float _yaw, _anticipation, _tilt;
         Vector3 _previousTarget;
@@ -70,6 +80,7 @@ namespace SporeSlop.PlayerCamera
 
         void ReleaseTarget()
         {
+            _branches = null;
             _target = null;
             _grab = null;
             _movement = null;
@@ -100,6 +111,53 @@ namespace SporeSlop.PlayerCamera
                 return 0f;
             float alignment = Vector3.Dot(heading * Vector3.forward, _movement.Facing * Vector3.forward);
             return Mathf.InverseLerp(.05f, .8f, alignment);
+        }
+
+        // Use the local player's replicated contact, never a nearby player's push
+        // or a stationary brace. Give the orbit back when looking away.
+        float PushWeight(Quaternion heading)
+        {
+            if (!_movement || !_movement.Pushing) return 0f;
+            var toward = _movement.Pushing.transform.position - _movement.transform.position;
+            toward.y = 0f;
+            float alignment = Vector3.Dot(heading * Vector3.forward, toward.normalized);
+            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.4f, .82f, alignment));
+        }
+
+        // A soft crown has no solid collider. Evaluate the original sight line,
+        // never the corrected eye, so the camera does not hunt from side to side.
+        float ClearShoulders(Vector3 eye, Quaternion heading)
+        {
+            if (!_movement || !_movement.Ride || !_movement.Ride.Paired) return 0f;
+            _branches ??= Object.FindObjectsByType<HazelBranch>(FindObjectsSortMode.None);
+            Vector3 shoulder = _movement.transform.position +
+                Vector3.up * (_movement.OnShoulders ? .1f : .65f);
+            var ray = eye - shoulder;
+            float correction = 0f;
+            foreach (var branch in _branches)
+            {
+                if (!branch || !branch.isActiveAndEnabled) continue;
+                var crown = branch.CrownCentre - shoulder;
+                float t = Vector3.Dot(crown, ray) / Mathf.Max(.001f, ray.sqrMagnitude);
+                if (t <= 0f || t >= 1f) continue;
+                Vector3 gap = crown - ray * t;
+                float side = Mathf.InverseLerp(-.25f, .08f, Vector3.Dot(gap, heading * Vector3.right));
+                correction = Mathf.Max(correction, side * Mathf.InverseLerp(1.2f, .62f, gap.magnitude));
+            }
+            return correction;
+        }
+
+        // Use the local shoreline, not the current, camera yaw or another
+        // player's actions. Looking around should never pump the camera.
+        float BrookWeight(float pitch)
+        {
+            var route = _movement ? _movement.Route : null;
+            var brook = route ? route.Brook : null;
+            if (!brook || !brook.isActiveAndEnabled) return 0f;
+            // Keep room for manual look at both limits of the tilt axis.
+            float angle = Mathf.InverseLerp(-24f,12f,pitch)
+                * Mathf.Lerp(1f, .32f, Mathf.InverseLerp(21f,55f,pitch));
+            return brook.ForkProximity(_movement.transform.position) * angle;
         }
 
         // Leave the hands at the lip in view as the body drops. A missed grip can
@@ -206,9 +264,44 @@ namespace SporeSlop.PlayerCamera
                 if (!fallingTogether)
                     _lift = Mathf.SmoothDamp(_lift, rescue, ref _liftVelocity, .22f, Mathf.Infinity, deltaTime);
             }
+            // A narrow window crops the hands when we move closer. Keep the
+            // shoulder separation, easing out the forward travel below 4:3.
+            float room = Mathf.InverseLerp(1f, 4f/3f, state.Lens.Aspect);
             var neutral = state.GetCorrectedPosition() + Vector3.up * rise
-                + heading * new Vector3(carryOffset.x, 0, carryOffset.y) * _carry;
-            var home = AnticipateTurn(pivot, neutral + heading * rescueOffset * _lift, yaw, deltaTime, reset);
+                + heading * new Vector3(carryOffset.x, 0, carryOffset.y * room) * _carry;
+            // Both players keep their own yaw. Ease the lower camera up and both
+            // cameras back so the second head doesn't hide the route.
+            float seat = _movement && _movement.OnShoulders ? 1f : 0f;
+            float pair = seat > 0f || (_movement && _movement.CarryingPartner) ? 1f : 0f;
+            float followPair = reset ? 1f : 1f - Mathf.Exp(-deltaTime / carryTime);
+            _pair = Mathf.Lerp(_pair, pair, followPair);
+            _passenger = Mathf.Lerp(_passenger, seat, followPair);
+            neutral += heading * (new Vector3(.25f, .52f, -.91f) * _pair
+                + new Vector3(0, -.49f, .43f) * _passenger);
+            float foliage = ClearShoulders(neutral, heading);
+            if (reset) _foliageVelocity = 0f;
+            _foliage = reset ? foliage : Mathf.SmoothDamp(_foliage, foliage, ref _foliageVelocity,
+                .21f, Mathf.Infinity, deltaTime);
+            neutral -= heading * Vector3.right * (2.86f * _foliage);
+            float push = PushWeight(heading);
+            float pitch = Mathf.DeltaAngle(0f, state.RawOrientation.eulerAngles.x);
+            float brook = BrookWeight(pitch);
+            if (reset)
+            {
+                _push = push;
+                _pushVelocity = 0f;
+                _brook = brook;
+                _brookVelocity = 0f;
+            }
+            else if (deltaTime > 0f)
+            {
+                _push = Mathf.SmoothDamp(_push, push, ref _pushVelocity, pushTime, Mathf.Infinity, deltaTime);
+                _brook = Mathf.SmoothDamp(_brook, brook, ref _brookVelocity, brookTime, Mathf.Infinity, deltaTime);
+            }
+            float overview = _brook * (1f - _push) * (1f - _lift);
+            var offset = rescueOffset * _lift + pushOffset * _push
+                + new Vector3(0, brookOffset.x, brookOffset.y) * overview;
+            var home = AnticipateTurn(pivot, neutral + heading * offset, yaw, deltaTime, reset);
 
             // Catch a new obstruction immediately. Ease out in local space, with one
             // last sweep so a previous correction can't carry the lens through a corner.
@@ -243,10 +336,10 @@ namespace SporeSlop.PlayerCamera
 
             // Preserve the vertical framing of a point just beyond the hands.
             // Apply the difference only, so input still controls the look angle.
-            Vector3 aim = pivot + heading * new Vector3(0, -.35f, 1.15f);
+            // The higher river view also needs the opposite bank below the HUD.
+            Vector3 aim = pivot + heading * new Vector3(0, -.35f, 1.15f + 1.12f * overview);
             float Elevation(Vector3 point) => Mathf.Atan2(point.y - aim.y,
                 Vector3.Dot(aim - point, heading * Vector3.forward)) * Mathf.Rad2Deg;
-            float pitch = Mathf.DeltaAngle(0f, state.RawOrientation.eulerAngles.x);
             float down = Mathf.Lerp(15f * Mathf.InverseLerp(.85f, 2.8f, rise), 5f, _lift);
             float tilt = Mathf.Clamp(Elevation(eye) - Elevation(neutral) + down, -10f, 32f + 5f * _lift);
             float step = Mathf.Min(maxAutoTiltSpeed * deltaTime, 6f);

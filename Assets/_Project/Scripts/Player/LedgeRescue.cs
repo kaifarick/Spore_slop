@@ -40,7 +40,7 @@ namespace SporeSlop.Player
             : Mathf.Clamp01(Elapsed / pullDuration);
         internal bool Busy => Phase != LedgePhase.Free && Phase != LedgePhase.Teetering;
         internal bool CanHelp => Phase == LedgePhase.Free && isActiveAndEnabled &&
-            _movement.CanAssist && _grab.isActiveAndEnabled && _grab.Held == null;
+            _movement.CanAssist && _grab.isActiveAndEnabled && _grab.Held == null && !_grab.Log;
 
         void Awake()
         {

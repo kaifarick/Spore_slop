@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Прибрежная растительность · SPORESLOP</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#112629;color:#f8eed8;font:16px/1.45 system-ui,sans-serif}
+main{width:min(94vw,1280px,125vh);margin:clamp(16px,3vh,44px) auto}
+header,footer,nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header,footer{justify-content:space-between}
+h1{font-size:clamp(22px,3vw,34px);letter-spacing:-.04em;margin:0}
+small{font-size:12px;color:#99cfbc;letter-spacing:.13em;font-weight:650}
+nav{gap:4px;padding:4px;border-radius:20px;background:#1f3b3e}
+button,a{font:inherit;color:inherit;cursor:pointer;font-size:14px}
+button{border:none;background:none;border-radius:16px;padding:5px 13px}
+button[aria-pressed=true]{color:#102a31;background:#ffca81}
+figure{position:relative;margin:16px 0;aspect-ratio:8/5;width:100%;border-radius:16px;overflow:hidden;background:#294649;--x:44%}
+img,input{width:100%;height:100%;display:block;position:absolute;inset:0;margin:0}
+#old{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+input{cursor:ew-resize;opacity:0;touch-action:pan-y}
+i{left:var(--x);height:100%;width:2px;position:absolute;top:0;transform:translateX(-1px);background:#fff7dc;pointer-events:none}
+i:after{content:"↔";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff7dc;color:#1f3b3e;border-radius:50%;width:42px;text-align:center;line-height:42px;font-size:23px;font-style:normal}
+figure:focus-within{outline:2px solid #ffca81;outline-offset:3px}
+b{position:absolute;top:14px;padding:5px 13px;border-radius:18px;background:#0d2125cb;font-weight:550;font-size:14px;pointer-events:none}
+b:first-of-type{left:14px}b:last-of-type{right:14px}
+footer{color:#b4ccc3;font-size:14px}a{color:#ffca81;text-underline-offset:4px}
+</style>
+<main>
+<header>
+<div><small>SPORESLOP · КАДРЫ ИЗ UNITY</small><h1>Прибрежная растительность</h1></div>
+<nav aria-label="Ракурс">
+<button aria-pressed="true" data-view="Close">В траве</button>
+<button aria-pressed="false" data-view="Hero">У орешника</button>
+<button aria-pressed="false" data-view="Game">Из-за плеча</button>
+<button aria-pressed="false" data-view="Trail">На тропе</button>
+</nav>
+</header>
+<figure>
+<img id="now" src="MeadowClose.png" alt="Новые листья и колоски">
+<img id="old" src="MeadowCloseBefore.png" alt="Прежняя форма растений">
+<i></i><b>Было</b><b>Стало</b>
+<input type="range" min="0" max="100" value="44" aria-label="Доля исходного кадра">
+</figure>
+<footer><span>Передвигайте границу мышью, пальцем или стрелками на клавиатуре.</span>
+<a href="Meadow.mp4">Смотреть в движении · 10 с ↗</a></footer>
+</main>
+<script>
+const figure=document.querySelector('figure'),slider=figure.querySelector('input');
+slider.oninput=()=>figure.style.setProperty('--x',slider.value+'%');
+const views=document.querySelectorAll('button');
+for(const button of views) button.onclick=()=>{
+  const base='Meadow'+button.dataset.view;
+  for(const item of views)item.setAttribute('aria-pressed',String(item===button));
+  document.querySelector('#now').src=base+'.png';
+  document.querySelector('#old').src=base+'Before.png';
+};
+</script>
+</html>

@@ -93,6 +93,7 @@ namespace SporeSlop.NetworkPickup
                     _body.rotation = transform.rotation;
                     _collider.enabled = true;
                     _body.isKinematic = false;
+                    _body.interpolation = RigidbodyInterpolation.Interpolate;
                     _body.linearVelocity = forward * throwSpeed + Vector3.up * throwLift;
                     result = RequestResult.Thrown;
                 }
@@ -111,6 +112,7 @@ namespace SporeSlop.NetworkPickup
                 return;
 
             var landing = offPlatform ? _restPose : new Pose(_body.position, _body.rotation);
+            _body.interpolation = RigidbodyInterpolation.None;
             _body.isKinematic = true;
             _collider.enabled = false;
             _pose.Teleport(landing.position, landing.rotation, transform.localScale);

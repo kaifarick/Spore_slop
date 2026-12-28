@@ -8,7 +8,6 @@ using SporeSlop.Genetics;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -41,7 +40,7 @@ namespace SporeSlop.Tests.PlayMode
         IEnumerator Open(string name)
         {
             string path = "Assets/_Project/Scenes/" + name + ".unity";
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return LoadPlaytestScene(path);
             _scene = SceneManager.GetSceneByPath(path);
             SceneManager.SetActiveScene(_scene);
             yield return null;
@@ -129,8 +128,15 @@ namespace SporeSlop.Tests.PlayMode
 
             NetworkObject[] Spores() => network.SpawnManager.SpawnedObjectsList
                 .Where(o => o.GetComponent("Evolugen") != null).ToArray();
-            NetworkObject Fruit() => network.SpawnManager.SpawnedObjectsList
-                .Single(o => o.GetComponent("NetworkGrabbable") != null);
+            NetworkObject Fruit()
+            {
+                var forage = network.SpawnManager.SpawnedObjectsList.Single(o => o.GetComponent("NetworkForage"));
+                return Read<Component>(forage.GetComponent("NetworkForage"), "Target").GetComponent<NetworkObject>();
+            }
+            NetworkObject[] Nuts() => network.SpawnManager.SpawnedObjectsList
+                .Where(o => o.GetComponent("SaltNut")).ToArray();
+            var nuts = Nuts();
+            Assert.That(nuts.Length, Is.EqualTo(2));
             var fruit = Fruit();
             var pods = Spores();
             Assert.That(pods, Has.Length.EqualTo(5));
@@ -150,6 +156,8 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(Spores().Length, Is.EqualTo(5));
             Assert.That(pods.All(p => p == null || !p.IsSpawned), Is.True);
             Assert.That(Fruit(), Is.Not.SameAs(fruit));
+            Assert.That(Nuts(), Has.Length.EqualTo(2));
+            Assert.That(Nuts().Intersect(nuts), Is.Empty);
             yield return Press(Key.Digit2);
             yield return Press(Key.Enter);
             yield return Wait(() => network.LocalClient.PlayerObject != null);
@@ -235,6 +243,51 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator BaseSandboxHidesActionsAndRejectsGrantsWhilePassiveTraitsWork()
+        {
+            yield return Open("NetworkPlayer");
+            var network = NetworkManager.Singleton;
+            network.GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 0);
+            Click("Create run");
+            yield return Wait(() => network.LocalClient?.PlayerObject != null);
+            var first = network.LocalClient.PlayerObject;
+            var genes = first.GetComponent("NetworkGenes");
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic |
+                                                          System.Reflection.BindingFlags.Instance;
+            var rules = (DiploidGenome)genes.GetType().GetMethod("CreateRules", hidden).Invoke(genes, null);
+            var view = network.GetComponent("NetworkPlayerView");
+            view.GetType().GetField("HasFocus", hidden).SetValue(view, (Func<bool>)(() => Keyboard.current == _keyboard));
+            yield return Press(Key.F1);
+            var help = GameObject.Find("Controls").GetComponentsInChildren<Text>();
+            Assert.That(help.Any(t => t.text.Contains("C / V") || t.text.Contains("Чих") ||
+                t.text.Contains("мутации")), Is.False);
+            Assert.That(help.Any(t => t.text.Contains("F2")));
+            yield return Press(Key.F1);
+            yield return Press(Key.F2);
+            var panel = GameObject.Find("PlayerHUD").GetComponent("CheatPanel");
+            Assert.That(Read<bool>(panel, "IsOpen"));
+            Assert.That(GameObject.Find("Mutation lab"), Is.Null);
+            yield return Press(Key.F2);
+
+            var acts = rules.Loci.Where(l => l.Action != MutationAction.None).ToArray();
+            Assert.That(acts, Has.Length.EqualTo(2));
+            bool Absorb(LocusDefinition fixedTrait, params LocusDefinition[] pool) =>
+                (bool)genes.GetType().GetMethod("TryAbsorb", hidden).Invoke(genes, new object[] {fixedTrait, pool});
+            foreach (var locus in acts)
+            {
+                genes.GetType().GetMethod("TestMutationRpc", hidden).Invoke(genes, new object[] { locus.Action });
+                Assert.That(Absorb(locus), Is.False);
+            }
+            Assert.That(Absorb(null, acts), Is.False);
+            Assert.That(rules.PackCopies(Read<Genotype>(genes, "OwnGenotype")), Is.Zero);
+            var plates = rules.Loci.Single(l => l.Plates > 0);
+            Assert.That(Absorb(null, acts.Append(plates).ToArray()));
+            var traits = rules.Express(Read<Genotype>(genes, "OwnGenotype"));
+            Assert.That(traits.Plates, Is.Positive);
+            Assert.That(traits.Actions, Is.EqualTo(MutationAction.None));
+        }
+
+        [UnityTest, Category("ActiveMutations")]
         public IEnumerator FreshHostGrantsSingleCopiesAndChildCanUseBothAfterHatch()
         {
             yield return Open("NetworkPlayer");

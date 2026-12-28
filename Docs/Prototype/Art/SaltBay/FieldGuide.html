@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Жители Соляной бухты · Полевой атлас</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0b262c;--paper:#f9f2d9;--gold:#ffcc81;--fresh:#8ee9ce;--line:#33545a;--ink:#122c30;--muted:#a9c5c6}
+body{margin:0;background:var(--bg);color:var(--paper);font:500 17px/1.44 'Avenir Next','Trebuchet MS',Arial,sans-serif}
+main{width:min(1510px,94%);margin:0 auto;padding:32px 0 25px}
+header,nav,footer,.species,.paths,.line{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between;margin:0 0 22px;gap:16px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1,h2{font-family:Georgia,'Times New Roman',serif;color:inherit;line-height:1.04}
+h1{font-size:clamp(35px,3.8vw,60px);letter-spacing:-.03em}
+b,strong,button{font-weight:700}
+.k{font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+hgroup .k{color:var(--fresh);margin-bottom:6px}
+button,a{font:inherit;color:inherit;cursor:pointer;line-height:1.25}
+a{color:var(--fresh);text-underline-offset:4px}
+button{border:none;background:none;transition:background .12s;color:inherit}
+button:focus-visible,a:focus-visible{outline:3px solid #e78455;outline-offset:3px}
+nav{flex-wrap:wrap;gap:6px}
+nav button,.paths button{padding:10px 16px;border:1px solid #5b787c;border-radius:22px;font-size:15px;font-weight:700}
+nav button:hover,.species button:hover{background:#22414a}
+nav button[aria-pressed=true]{color:var(--ink);background:var(--fresh);border-color:var(--fresh)}
+.layout{display:grid;grid-template-columns:minmax(0,1.96fr) minmax(365px,1fr);gap:clamp(18px,2vw,34px);align-items:start}
+.scene{position:relative;overflow:hidden;border-radius:16px;background:#082732;isolation:isolate}
+.scene img,.scene iframe{display:block;width:100%;height:auto;border:0}
+.scene img{aspect-ratio:1672/941}.scene iframe{pointer-events:none;aspect-ratio:1600/770}
+[hidden]{display:none!important}
+.pin{position:absolute;transform:translate(-50%,-50%);padding:4px;filter:drop-shadow(0 2px 6px #0005);border-radius:50%}
+.pin span,.species i,#code{display:grid;place-items:center;flex-shrink:0;color:var(--ink);background:var(--gold);font-size:15px;font-weight:800;font-style:normal;border-radius:50%;font-variant-numeric:tabular-nums}
+.pin span{height:clamp(29px,2.4vw,36px);width:clamp(29px,2.4vw,36px);border:2px solid #0e3438}
+.pin[aria-pressed=true] span,.pin:hover span{background:white;box-shadow:0 0 0 4px #ffefbf91}
+.pin.wet span,.species .wet i,#code.wet{background:var(--fresh)}
+.line{justify-content:space-between;color:var(--muted);gap:10px;margin:12px 0 18px;font-size:14px}
+.line button{color:var(--fresh);font-size:14px;text-decoration:underline;text-underline-offset:3px;padding:4px;white-space:nowrap}
+.species{border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);gap:5px 6px;padding-top:14px}
+.species button{display:flex;align-items:center;text-align:left;gap:7px;padding:8px;font-size:clamp(14px,1.06vw,17px);border-radius:9px}
+.species button[aria-pressed=true]{background:#305355;color:#fff4d9;font-weight:700}
+.species i{width:26px;height:26px;font-size:13px}
+article{background:var(--paper);color:var(--ink);padding:clamp(20px,2.3vw,36px);border-radius:16px;font-size:clamp(16px,1.18vw,19px)}
+article .k{color:#35625f;font-size:12px;letter-spacing:1.45px}
+#code{height:32px;width:32px}
+article .line{justify-content:start;margin:0 0 10px}
+h2{font-size:clamp(30px,2.6vw,43px);margin:0 0 12px;letter-spacing:-.03em}
+#note{margin-bottom:20px}
+.paths{flex-wrap:wrap;gap:6px;margin:8px 0 18px}
+.paths button{font-size:15px;padding:9px 13px;border-color:#95a599}
+.paths button:hover{background:#e5e4c9}
+.paths button[aria-pressed=true]{background:#154c48;color:white;border-color:#154c48}
+#reply{padding-top:16px;border-top:1px solid #b2b9a4}
+#partner{margin:14px 0 20px}
+#partner b{display:block;color:#8f4325;margin-bottom:3px;font-size:14px;letter-spacing:.03em}
+#next{padding:7px 0 2px;text-align:left;line-height:1.35;color:#155a53;font-size:16px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+footer{padding-top:18px;margin-top:24px;border-top:1px solid var(--line);justify-content:space-between;font-size:14px;color:var(--muted)}
+footer a{white-space:nowrap}
+@media(max-width:1260px){.species{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:960px){main{width:min(93%,805px);padding-top:20px}.layout{grid-template-columns:1fr;gap:16px}article{grid-row:2}.left{display:contents}.picture{grid-row:1}.species{grid-row:3;grid-template-columns:repeat(3,1fr)}.line{margin:6px 0 0;line-height:1.25}footer{margin-top:15px}header{margin-bottom:14px}}
+@media(max-width:600px){.species{grid-template-columns:repeat(2,1fr)}nav button{font-size:14px;padding:8px 11px}h1{font-size:32px}h2{font-size:29px}article{padding:18px}.paths button{padding:8px 11px;font-size:14px}.line{font-size:13px}.pin{padding:2px}.pin span{width:27px;height:27px;font-size:14px}footer{flex-direction:column;align-items:start}article .k{font-size:11px}.k{font-size:11px}.line button{font-size:13px}.species button{padding:5px}.scene{border-radius:12px}.layout{gap:12px}}
+@media(max-width:390px){.scene:has(iframe:not([hidden])) .pin span{width:22px;height:22px;font-size:13px;border-width:1px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<hgroup><p class="k">Полевой атлас &nbsp; / &nbsp; Эскиз 01</p><h1>Жители Соляной бухты</h1></hgroup>
+<nav aria-label="Выбрать место"><button data-scene="0">У норы</button><button data-scene="1">В зарослях</button><button data-scene="2">На карте</button></nav>
+</header>
+<div class="layout">
+<section class="left" aria-label="Карта и концепты">
+<div class="picture">
+<div class="scene">
+<img src="ShellThief.png" alt="На полке краб уносит скорлупку. Длинноморд распластался в попытке её догнать.">
+<img hidden src="FeatherParade.png" alt="Крепыш с охапкой волокна, за которым выстроились три кулика. Слизень закрывает цветы.">
+<iframe hidden title="Места обитания в Соляной бухте" tabindex="-1" aria-hidden="true" src="index.html?habitats"></iframe>
+<div id="pins"></div>
+</div>
+<div class="line"><p id="caption"></p><button id="show">Скрыть метки</button></div>
+</div>
+<div class="species" aria-label="Все восемь видов"></div>
+</section>
+<article>
+<div class="line"><span id="code"></span><span class="k" id="where"></span></div>
+<h2 id="name"></h2><p id="note"></p>
+<p class="k">Что попробуем?</p>
+<div class="paths" role="group" aria-label="Выбрать действие"></div>
+<div aria-live="polite" aria-atomic="true"><p id="reply"></p><p id="partner"><b>А что делает напарник?</b><span></span></p></div>
+<button id="next"></button>
+</article>
+</div>
+<footer><span>В Unity уже есть орешник, краб и крона. Остальные виды пока в планах. <a href="Beach.mp4">Краб и мутации ↗</a></span><a href="index.html">Маршруты и броски ↗</a></footer>
+</main>
+<script>
+const species = [
+
+{
+ name:"Соляной орешник",short:"Орешник",where:"Берег · в Unity",pos:[22.35,-1.92],pin:[13,16],
+ note:"Созревший орех выкатывается на песок. Подними его на E и съешь на Q. Брось скорлупку на красноватый камень под разрывом.",
+ options:[
+ ["Съесть","В лапах остаётся половинка. Плюх уже сыт, а его друг внизу всё ещё стоит с протянутыми руками.","Может попросить второй орех. Для первой скорлупки уже нашёлся другой желающий."],
+ ["Скатить","Орех набирает скорость под уклон и тормозит на песке. У краба от такого глухого звука даже ус не дёрнется.","Пробует перехватить на ходу. Чих сдвинет свободный орех, если тот застрянет."],
+ ["Бросить","Мощные лапы отправляют находку дальше обычного. Из знакомой точки броска скорлупка перелетит через чашу.","Встаёт за чашей с пустыми лапами и ловит перелёт. В следующей попытке отходит ещё на шаг."]],
+ next:1,link:"Кто там щёлкает у разрыва?"
+},
+{
+ name:"Краб-собиратель",short:"Краб",where:"Нижняя полка · в Unity",pos:[19.24,5.32],pin:[72,63],
+ note:"Гуляет по берегу. Подойди со скорлупкой, и он потянется за ней. Подбеги вплотную, и он попятится. На звон камня спешит даже издалека.",
+ options:[
+ ["Оставить ему","Два щелчка. К месту удара бежит краб, водружает скорлупку на голову и пятится к своей куче. Глаза выглядывают из-под края.","Пока обе клешни заняты, можно забрать другую половинку из кучи."],
+ ["Чихнуть","Краб прикроет глаза и отскочит вбок. Пока он не схватил половинку, порыв может унести и её. Краб сожмёт клешни на пустом месте и подозрительно осмотрит обе.","Перехватывает вещь. После захвата придётся дождаться, пока краб положит её у норы."],
+ ["Подать Хвостом","Краб подпрыгнет от неожиданности. Пружина всё ещё может подбросить свободную скорлупку. Скоро она снова полетит вниз.","Может поймать её или вовремя чихнуть в сторону тропы. За слишком ранний Чих краб получит ещё одну попытку."]],
+ next:4,link:"Унести скорлупку в заросли"
+},
+{
+ name:"Хлопушка",short:"Хлопушка",where:"Берег · отмель у арки",pos:[10,-2],
+ note:"Лист сжимается, как мехи. Перед выдохом трава пригибается в сторону арки. Хлопушка всегда дует туда же.",
+ options:[
+ ["Наступить","Лист набирает воздух. Через мгновение свободные вещи перед трубкой покатятся по песку. Сам Плюх останется на месте.","Может положить орех перед трубкой в самый последний момент."],
+ ["Бросить на лист","Одной половинки хватит, чтобы прижать лист. Порыв погонит предметы, лежащие перед ним, в том числе забытую приманку.","Хотел поймать один орех, а теперь выбирает между двумя летящими вещами."],
+ ["Удержать лист","Прижатый лист ждёт, пока его отпустят. Второго выдоха пока не будет.","Дожидается, когда лист расправится, и добавляет боковой Чих к следующей подаче."]],
+ next:0,link:"Чем зарядить хлопушку?"
+},
+{
+ name:"Крона долголетия",short:"Крона",where:"Дальний уступ · уже в игре",pos:[37.4,0],
+ note:"На стаю одна порция сока. Она даёт Плюху ещё полчаса жизни и не утоляет голод. На том же месте в новом забеге вырастет новый плод.",
+ options:[
+ ["Подняться","Плюх с беговыми плавниками может запрыгнуть на уступ. Остальные доберутся по пологому обходу.","Может принять плод внизу. У гнезда его ждёт личное яйцо, если он приготовил его заранее."],
+ ["Передать","Пока плод цел, можно передумать и отдать его другому Плюху. Стоит заранее договориться, кто будет ловить.","Ловит плод и сам решает, пить ли сок. Краб семенем не интересуется."],
+ ["Выпить","Сок сработает один раз за жизнь. В руках останется семя. Возраст и гены сохраняются.","Получает семя для игры. При первом же промахе можно вспомнить, как подавать с нижней полки."]],
+ next:1,link:"Спуститься на полку"
+},
+{
+ name:"Камышовые фонарики",short:"Фонарики",where:"Заросли · сухая тропа",pos:[10.7,10.45],pin:[39,80],
+ note:"Внизу под высокими листьями совсем другие цветы. От касания они раскрываются и светятся, пока в чашечке выступает сладкая капля.",
+ options:[
+ ["Пробежать","В траве остаётся светящаяся дорожка. Прыжок даст просвет. Ступишь на камни — след прервётся.","Может спрятаться у последней вспышки и дождаться, когда ты вернёшься посмотреть, не идёт ли он за тобой."],
+ ["Пустить орех","Спелый орех катится и будит один бутон за другим. Теперь в зарослях два одинаково убедительных следа.","Решает, по какому следу бежать. Если в конце его ждёт еда, он хотя бы не зря старался."],
+ ["Оставить знак","На маленькой поляне у заводи пробуем более долгий след. У цветов с белым ободком остаётся слабое свечение до конца вылазки.","Может достроить стрелку к тайнику или превратить её в огромную кривую рыбу."]],
+ next:7,link:"Куда пропал конец следа?"
+},
+{
+ name:"Луговая пушица",short:"Пушица",where:"Заросли · восточная кромка",pos:[24.8,10.5],pin:[88,9],
+ note:"Белые метёлки годятся для подстилки. Кулик тянет за стебель, пока тот не выскользнет из клюва. Птица садится на хвост.",
+ options:[
+ ["Собрать","В лапах появляется связка волокна. В траве одновременно поднимаются три белых хохолка.","Видит птиц раньше тебя. Может показать на них или подождать, пока ты сам обернёшься."],
+ ["Унести домой","Кулики идут следом до края зарослей. Дальше им тревожно, и они возвращаются. У гнезда пух можно оставить для подстилки.","Может попросить пас до выхода на камни и повернуть стайку обратно."],
+ ["Положить","Птицы устраиваются на мягком месте. Концы стеблей торчат наружу, связку всё ещё можно забрать.","Если аккуратно подхватит её, вся очередь встанет с очень недовольным видом."]],
+ next:6,link:"Взглянуть на очередь"
+},
+{
+ name:"Хохлатые кулики",short:"Кулики",where:"Заросли · у пушицы",pos:[29.3,10.6],pin:[51,48],
+ note:"Они ищут пух для лежбища и ходят следом за связкой, даже если ты просто хотел спрятаться.",
+ options:[
+ ["Спрятаться","Тебя за камнем совсем не видно. Зато из-за него торчат три белых хохолка. Под ногами птиц вспыхивают цветы.","Может найти тебя, даже если вы оба молчите. Есть смысл отвлечь птиц."],
+ ["Дать пас","Пух перелетает к другу. Передний кулик резко тормозит, задние по очереди утыкаются в него. Вся процессия разворачивается.","Теперь прятаться труднее ему. Если он не поймал связку, все три птицы сядут на место падения."],
+ ["Сдуть пучок","Свободный пучок скользит в сторону. Сами птицы остаются на ногах и семенят за ним, зажигая дорожку.","Обходит стайку по сухим камням и подхватывает пучок до того, как на него усядутся."]],
+ next:4,link:"Проложить ложный след"
+},
+{
+ name:"Пятнистый слизень",short:"Слизень",where:"Заросли · у заводи",pos:[3.8,8.5],pin:[7,69],
+ note:"Любит нектар. Ищет ближайший раскрытый цветок. Выпивает каплю, бутон закрывается, а на спине слизня загорается пятно.",
+ options:[
+ ["Подождать","Усики поворачиваются к ближайшей вспышке. Медленно, цветок за цветком, конец дорожки исчезает.","Уверенно шёл по твоему следу. Теперь смотрит в глаза тому, кто съел улику."],
+ ["Кинуть половинку","Если скорлупка открыла чашечку ближе к слизню, он повернёт туда, закончив пить. Сам он новых цветков не зажигает.","Пока слизень занят, успеет прочитать оставшийся след."],
+ ["Пойти за ним","Закрывшиеся бутоны на короткое время перестают реагировать на прикосновение. Можно пробраться по тёмным пятнам.","Попытается повторить трюк через пару секунд и вдруг обнаружит, что за ним опять светится вся тропа."]],
+ next:5,link:"Найти белые метёлки"
+}
+];
+const $=sel=>document.querySelector(sel);
+const $$=sel=>Array.from(document.querySelectorAll(sel));
+let view=0, selected=1;
+function button(label,fn){
+ const b=document.createElement("button");
+ b.type="button";b.textContent=label;b.onclick=fn;return b;
+}
+function pressed(els,active){
+ els.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===active)));
+}
+function panel(index){
+ const s=species[index];
+ const tag=index>=4?"wet":"dry";
+ $("#code").className=tag;
+ $("#code").textContent=String(index+1);
+ $("#name").textContent=s.name; $("#note").textContent=s.note;
+ $("#where").textContent=s.where;
+ const picker=$(".paths");
+ function action(i){
+  const [,event,friend]=s.options[i];
+  pressed([...picker.children],i);
+  $("#reply").textContent=event;
+  $("#partner span").textContent=friend;
+ }
+ picker.replaceChildren(...s.options.map(([label],i)=>button(label,()=>action(i))));
+ action(0);
+ $("#next").textContent=s.link+" →";$("#next").onclick=()=>openCard(s.next,true);
+}
+function openCard(index,scroll=false,override){
+ const s=species[index];
+ const newView=override??(view===2 ? 2 : (s.pin?Number(index>=4):2));
+ selected=index;
+ view=newView;
+ pressed($$("nav button"),view);
+ pressed($$(".species button"),index);
+ $$(".scene img, .scene iframe").forEach((el,i)=>el.hidden=i!==view);
+ $("#caption").textContent=["Каменистый берег  /  Концепт","Светящиеся заросли  /  Концепт","Вид сверху  /  Примерные места встреч"][view];
+ const pinbox=$("#pins");
+ const hasFocus=pinbox.contains(document.activeElement);
+ pinbox.replaceChildren();
+ species.forEach((p,i)=>{
+  if(view!==2 && (!p.pin || Number(i>=4)!==view))return;
+  const [x,z]=p.pos;
+  const [left,top]=view===2 ? [(324+28*x)/16,(625-28*z-120)/7.7] : p.pin;
+  const b=button("",()=>openCard(i));
+  b.className="pin "+(i>=4?"wet":"dry");
+  b.innerHTML="<span>"+(i+1)+"</span>";
+  b.title=p.name;b.setAttribute("aria-label",p.name);
+  b.setAttribute("aria-pressed",String(index===i));
+  b.style.left=left+"%";b.style.top=top+"%";pinbox.appendChild(b);
+ });
+ panel(index);
+ if(hasFocus)pinbox.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+ if(scroll && matchMedia("(max-width:960px)").matches)$("nav").scrollIntoView({block:"start"});
+}
+function showMarkers(show){
+ $("#pins").hidden=!show;
+ $("#show").textContent=show?"Скрыть метки":"Показать метки";
+ $("#show").setAttribute("aria-expanded",String(show));
+}
+$("#show").onclick=()=>showMarkers($("#pins").hidden);
+$("#show").setAttribute("aria-controls","pins");
+species.forEach((s,i)=>{
+ const b=button(s.short,()=>openCard(i,true));
+ b.title=s.name;b.className=(i>=4?"wet":"dry");
+ const marker=document.createElement("i");marker.textContent=i+1;
+ b.prepend(marker);$(".species").appendChild(b);
+});
+$$("nav button").forEach((b,i)=>b.onclick=()=>{
+ showMarkers(true);
+ const current=species[selected].pin && Number(selected>=4)===i;
+ openCard(i===2 || current?selected:(i?6:1),false,i);
+});
+showMarkers(true);
+openCard(1);
+</script>
+</body>
+</html>

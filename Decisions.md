@@ -106,6 +106,8 @@ Fix the cause in the layer that owns the behavior. When the cause is unclear, re
 
 **When to revisit:** If camera-aim grab feels better after throw / ranged interactions exist, or if the box needs independent per-entity tuning (e.g. reaching tall NPCs vs. small items) beyond player-height + margin.
 
+**2026-12-23 · Ground contact refinement.** A step onto a fallen cone lifted the forward box above its top. Keep the primary facing query. Only after a miss, test the front of the grounded controller footprint for a visible loose prop. This adds a second small overlap on empty scans and keeps the pickup range, throw and buffered catch unchanged. An approaching pass takes priority over this extra target. Revisit if players pick the wrong object from a pile or an incoming prop repeatedly prevents an intentional pickup. [Results](Docs/Prototype/Testing.md#pickup-and-push-camera)
+
 ---
 
 ## ADR-006: Hold — Kinematic + Reparent (not a Joint)
@@ -456,3 +458,211 @@ A local need can bring friends together, but frequent upkeep can interrupt the e
 **Accepted trial, 2026-12-23.** The owner chose Sneeze and Spring Tail as the first active mutations to implement and test together and through inheritance. Each is a separate dominant binary locus on every form. One active copy grants the action. A second improves transmission only. Conception samples the two independently and fixes the result in the private egg with the other traits.
 
 For the trial give one copy on demand through F2 in a fresh run or select the actions in PlyukhDebug. This keeps both actions available for comparing a pair with a single descendant without changing the existing spore pool or granting genes to persistent characters. The spring launches a loose item or helps a teammate who initiates a jump. Test a joint pass, then let players choose their next activity. Revisit acquisition, timing and controls after the [pair trial](Docs/Prototype/ActiveMutations.md). Sail and other actions remain proposals.
+
+## ADR-049 — A snack and a collector
+
+**Accepted trial, 2026-12-23.** The owner asked for the salt nut bushes, food, empty shell and collector crab together. This expands the [original experiment](Docs/Prototype/SaltBayNature.md) through the trip back to the den. The test is whether the group chooses to play with the remains of a meal. One shell can change hands several times. Picking it up before the claws close leaves the crab empty-handed. A slower player can always retrieve it at the den.
+
+The first version uses one host-controlled route on the lower shelf. This keeps the outcome of a contested pickup consistent and limits where players can attract the crab. Hunger stays paused while the map has only one kind of ordinary food. Timing, catch radius, the limit on loose shells and nutrition are provisional. Revisit after observing a pair recover a shell with and without active mutations, before adding upkeep or other species. [Verification](Docs/Prototype/Testing.md#salt-bay-food-and-collector)
+
+## ADR-050 — A free-roaming collector
+
+**Accepted trial, 2026-12-23.** The owner asked for free movement along the shore and reactions to players and their mutations. This replaces the fixed route in [ADR-049](#adr-049--a-snack-and-a-collector). Retain the single physical shell, the window to intercept it, and protection during carriage. Let curiosity draw the collector toward a visible offering. Close feet take priority. A gust can interrupt one approach, after which the crab persists. Its hop leaves the spring available for the group.
+
+The host samples the existing dry lower beach and uses short walks, rest stops and paths around the den. One level surface keeps the behaviour predictable on a small map. Revisit navigation if wildlife needs ramps, moving terrain or other elevations. Distances and reaction timings are trial values. Watch whether two players invent ways to lure or distract the animal, and whether a late collector is still easy to find. [Checks](Docs/Prototype/Testing.md#free-roaming-collector)
+
+## ADR-051 — Cooperative boulder push
+
+**Accepted trial, 2026-12-23.** The owner requested heavy object pushing with several players on one boulder and visible effort. Start with one free boulder by the first nut bush. Reuse normal movement toward the stone with grounded feet and empty hands. A player can join, turn, oppose or leave without negotiating possession. [The physical sandbox study](Docs/Prototype/PhysicalSandbox.md) describes the next experiments.
+
+The playing host combines one contribution per player per physics step. The stone keeps its own mass, rotation, damping and collisions. A partner can press from a different side. Contact ends with movement away, loss of support, interrupted movement, a held prop or despawn. Preserve the existing one-holder carry rule. Body proportions still have equal reach and push force. A spherical collider and procedural palm placement make the result repeatable at the cost of some sliding over the visual facets. Revisit reach, steering and the speed limit after friends try to turn it together and try to hold it back. The target course and shared lifting remain open. [Verification](Docs/Prototype/Testing.md#cooperative-boulder-push)
+
+## ADR-052 — Downhill interception
+
+**[P] Playable trial, 2026-12-23.** The owner suggested rolling impacts, slopes and a body stop. Extend [ADR-051](#adr-051--cooperative-boulder-push) on the first existing climb. A grounded, stationary player facing the incoming boulder with free hands can hold it. Stepping aside releases the path. Forward movement becomes an uphill push. A back or side impact or a player holding something receives one speed-dependent reaction per encounter. Keep the existing edge risk and allow the player to steer. No damage, forced drop, extra button or stun loop.
+
+A controller previously stopped a stone even with its back turned, without a visible response. Detect incoming speed before the physics solver, keep gravity and rolling friction, and remove only the component pressing into the guard. Aim a push along the player's input up to a 40° deviation from the contact normal so joining the same course off-centre does not steer the stone over the edge. A single prepared player can hold continuously, including against a partner. This simplifies the first trial. Revisit if groups can block each other indefinitely or miss the difference between standing ready and walking forward. [Checks](Docs/Prototype/Testing.md#downhill-boulder)
+
+## ADR-053 — Movable cones
+
+**[P] Playable trial, 2026-12-23.** Test the [third sandbox step](Docs/Prototype/PhysicalSandbox.md#три-шишки) on the existing flat beside the first nut bush. Three upright cones let friends choose a target, rearrange it after a roll, or use the same prop for a throw or a gust. Repeated attempts cost no food. Keep the open route and current grab, release and throw inputs. Each cone has one holder. A full outing reset restores the triangle. Replacing a single player leaves it in play.
+
+A plain rigidbody wedged the first cone between the sphere and sand. On contact the host gives a moving boulder a short deflection response on the cone, proportional to approach speed with capped lift. Ground contacts and stationary stones receive no special kick. Ordinary release can stand a cone on flat sand, but does not guarantee placement on a slope. Revisit if friends struggle to reset the layout, cannot steer glancing hits or leave immediately after the first roll. [Checks](Docs/Prototype/Testing.md#movable-cones)
+
+## ADR-054 — Two-level harvest
+
+**[P] Playable trial, 2026-12-23.** The owner requested interactive bushes, impacts and mutation reactions. Extend [ADR-049](#adr-049--a-snack-and-a-collector) at both rosettes. Keep a freely rolling nut for the first taste and reserve a second one on a flexible branch. Either fruit becomes one shell after eating. Reserve room in the existing eight-item limit while fruit grows. Holding, passing or losing a whole nut never grows a replacement.
+
+An entirely automatic crop gives partners little reason to aim or catch. Requiring a hit for every meal can hide the existing crab encounter. A hand shake keeps the upper fruit available to a solo founder. The same branch rewards an aimed throw, a sprint, a rolling boulder or a gust. A spring tail can redirect the loose nut. A fixed sensor and two visual pivots give a readable impact without a networked joint chain. Revisit the crop size and trajectory if players overlook the branch, always shake and catch alone or run out of loose props. [Comparison and field check](Docs/Prototype/SaltBayNature.md#почему-два-плода)
+
+## ADR-055 — Shore vegetation
+
+**[P] Playable trial, 2026-12-23.** The owner requested motion through coastal plants, boulder impacts and mutation reactions. Extend [the orchard trial](#adr-054--two-level-harvest) to the batched fronds, flower stalks and distant crown. Keep the existing edible crop, route clearance, player capsule and boulder path. Reef plates slightly increase visible brush reach and pressure. A directional sneeze or an actual spring launch can signal a disturbance without anyone crossing the patch.
+
+Derive movement from each peer's replicated bodies. The host supplies mutation origins and directions. Leaves recover locally, so interpolation can shift the exact frame of the motion or puff. A late join sees current pressure and wind without replaying old tracks. This avoids separate triggers and network messages per plant. Revisit if tracks become gameplay evidence for AI, if a new mesh changes the separation of buds and stems or if larger biomes make updating combined meshes too expensive. [Rules and observation](Docs/Prototype/SaltBayNature.md#живые-заросли)
+
+**2026-12-24 · Wind implementation.** A breeze alone kept the three CPU mesh batches active during most of the outing. Use a vertex shader for ambient wind, including the depth and shadow passes. Keep contacts, springs, sound and pollen on the CPU. Two extra vertex attributes on the temporary meshes let the shader fade out as a plant bends. CPU queries now see contact bends only. Revisit bandwidth and spatial subdivision if much larger patches make contact uploads or GPU time significant. [Measurements](Docs/Prototype/Testing.md#shore-wind-on-the-gpu)
+
+## ADR-056 — Sand impressions
+
+**[P] Playable trial, 2026-12-24.** Extend [shore vegetation](#adr-055--shore-vegetation) with a short visual history of footsteps, landings and a rolling stone. A player looking back at a fork can follow the other player's toes or see where the stone rolled even after the stems recover. Use the existing sand palette cell on the walkable surface and leave rock bare. Keep movement, friction, damage and crab decisions independent of the marks.
+
+Each peer draws its displayed stride and local stone contacts. Reuse the shore reset message. This keeps step traffic off the network but gives slightly different footprints and timings on each peer. Late arrivals start with a clean beach. Revisit if tracking becomes necessary to solve a task, if a new terrain replaces the fixed palette or if players mistake the groove for a physical rut. [Field check](Docs/Prototype/SaltBayNature.md#следы-на-песке)
+
+## ADR-057 — Arch beach art trial
+
+**[P] Playable trial, 2026-12-24.** Keep the [soft founders](#adr-044--keep-the-current-soft-forms), current grass and folded leaves. Try a more natural trunk, fruit, stone, sand and local light at the arch. Repeating the founder's stripes on the trunk and the rolling stone's bands on fixed rocks made the beach feel like a set of toys. Give each surface its own evidence of growth or wear. The same edible nut travels between locations, so both trees use the new fruit and matching empty husk.
+
+This adds a sand material, one extra ground draw per applicable pass and one local light without a second shadow map. Preserve the [sand classification](#adr-056--sand-impressions) separately in UV2. Revisit after checking a catch with a mutated partner, following tracks near the wet edge and profiling the scene before extending the look beyond the first beach. [Study and comparison](Docs/Prototype/ArtDirection.md#берег-у-арки)
+
+## ADR-058 — Open water and coastal light
+
+**[P] Playable trial, 2026-12-24.** Extend the [beach study](#adr-057--arch-beach-art-trial) to the view from the nest. Repeated pillars closed the skyline behind the founder. Leave a channel of open water and use the offshore rock window as a landmark. Keep the character shapes, playable ground, fall rules and water level. A low sun and blue skylight separate the warm founder from distant cliffs.
+
+The water uses a moving mesh surface, sampled ripple slopes and a static shoreline field. Baking contact distance and projected shadows avoids a second camera. Moving props do not cast into the field. Rebuild it when the coast or sun direction changes. Offshore geometry stays outside the camera physics scene. Revisit after a catch against the glare and GPU profiling on Windows, or before trying dynamic daylight or a generated coast. [Views and checks](Docs/Prototype/ArtDirection.md#море-за-гнездом)
+
+## ADR-059 — Nest and terraces
+
+**[P] Playable trial, 2026-12-24.** Continue the [coastal light trial](#adr-058--open-water-and-coastal-light) inland. Preserve the three intertwined trunks, three hanging seed shapes and the direction of the route markers. Warm wood and a low woven rim identify home. Pale shell fragments mark the leap in each direction. Small flat stones lead out along the lower path.
+
+Keep the 2.6 m gap and the contact planes on Ground. Put the chipped faces and plants on Shingle so that decorative relief cannot catch a foot, block a throw or add a new handhold. This keeps the takeoff straight and the physical silhouette simpler than the rendered one. Retain the camera queries for Arch and Waymarks. Revisit after two players try the shortcut and recovery shelf without coaching, and check cost on the target PC before extending the treatment to larger areas. [Comparison](Docs/Prototype/ArtDirection.md#гнездо-и-уступы)
+
+## ADR-060 — Wildlife and player invention
+
+**Owner clarification, 2026-12-24.** Wildlife belongs in the world. The owner wants players to invent situations together, with the world providing opportunities. This extends [ADR-047](#adr-047--evolutionary-sandbox-and-local-goals). Prefer interactions players can put to different uses over a detailed explanation of the world's history. Mutations need no particular ecological origin.
+
+This leaves room for surprising combinations but gives players less explicit direction. [Observe what friends invent](Docs/Prototype/WorldDirections.md#что-игроки-придумают-сами) once they understand an animal's response. Revisit the cues and opportunities if they watch once and move on. No specific species, setting or change to [R07](Docs/Prototype/SPEC.md#r07--эволюцигены) was selected.
+
+## ADR-061 — Bodun and shore reactions
+
+**Owner selected the animal and physical reactions for a trial, 2026-12-24.** This is the first playable experiment under [ADR-060](#adr-060--wildlife-and-player-invention). Keep the exact cue, timing and contact rules [P]. [Three outcomes](Docs/Prototype/Art/SaltBay/Bodun.mp4)
+
+The host resolves a real landing on an authored surface. An empty shell can interest the collector below or start a single rush above. The upper plate also accepts a cone. Fixing the point at impact gives another player time to move a target or get in the way without being pursued. A direct interception costs no health or grip. The rock and loose props retain their ordinary physics after the first push.
+
+This trades general navigation and solid-body animal collisions for a predictable trial on one flat patch. Keep the two animals' rules separate behind one local dispatcher. Revisit warning length and legibility if an uncoached partner cannot see a way to intervene. Revisit navigation before moving this animal onto slopes or through obstacles.
+
+## ADR-062 — Bodun contact
+
+**Owner requested a physical reaction, 2026-12-24.** Extends [ADR-061](#adr-061--bodun-and-shore-reactions). Replaces the stationary interception in the first experiment. The animal still stops on the first obstacle. Strength, reach and the trait mapping remain [P]. [Five examples](Docs/Prototype/Art/SaltBay/BodunContact.mp4)
+
+Scare each exposed player once per warning. Preserve steering, catches and jumping. Recheck the first contact during the rush. Give a grounded character an outward step on a grazing hit and a small arc on a direct hit with enough run-up. Keep the ordinary controller, gravity and landing instead of handing control over to full ragdoll. Retain the grip, health and lineage. No new item or ability is required.
+
+Use the expressed jump and stagger multipliers. This lets repeated encounters reveal an inherited difference without deriving collision rules from visible proportions. The trade-off is that jumping and receiving a toss now share part of their tuning. Compare the fins and belly after any changes to jumping. Revisit after friends try to intercept on purpose and after moving the pasture close to an edge.
+
+## ADR-063 — Wet clay
+
+**Owner selected a shared slippery surface for a trial, 2026-12-25.** Extends [ADR-062](#adr-062--bodun-contact) and [the sandbox actions](Docs/Prototype/SandboxActions.md). Put one visible strip on flat ground between the arch hazel and the cones. A pair can choose a dry approach or exploit momentum. Keep the nest, the original boulder push and the cone starts on dry ground.
+
+Keep the existing host authority and ground collider. One authored footprint drives the visible banks and all traction samples. Input remains effective. Expressed stability affects grip. A missed charge can overrun its aim, and a light prop can slide ahead of the animal after a hit. Preserve the single strike and stop the coast at obstructions. Never carry a slippery status into the next life or outing.
+
+This trades general material simulation for a bounded flat patch. The free-prop material affects the whole hull while close to the clay, including simultaneous contacts. Revisit per-contact friction if stacked props become central. Revisit the footprint for uneven terrain. Distances and response strengths remain [P] until a group has tried steering and stopping. [Trial and checks](Docs/Prototype/Testing.md#wet-clay)
+
+## ADR-064 — Base sandbox first
+
+**Owner decision, 2026-12-25.** Pause active mutations in ordinary NetworkPlayer outings. This supersedes the default availability of F2 grants in [ADR-048](#adr-048--sneeze-and-spring-tail-trial). The shore needs to support play that people invent, repeat and change together before we invest more time in animal, prop or terrain reactions to special abilities.
+
+Keep the nine spore traits and reproduction. Sneeze and Spring Tail remain in the genome for compatibility and inheritance. They confer no action or visible attachment in the base sandbox, including on an existing descendant. The host rejects grants, acquisition and use. Preserve the standalone lab and explicit [opt-in tests](Docs/Prototype/Testing.md#base-sandbox). Both peers must agree on the rules before joining.
+
+This postpones testing how special abilities change roles. Revisit after observing groups invent and vary an activity on the shore. Compare an ability against that same activity before adding more combinations.
+
+## ADR-065 — West shelf return
+
+**Owner requested a new descent at the gap, 2026-12-25.** Trial under [ADR-064](#adr-064--base-sandbox-first). Let a player who missed the jump or retrieved a prop walk back to the thrower on the west side. Keep the line across the gap, the north exit past the crab and the longer walk to the east. A second slope could turn the jump into a minor shortcut. Revisit the single connection if it funnels everyone past the crab or makes the northern path redundant.
+
+Use the same static mesh for visible ground and foot support. Expose both ends of the slope with low stone edges and a fork in the trail. Keep the existing camera, grab, movement, item ownership and crab rules. The exact profile and the effect on free play are [P]. [Route and sightlines](Docs/Prototype/SandboxWorld.md#первая-проверка-рельефа) · [Verification](Docs/Prototype/Testing.md#west-shelf-return)
+
+## ADR-066 — Reed lanterns
+
+**Owner requested a responsive thicket on the north path, 2026-12-25.** Trial under [ADR-064](#adr-064--base-sandbox-first) and [ADR-065](#adr-065--west-shelf-return). One cue should work for a player and a loose prop so that friends can mislead one another. Keep a dry lane and room to jump. No ability, inventory use or reward is required. The exact length of the trail, density and readability are [P].
+
+The host chooses touched cups from motion near the soil. Broadcast direction and expiry per cup on NetworkForage. Clay, carry, collision and movement keep their existing owners. A visitor can read a recent trail even after the player who made it leaves. An outing reset clears everything. The leaf pose and light are local GPU effects. Only the touched locations, impulse and expiry must agree. World changes stay out of the family profile.
+
+This adds a network behaviour, so the four NetworkPlayer protocol combinations advance from 6–9 to 10–13. Fresh and persistent, base and opt-in sessions remain separate. The bounded strip trades an extra host overlap query for a shared cue with no per-plant physics or ownership. Revisit the 32-cup limit and the 48-collider buffer before adding distant beds or denser piles. [Checks](Docs/Prototype/Testing.md#reed-lanterns)
+
+## ADR-067 — Den cover
+
+**Owner requested hiding places and ambushes near the crab, 2026-12-25.** Trial under [ADR-064](#adr-064--base-sandbox-first). Use the existing fork where the [west descent](#adr-065--west-shelf-return) meets the [lantern trail](#adr-066--reed-lanterns). The cache faces the gap. A passage runs behind it from the fork to the water. A separate slab screens the approach from the reeds. Neither pursuit nor hiding changes the player's state.
+
+Solid cover keeps the entrance legible from the gap and leaves two ways to find someone. Large silhouettes, held props and a third-person view around a corner can give away a hiding place. Revisit the offsets [P] if a player can watch both openings from one spot, the escape is hard to discover or pairs regularly get stuck on the water side. Keep the main north path open with a prop in hand.
+
+Bake the walls, roof and slab on the existing Cave object. The host samples the sand from above the walls, ignoring the separate roof overhead. The crab can enter from the side. Static geometry ships with the prefab, so peers should use the same content. No extra network state or input. [Examples](Docs/Prototype/SaltBayNature.md#засада-у-норы) · [Verification](Docs/Prototype/Testing.md#den-cover)
+
+## ADR-068 — Spring leaves
+
+**Superseded by [ADR-069](#adr-069--shared-crown-leaf).** Retained for the original two-leaf trial.
+
+**Owner requested an elastic plant at the far crown and delegated partner launch behavior, 2026-12-25.** Trial under [ADR-064](#adr-064--base-sandbox-first). One ordinary jump from a leaf reaches the high shelf. Two surfaces on a common root let someone stand where a prop just flew. Keep the uphill walk and the existing fin shortcut.
+
+**Trial [P].** Revise the voluntary jump in [action 12](Docs/Prototype/SandboxActions.md) for a hard impact on the other leaf. A sprint jump or a high landing can launch a stationary partner once. A step is safe. Turning this into a timed two-button action would make it harder to discover by accident. The cost is a short loss of control over takeoff. The launch leaves steering and grip intact. No automatic chain on return. Revisit the threshold or require a voluntary jump if groups use repeated launches to keep someone from leaving.
+
+Two moving kinematic surfaces keep contacts predictable. Only the host applies impulses. The new displacement pair on NetworkForage requires matching builds. [Rules](Docs/Prototype/SaltBayNature.md#парные-листья) · [Verification](Docs/Prototype/Testing.md#spring-leaves)
+
+## ADR-069 — Shared crown leaf
+
+**Owner selected one broad spring leaf, 2026-12-25.** Replaces [ADR-068](#adr-068--spring-leaves). A single bend makes it easier to see why another player and nearby objects rise. Players can still reach the shelf alone or take the path around it.
+
+**Initial trial, superseded by [ADR-070](#adr-070--repeated-leaf-bounces).** The first qualifying landing starts compression. Additional impacts before release can strengthen the pulse without stacking or postponing it. On a hard impact everyone still supported rebounds once, including the jumper. Each keeps steering and any held prop. A player can jump clear or leave the rim. Returning from a rebound cannot arm the next one. Revisit self-launch if it makes an ordinary solo landing frustrating.
+
+The host owns the impulse. One rounded depth replaces the pair in NetworkForage. Protocols 18–21 keep the previous two-surface builds out of these sessions. [Rules](Docs/Prototype/SaltBayNature.md#общий-упругий-лист) · [Checks](Docs/Prototype/Testing.md#shared-crown-leaf)
+
+## ADR-070 — Repeated leaf bounces
+
+**Owner approved repeated returns and per-type tuning, 2026-12-25.** Replaces the one-shot rule in [ADR-069](#adr-069--shared-crown-leaf). The single blade and its clock stay. A qualifying drop on any cycle starts one compression. Check support at release and assign one vertical impulse per occupant. A player can steer clear and a friend can keep bouncing. A boulder can maintain a cycle without help. Loose fruit, shells and cones are passengers.
+
+**Reason.** A repeatable trick lets players improvise and makes the same landing behave consistently. Heights are authored in metres. The active plant can return energy. A series does not conserve mechanical energy and can continue until something leaves. Revisit the values [P] if passengers struggle to exit or one loose boulder blocks the route. The AI routes remain unchanged. [Details](Docs/Prototype/SaltBayNature.md#общий-упругий-лист) · [Checks](Docs/Prototype/Testing.md#repeated-leaf-bounces)
+
+## ADR-071 — Free prop motion
+
+**Presentation experiment, 2026-12-25.** Keep server physics, reach, ownership and impulses unchanged. In NetworkPlayer the host interpolates free rigidbodies for rendering at the cost of one physics step of visual history. Held, growing and claw-carried props suspend that interpolation. Each guest uses NetworkTransform for the same free motion. The cone, nut, seed and boulder send replaceable pose updates over the sequenced unreliable channel. Grip and form changes, teleports and NGO's periodic axis refresh stay reliable. [ADR-025](#adr-025--show-prop-weight-without-delaying-possession) still governs the two hands.
+
+**Reason and trade-off.** A 50 Hz physics pose repeated on a 60 Hz display, while a lost packet could delay a whole series of guest poses. A grip event can now overtake a late flight sample or trail a newer one. Close that visible gap locally during the reach and release. A sufficiently long interruption can still hide part of a flight. Recheck a missed final update, a rotating landing and a catch with a poor Steam connection before extending this policy to other network objects. [Checks](Docs/Prototype/Testing.md#free-prop-motion)
+
+## ADR-072 — Shared log
+
+**Owner reserved full transport for a pair, 2026-12-25. [P] Pivot and tuning remain experimental.** [Rules and reference notes](Docs/Prototype/SharedLog.md) · [Verification](Docs/Prototype/Testing.md#shared-log). One long prop gets a grip at each cut. The first trial let one player drag the log. This gave a partner little to do. In the revised trial a single carrier can pivot the raised end around the opposite cut. Two can lift and translate the log. Either can let go independently. The single-holder rule in R12 still applies to food, seeds, shells and cones.
+
+**Reason.** The previous heavy box in ADR-007 fought the capsule. The new host-owned body keeps a single collider active, with two bounded forces at the ends. With one carrier a bounded horizontal brake resists drift at the other cut. Its vertical motion remains free. With two, axial input is shared and lateral input independent. There is no joint to the controller and no transfer of network authority. Recovering a dropped end, changing places and pivoting should be possible without a menu. Protocols 22–25 separate the new prefab and prompts from older sessions.
+
+**Trade-off.** A stable flat contact surface and controlled character speed compromise round-log rolling and momentum. Keep the end slots specific to this object until a second heavy prop needs them. Revisit after a pair tries an unprompted turn, handoff and second use. No network ragdoll or general heavy-body dragging is introduced.
+
+## ADR-073 — Island and brook
+
+**2026-12-27 · [P] [Return via the right bank](Docs/Prototype/Testing.md#brook-return).** The steep lip made a direct two-player push roll back into the same pocket. Try a graded exit with a shallow sand hollow and rocks on the seaward side. Keep the uphill side walkable so one player can reverse the diversion. This preserves weight and steering, including the risk of missing the hollow. Revisit if the ordinary camera hides the change in foam or players repeatedly lose the stone to the sea.
+
+**The owner chose a multi-level island surrounded by sea on 2026-12-25. [P] The two outlets, speeds and stone pocket are playtest choices.** Keep rocky overlooks and the rescue ledge. Join the clearing to a low walkable shore and the north trail. The ocean continues to mark the edge of play. A shallow brook lets partners use weight, current and bank access to choose where to catch an object. No swimming mode, new action, delivery condition or active mutation is required.
+
+**Reason and trade-off.** A constant cliff rim made the whole map read as a platform. Low approaches put the water within reach while preserving the upper paths and both crossings. A straight push naturally seats the boulder on the right, so the open channel must also favour the right to make that first push matter. The host samples the actual stone, the bed and a velocity field. A partial obstruction changes the distribution of flow continuously. It cannot raise the water, flood a bank or dam the sea. Revisit the shape if players miss the diversion, cannot move the stone back out or find a new route past the original gap. [Rules](Docs/Prototype/SaltBayNature.md#ручей-у-поляны) · [Verification](Docs/Prototype/Testing.md#island-brook)
+
+## ADR-074 — Shoulder ride
+
+**2026-12-27 · Owner choice for the prototype.** Carry a consenting player on the shoulders. The passenger can jump independently using the carrier's velocity. Defer a separate charged launch. Keep the local unconscious-body experiment in ADR-010 and ADR-012 separate. [Rules and alternatives](Docs/Prototype/PartnerCarry.md) · [Test record](Docs/Prototype/Testing.md#shoulder-ride).
+
+**Reason.** Timing a jump while a friend accelerates, slides or leaves the spring gives both people something to decide. Pairing by invitation avoids intercepting a pickup. Neither player can keep the other attached against their will.
+
+**[P] Trial and limits.** One shared support and an independently swept release space give predictable movement with an animated upper body. This costs a separate physical hitbox on the seated player. The lower player keeps their normal jump and 80% target speed. The upper player can steer on leaving. A cap on takeoff speed limits stacking. No object use during the ride. Two pairs may travel independently. NetworkPlayer protocol combinations move from 22–25 to 26–29 because the player prefab gained a replicated behaviour. Revisit the cap, keys and ride duration after observing unprompted route choices and seeing whether both players want to swap.
+
+**2026-12-27 · [P] Island trial supersedes the speed cap above.** Adding two vertical speeds with the 1.55× ceiling gave a 4.21 m rise from sand, enough to skip the approach to the den roof. On ascent add the passenger's ordinary jump height to the remaining rise. On descent keep the signed velocity and one push. The rider keeps horizontal momentum and cannot auto-step up a wall in flight. A flat takeoff now reaches 2.97 m across the ascent. This keeps the isolated rocks reachable and rewards choosing the upper bank for the roof. Timing affects distance more than height. Revisit after observing the lower player's choices at the wide crossing. [Routes and evidence](Docs/Prototype/Testing.md#island-jump-routes).
+
+## ADR-075 — Reed pocket
+
+**2026-12-27 · Owner choice for the prototype.** Try physical breakage at a single catch on the sandbar in the right arm of the island brook. Players can use a body, a free prop or the rolling stone. [GDD](Docs/Prototype/SPEC.md#r14--вылазки-в-два-биома) · [Checks](Docs/Prototype/Testing.md#reed-pocket).
+
+**Reason.** A partner can choose what to leave, when to open the catch and where to intercept the same objects. An empty catch is also breakable. The existing bed, free prop simulation, stone diversion and return paths remain available. Folding two authored bundles limits the cost of loose debris and makes the opening reusable within one run. This trial does not decide the lifetime of other changes to the island.
+
+**[P] Trial.** The host replicates opening and rise times, with a final occupancy check before restoring the blockers. The nominal eight seconds, footprint and impact thresholds are tuning values. Keep changes until safe recovery or the shared restart, including through a character change or departure. NetworkPlayer protocol combinations move from 26–29 to 30–33 to separate builds with the new NetworkForage behaviour. Revisit after observing a pair voluntarily restage the trick, wait for the return or deliberately keep it open.
+
+## ADR-076 — Clearing to brook
+
+**2026-12-27 · Owner request.** Connect the clearing, wet clay and brook as one physical play area. Extend [ADR-063](#adr-063--wet-clay) beyond its flat strip and keep the fork and return in [ADR-073](#adr-073--island-and-brook).
+
+**[P] Trial.** Let the west shoulder rise first, where a nut shaken loose by the stone lands. Keep the centre of the ringing plate clear and leave a dry route on the east. A player can release on the crest, run beside the rolling objects or meet a friend downstream. The same boulder can still divert the brook. No new input or automatic route.
+
+**Reason and cost.** The previous uphill lip stopped all four tested releases. A first pass allowed the stone through but sent falling nuts back. The two ground meshes now share a profile with the traction and visible clay. Editing the grade requires rebaking both surfaces. A miss can still strand a prop. Revisit if pairs cannot see which route a loose prop took or if the dry side becomes the only usable way up. [Checks](Docs/Prototype/Testing.md#clearing-to-brook)
+
+## ADR-077 — Island crossings
+
+**2026-12-27 · Owner request.** Connect the rest of the island through playable routes and physical interactions. Extend [the clearing](#adr-076--clearing-to-brook) while keeping [the west shelf return](#adr-065--west-shelf-return) and the open gap.
+
+**[P] Trial.** Slope the high road down to the east end of the luminous reeds and the far side of the den. Meet the western rim of the spring leaf with a low tongue of sand. Keep the two inlets and the long dry way home. Let players race an ordinary rolling prop, misdirect a friend with a trail of lights or take turns feeding and firing the leaf. The host still resolves each contact.
+
+**Reason and cost.** Two throws across the old banks fell into the water and a third stopped short of the leaf. The new routes exchange some open water for playable slopes. The east walk from the lower shelf is now about twice the length of the west return. There is still no direct climb to the east rim from below. Revisit if players skip the gap every time or miss the route through the reeds from the normal camera. [Map](Docs/Prototype/IslandRoutes.html) · [Checks](Docs/Prototype/Testing.md#island-crossings)

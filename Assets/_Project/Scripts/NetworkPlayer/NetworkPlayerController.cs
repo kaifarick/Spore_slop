@@ -18,11 +18,15 @@ namespace SporeSlop.NetworkPlay
         NetworkPlayerVitals _reserves;
         LedgeRescue _rescue;
         readonly NetworkVariable<Vector3> _lip = new();
+        readonly NetworkVariable<ulong> _pushTarget = new(ulong.MaxValue);
+        readonly NetworkVariable<bool> _bracing = new();
         readonly NetworkVariable<LedgePhase> _ledge = new();
         readonly NetworkVariable<RescueOffer> _offer = new(default, NetworkVariableReadPermission.Owner);
         readonly NetworkVariable<bool> _heavy = new(false, NetworkVariableReadPermission.Owner);
         float _hintCheck;
         NetworkPlayerView _view;
+        SandSurface _sand;
+        LocomotionBalance _balance;
         Vector2 _lastDirection;
         bool _lastSprint;
         LocalMotionPreview _preview;
@@ -38,9 +42,18 @@ namespace SporeSlop.NetworkPlay
             _lastSprint = false;
             _repeatTicks = 0;
             _movement = GetComponent<PlayerMovement>();
+            _sand = NetworkManager.GetComponent<SandSurface>();
+            _balance = GetComponentInChildren<LocomotionBalance>(true);
+            if (_sand && _balance)
+            {
+                _balance.Stepped += _sand.Step;
+                _balance.Landed += _sand.Land;
+            }
             _input = GetComponent<LocalPlayerInput>();
             _grab = GetComponent<PlayerGrab>();
             _route = NetworkManager.GetComponent<ForageRoute>();
+            _movement.Route = _route;
+            if (_route && _route.Brook) _route.Brook.Track(transform);
             _rescue = GetComponent<LedgeRescue>();
             _interaction = GetComponent<PlayerInteraction>();
             _reserves = GetComponent<NetworkPlayerVitals>();
@@ -76,6 +89,14 @@ namespace SporeSlop.NetworkPlay
 
         public override void OnNetworkDespawn()
         {
+            if (_sand && _balance)
+            {
+                _balance.Stepped -= _sand.Step;
+                _balance.Landed -= _sand.Land;
+            }
+            if (_route && _route.Brook) _route.Brook.Forget(transform);
+            _movement.Route = null;
+            _movement.Pushing = _movement.Bracing = null;
             _preview?.Reset();
             if (_preview != null)
                 NetworkManager.NetworkTickSystem.Tick -= RepeatInput;
@@ -97,9 +118,19 @@ namespace SporeSlop.NetworkPlay
 
         void Update()
         {
+            if (IsSpawned && !IsServer)
+            {
+                ulong id = _pushTarget.Value;
+                var stone = _movement.HandContact;
+                if (!stone || stone.NetworkObjectId != id)
+                    stone = id != ulong.MaxValue && NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(id, out var target)
+                        ? target.GetComponent<RollingStone>() : null;
+                _movement.Pushing = _bracing.Value ? null : stone;
+                _movement.Bracing = _bracing.Value ? stone : null;
+            }
             if (_preview == null)
                 return;
-            if (_ledge.Value != LedgePhase.Free)
+            if (_ledge.Value != LedgePhase.Free || _movement.HandContact || _grab.Log || _movement.Ride.Paired)
                 _preview.Reset();
             else
                 _preview.Tick();
@@ -108,6 +139,12 @@ namespace SporeSlop.NetworkPlay
         void LateUpdate()
         {
             _preview?.RestoreGait();
+            if (IsSpawned && IsServer)
+            {
+                var stone = _movement.HandContact;
+                _pushTarget.Value = stone ? stone.NetworkObjectId : ulong.MaxValue;
+                _bracing.Value = _movement.Bracing != null;
+            }
             if (!IsSpawned || !_rescue.isActiveAndEnabled)
                 return;
             if (IsServer)
@@ -145,7 +182,7 @@ namespace SporeSlop.NetworkPlay
         [Rpc(SendTo.NotServer, InvokePermission = RpcInvokePermission.Server)]
         void ImpactRpc(ImpactKind kind, Vector3 direction, float strength)
         {
-            _preview?.Reset();
+            if (kind != ImpactKind.Startle) _preview?.Reset();
             GetComponentInChildren<LocomotionBalance>()?.ReactToImpact(kind, direction, strength);
         }
 
@@ -191,7 +228,7 @@ namespace SporeSlop.NetworkPlay
 
         void RequestMove(Vector2 direction, bool sprint, bool jump)
         {
-            if (_ledge.Value == LedgePhase.Free)
+            if (_ledge.Value == LedgePhase.Free && !_grab.Log && !_movement.Ride.Paired)
                 _preview?.Begin(direction, jump);
             _sent++;
             if (jump)

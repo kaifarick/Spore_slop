@@ -95,7 +95,7 @@ namespace SporeSlop.Player
                 // even with a modified jump height. Walk-offs skip the push and knee lift.
                 float velocity = _movement.VerticalVelocity;
                 _jumping |= velocity > 0f;
-                float launch = _movement.JumpSpeed;
+                float launch = _movement.LaunchSpeed > 0f ? _movement.LaunchSpeed : _movement.JumpSpeed;
                 float phase = Mathf.InverseLerp(launch, -launch, velocity);
                 animator.SetFloat(AirPhaseHash, _jumping ? phase : Mathf.Max(.83f, phase));
             }

@@ -114,7 +114,7 @@ namespace SporeSlop.NetworkPickup
             {
                 _lineage ??= new SporeSlop.UI.LineagePanel(status, profiles.Local);
                 _lineage.Bind(profiles.Local, choosing);
-                _help ??= new ControlsPanel(status.transform.parent);
+                _help ??= new ControlsPanel(status.transform.parent, _session.ActiveMutations, profiles.Persistent);
                 _help.Tick(keys, !network.IsConnectedClient || choosing || _view.CheatsOpen || _lineage.Open);
                 if (!choosing && !_help.Open && !_view.CheatsOpen)
                     _lineage.Tick(addressField.isFocused ? null : keys);

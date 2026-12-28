@@ -165,7 +165,7 @@ namespace SporeSlop.NetworkPlay
 
         bool Present(NetworkGenes actor)
         {
-            return Current(actor) && actor.Alive &&
+            return Current(actor) && actor.Alive && !actor.GetComponent<ShoulderRide>().Paired &&
                    actor.GetComponent<LedgeRescue>().Phase == LedgePhase.Free &&
                    _route.AtNest(actor.transform.position);
         }

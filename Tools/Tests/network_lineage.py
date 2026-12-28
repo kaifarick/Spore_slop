@@ -155,7 +155,7 @@ return grabber.GetType().GetProperty("ThrowSpeed").GetValue(grabber);
     conceive()
     assert still_saved(saved) and len(profile("parent")["active"]["family"]) == 1
     # Advance only this isolated host's guest to just before its own limit.
-    drink = 'gt.GetMethod("DrinkRpc",flags).Invoke(mine,null);return true;'
+    drink = 'gt.GetMethod("ConsumeRpc",flags).Invoke(mine,null);return true;'
     assert call("parent", NEST + """
 var b=gt.GetProperty("Individual",flags).GetValue(Genes(1));
 var end=(double)b.GetType().GetProperty("LifespanSeconds").GetValue(b);

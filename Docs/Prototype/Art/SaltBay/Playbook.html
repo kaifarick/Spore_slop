@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Во что сыграем? · Полевой блокнот Плюхов</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#193f3c;--deep:#133633;--fine:#c6cfc3;--dim:#50665e;--ochre:#974617;--sand:#f5f2e7;--light:#fffdf6}
+body{margin:0;color:var(--ink);background:var(--sand);font:16px/1.5 system-ui,-apple-system,sans-serif}
+main{width:min(1190px,93%);margin:0 auto 38px}
+p,h1,h2,h3,figure{margin:0}
+header,footer,.row,.switches,.group,.nav,.tag,.stamp{display:flex;align-items:center}
+header,footer,.row,.switches{justify-content:space-between}
+header{padding:21px 0 15px;gap:14px}
+h1,h2{font-family:Georgia,serif;letter-spacing:-.03em;font-weight:normal;line-height:1.13}
+h1{font-size:clamp(35px,4vw,53px)}h2{font-size:clamp(30px,3vw,41px);margin:6px 0 12px}
+.stamp,.label,.tag,.index{font-size:12px;line-height:1.35;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.stamp{gap:9px;color:var(--ochre);margin-bottom:5px}
+.stamp svg{width:26px;height:24px}
+.top{max-width:375px;color:var(--dim);font-size:14px}
+.switches{flex-wrap:wrap;gap:14px;border-block:1px solid var(--fine);padding:12px 0}
+.group{gap:5px;flex-wrap:wrap}
+button,select{font:inherit;color:inherit;cursor:pointer;background:transparent;border:none}
+button{border-radius:8px;padding:8px 13px;font-size:14px;font-weight:600}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #b46226;outline-offset:3px}
+button:hover{background:#e5e6da}
+button[aria-pressed=true]{color:var(--light);background:var(--ink)}
+#party button{min-width:40px;border:1px solid var(--fine)}
+.label{color:var(--dim);margin-right:8px}
+.grid{display:grid;grid-template-columns: minmax(255px,29fr) minmax(0,71fr);gap:clamp(18px,3vw,44px);margin-top:22px;align-items:start}
+.index{color:var(--dim);padding:4px 11px 12px}
+#list{display:grid;gap:0}
+#list button{display:flex;width:100%;text-align:left;gap:11px;align-items:baseline;padding:9px 10px;font-size:14px;font-weight:500;line-height:1.25}
+#list button span{font:12px ui-monospace,monospace;color:var(--dim)}
+#list button[aria-current=true]{background:#dae4d8;color:var(--deep);font-weight:700}
+#list button[aria-current=true] span{color:var(--ink)}
+#list b{margin-left:auto;color:var(--ochre);font-size:11px;white-space:nowrap;letter-spacing:.05em}
+#list button+button{border-top:1px solid #24494112}
+article{min-width:0}
+figure{background:var(--deep);border-radius:16px;overflow:hidden}
+img{display:block;width:100%;aspect-ratio:2.9;object-fit:cover;object-position:50% 49%}
+figcaption{color:var(--light);font-size:12px;padding:7px 16px;line-height:1.45}
+.row{margin-top:14px;gap:10px}
+.tag{color:var(--ochre)}
+.nav{gap:6px;white-space:nowrap}
+.nav button{padding:6px 11px;border:1px solid var(--fine);line-height:1;font-size:20px;border-radius:20px}
+.nav span{font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;min-width:50px;text-align:center}
+.rules{font-size:14px;font-weight:600;color:var(--dim);margin:0 0 14px}
+#more{margin-top:9px}
+.footnotes{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:18px;border-top:1px solid var(--fine);padding-top:15px}
+.footnotes div{font-size:15px}
+.footnotes div:last-child{padding-left:20px;border-left:1px solid var(--fine)}
+h3{font-size:14px;margin-bottom:4px;color:var(--ochre)}
+footer{border-top:1px solid var(--fine);color:var(--dim);font-size:13px;gap:20px;padding:16px 0;margin-top:24px}
+a{color:var(--ink);text-underline-offset:3px}
+#mobile{display:none}
+@media(max-width:850px){
+main{width:min(94%,710px)}
+header{display:grid;gap:10px}
+.top{max-width:100%}
+.grid{display:block;margin-top:16px}
+.index,#list{display:none}
+#mobile{display:flex;align-items:center;margin-bottom:14px}
+#pick{flex:1;min-width:0;border-bottom:1px solid var(--fine);padding:8px 0;font-weight:600}
+img{aspect-ratio:2.35}
+.switches{gap:9px}
+}
+@media(max-width:520px){
+header{padding-top:15px}
+.group{gap:3px}button{padding:9px 8px}#scope button{font-size:13px}
+.footnotes{grid-template-columns:1fr;gap:14px}
+.footnotes div:last-child{padding:0;border:none}
+footer{display:grid;gap:9px}
+.tag{letter-spacing:.04em}
+img{aspect-ratio:2.05}
+main{width:91%}
+.nav button{padding:10px 11px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <div class="stamp"><svg aria-hidden="true" viewBox="0 0 40 36" fill="currentColor"><ellipse cx="9" cy="12" rx="4" ry="7" transform="rotate(-27 9 12)"/><ellipse cx="20" cy="7" rx="4" ry="7"/><ellipse cx="31" cy="12" rx="4" ry="7" transform="rotate(27 31 12)"/><path d="M7 29Q20 4 33 29Q36 38 20 33Q4 38 7 29"/></svg> Плюхи &nbsp; / &nbsp; Полевой блокнот</div>
+    <h1>Во что сыграем?</h1>
+  </div>
+  <p class="top">18 затей для компании. На свободном плейтесте сначала дайте друзьям придумать свои правила. Эти примеры пригодятся при разборе.</p>
+</header>
+<section class="switches" aria-label="Подбор ситуации">
+  <div class="group" id="scope" role="group" aria-label="Готовность механик">
+    <button data-filter="-1">Все</button><button data-filter="0">В игре</button><button data-filter="1">Через F2</button><button data-filter="2">Идеи [P]</button>
+  </div>
+  <div class="group" id="party" role="group" aria-label="Состав компании">
+    <span class="label">Игроков</span>
+    <button data-party="2">2</button><button data-party="3">3</button><button data-party="4">4</button>
+  </div>
+</section>
+<div class="grid">
+  <aside>
+    <div class="index" id="total"></div>
+    <nav id="list" aria-label="Список затей"></nav>
+    <label id="mobile"><span class="label">Затея</span><select id="pick"></select></label>
+  </aside>
+  <article>
+    <figure><img id="shot" alt=""><figcaption id="caption"></figcaption></figure>
+    <div class="row"><span class="tag" id="stage"></span>
+      <div class="nav"><button id="prev" aria-label="Предыдущая затея">←</button><span id="pos"></span><button id="next" aria-label="Следующая затея">→</button></div>
+    </div>
+    <section aria-live="polite" aria-atomic="true">
+      <h2 id="name"></h2>
+      <p class="rules" id="rules"></p>
+      <p id="start"></p><p id="more"></p>
+      <div class="footnotes">
+        <div><h3>Как вмешается мутация</h3><p id="gene"></p></div>
+        <div><h3>За чем понаблюдать</h3><p id="observe"></p></div>
+      </div>
+    </section>
+  </article>
+</div>
+<footer><span>«В игре» означает, что основные действия доступны в NetworkPlayer. Самостоятельные затеи ещё предстоит проверить с людьми.</span><a href="../../SandboxActions.md">Исследование</a></footer>
+</main>
+<script>
+const entries = [
+  ["gate","Ворота сбежали",0,"ConeGate.jpg","Шишки · Валун","Прокатите валун между двумя шишками. На обратном пути один Плюх поднимает стойку и уходит с ней. Попробуйте забить в движущиеся ворота.","Третий переставляет вторую шишку. Договоритесь, считается ли гол, если одна стойка всё время была в лапах.","Два Плюха меняют курс валуна, ещё двое несут по стойке. В следующий раз поменяйтесь местами.","Чих сдувает свободную стойку, пока камень продолжает катиться. Шишка в лапах от Чиха защищена.","Кто предложил переносить ворота после первого гола?"],
+  ["keeper","А я за краба",0,"Collector.jpg","Скорлупка · Стук · Краб","Один роняет скорлупку на рыжий камень и болеет за краба. Второй пытается поднять половинку до смыкания клешней. После успешного рейса заберите её у норы.","Третий уводит перехватчика ложным замахом второй половинкой. Краб в это время уже идёт к первой.","Двое на верхней полке решают, когда бросить. Внизу один за краба, другой за перехват. Смените стороны после первой удачи.","Чих может один раз прервать подход краба. Дальше он настойчивее, а из клешней половинку уже не выбить.","Захотел ли кто-то помочь крабу, хотя за это ничего не дают?"],
+  ["fruit","Самый нелепый урожай",0,"CoveCatch.jpg","Орешник · Шишка · Ловля","Сбейте верхний орех любым способом. Следующий попробуйте достать, не повторяя предыдущий приём. Напарник ловит и изображает строгого судью.","Третий пытается стряхнуть орех раньше броска разбегом. Судья теперь должен разобраться, кто виноват.","Одна пара подкатывает валун, вторая готовит бросок. Побеждает тот, чей соперник поймал упавший орех.","Мощные лапы меняют время полёта. Чих позволяет встряхнуть ветку, оставив обе руки свободными.","Остался ли кто-то у куста после еды ради ещё одной попытки?"],
+  ["brake","Почти у черты",0,"Downhill.jpg","Склон · Валун · Упор","Положите шишку сбоку от спуска. Один выпускает валун, другой встречает его лицом, остановившись с пустыми лапами. Попробуйте замереть рядом с шишкой.","Третий переносит отметку, пока камень ещё наверху. Тормозящий сам решает, когда отойти.","Двое толкают камень обратно наверх, двое встают ниже на разных отметках. Верхний пропускает валун или принимает его.","Беговые плавники помогают занять место. Чтобы упереться, всё равно нужно остановиться.","Пытаются ли игроки выбрать точку сами? У нижнего Плюха есть выход в сторону?"],
+  ["trail","Дело об исчезнувших лапах",0,"MeadowWalk.jpg","Песок · Следы · Трава","Один отворачивается на три секунды. Второй оставляет следы на песке, прыгает на камень и петляет обратно. Найдите место отрыва до исчезновения следов.","Третий пробегает поперёк настоящего следа. Теперь сыщик должен показать две разные дорожки.","Один ведёт след, другой прокатывает через него валун. Два сыщика по очереди показывают, где разошлись лапы и колея.","Друг с Чихом может пошевелить траву на расстоянии. Посмотрите, кто примет движение листьев за след беглеца.","Хватает ли времени заметить развилку? Следы локальны и исчезают примерно за восемь секунд."],
+  ["lineup","Все как дед",0,"ClifftopEggs.jpg","Внешность · Походка · Родословная","Один проходит перед гнездом смешной походкой с резкими остановками. Другой пытается повторить маршрут так, чтобы было видно разницу в движениях.","Третий выбирает, кто похож на него больше. Если в компании есть потомок, попробуйте узнать родителя по одной детали.","Две пары готовят одинаковый выход разными телами. В конце всем нужно одновременно развернуться к зрителю, которого нет.","Большая голова и длина лап меняют силуэт и анимацию. Для невозмутимого Крепыша и длинноногого потомка один жест выглядит по-разному.","Начали ли друзья изображать характер своей особи? Для этой затеи никому не нужно перерождаться."],
+  ["far","Да я и отсюда попаду",0,"ClifftopGorge.png","Бросок · Полки · Перехват","Один бросает лёгкую вещь с верхней полки, второй показывает место приёма перемещением. После удачи ловец сам выбирает следующую дистанцию.","Третий занимает нижний путь. После промаха может добежать до вещи раньше первоначального ловца и начать новую игру снизу.","Два отправителя и два ловца меняют адресата на последнем шаге. Договоритесь, что делать, если обе вещи достанутся одной паре.","У Плюха с тяжёлым брюхом хуже прыжок. Приятель может поменять берег или приблизить точку приёма. Штраф сохраняется.","Группа продолжает с места промаха или тратит время на полное восстановление исходной позиции?"],
+  ["sneak","Не спугни",0,"CrabHop.jpg","Краб · Шаги · Скорлупка","Спокойно покажите свободно гуляющему крабу скорлупку. Устройте конкурс, кто подойдёт ближе и первым заставит его развернуться к себе, не напугав.","Третий внезапно вбегает между вами. Все делают вид, что понятия не имеют, почему краб удрал.","Двое с разных сторон пытаются привлечь внимание, остальные по очереди крадутся следом. Уступите зверю дорогу для отхода.","Раскрывшийся рядом Хвост может заставить краба подпрыгнуть. Пружина при этом остаётся готовой к подаче.","Понятно ли по глазам и клешням, чем зверь занят? Вещь в руках он не крадёт."],
+  ["bounce","Сначала шишка, потом я",1,"ClifftopRun.png","Хвост · Добровольный прыжок","Первый открывает Хвост на земле, второй опускает на него шишку. При следующем раскрытии второй сам прыгает в зоне пружины. Сравните, кто эффектнее приземлился.","Третий ставит шишку рядом с предполагаемым местом посадки. Попробуйте попасть в тень от неё.","Две пары выбирают разные направления и пытаются одновременно поменяться местами в полёте. Держитесь подальше от пропасти.","С плавниками точку посадки придётся пересмотреть. Хвост помогает партнёру, его владелец сам себя не подбрасывает.","Увидев запуск предмета, захотел ли человек попробовать на себе?"],
+  ["family","Семейная подача",1,"ClifftopPlay.png","Чих · Хвост · Наследование","Один подбрасывает шишку Хвостом, второй меняет её полёт Чихом. Выберите приземление и поменяйте только место подачи.","Третий решает, поймать подачу в лапы или позволить ей попасть в шишки. Подавшие узнают его решение в последний момент.","Двое подают, двое ставят кегли. До полёта решите, кому засчитают очко за случайный рикошет.","Если потомок добровольно сменившегося игрока получил оба признака, он может подать сам. Если один потерян, найдите ему замену в паре. Для пробы без наследования есть F2.","Осталась ли у партнёра интересная роль, когда родственник умеет и то и другое?"],
+  ["charge","Кажется, он за нас",0,"Bodun.jpg","Бодун · Звонкая плита · Валун","Первый ударяет шишкой по плите за орешником. Бодун скребёт землю. Пока он целится, второй подкатывает валун между зверем и кустом. Вместо ореха с места срывается целый камень.","Третий ставит кеглю там, куда, по его мнению, уйдёт камень. После удара он выбирает, спасать ли её.","Одна пара добивается урожая. Другая хочет, чтобы зверь забил камень в ворота. У обеих один и тот же стартовый сигнал.","Чихом можно увести лёгкую мишень. Бодун завершает один рывок по выбранной линии и не преследует бросавшего.","Успел ли второй придумать, как вмешаться? Можно ли спокойно продолжить игру в стороне?"],
+  ["sticky","Липкий финиш",2,"ConeGate.jpg","Глина · Тормозящая мякоть · Шишки","Один пускает шишку по скользкому желобу. Второй заранее кладёт на путь липкую мякоть. Задача — остановиться как можно ближе к кромке, не свалившись вниз.","Третий запускает свою шишку следом и пытается вытолкнуть лидера за черту.","Пары по очереди ставят по одной ловушке на трассу соперника. На втором заезде поменяйтесь участками, сохранив ловушки.","Мощные лапы делают стартовый бросок резче. Чих может вернуть остановившуюся вещь в игру после высыхания мякоти.","Наблюдают ли игроки за поведением поверхности и переставляют ли тормоз?"],
+  ["hat","У кого шляпа убежала?",2,"Collector.jpg","Скорлупка на голове · Жилец","Разложите половинки после еды. Пока один примеряет шляпу, под свободной прячется зверёк и уходит. Теперь попробуйте пройти рядом с ним той же походкой.","Третий показывает, какая из оставшихся шляп уйдёт следующей. Соседа выдаёт дрожание домика.","Один устраивает показ, двое повторяют движения, четвёртый пытается уговорить зверька присоединиться, раскладывая новые домики.","С большой головой нелепее выглядит даже обычная половинка. Размер меняется визуально. Занятую или надетую вещь зверёк не трогает.","Оказалось ли интересным просто наблюдать и подражать? Нужна ли вообще польза от шляпы?"],
+  ["pollen","Это точно был не я",2,"MeadowWalk.jpg","Пыльца · Узор на лапах · Следы","Один отворачивается, второй проводит через цветы шишку и оставляет след от неё у ног сыщика. Сможет ли тот отличить отпечатки предмета от лап?","Третий пробегает по собственной дорожке и уходит через воду, смывая цвет. Получаются два подозреваемых и ни одного свидетеля.","Два сыщика отдельно восстанавливают картину. Остальные показывают свою версию пантомимой прямо на месте преступления.","Чих шевелит цветы, но не рисует отпечаток лапы на расстоянии. Это даёт внимательному игроку способ заметить обман.","Называют ли друзья видимую улику, прежде чем показать на виновного?"],
+  ["wind","Сквозняк по заказу",2,"Downhill.jpg","Ветер · Валун · Скорлупа","Один запускает половинку через боковой ветер. Второй прикрывает её валуном. Стоит перекатить камень чуть дальше, и вещь сносит в сторону.","Третий встаёт там, куда её обычно уносит. Теперь всем выгодно вовремя открыть поток.","Пары по очереди ведут одну скорлупку мимо двух просветов. Одна управляет укрытием, вторая выбирает момент старта и ловит.","Два Плюха с Чихом могут попробовать парировать порыв. Положение камня всё равно регулируют лапами.","Можно ли понять направление потока по траве до первого броска?"],
+  ["echo","Кто стучит в ответ",2,"ClifftopGorge.png","Пересмешник · Эхо · Укрытия","Первый стучит по плите за камнем. Птица через паузу повторяет звук из другого куста. Второй ищет настоящего Плюха, пока тот пытается спрятаться.","Третий нарочно шевелит другую ветку. Договоритесь, считается ли подсказкой внезапно вылезшая из травы голова.","Одна пара пытается собраться по условному сигналу. Вторая использует птичье эхо, чтобы пригласить их совсем в другое место.","Выдох сдвигает траву, но не вызывает дополнительного эха. Птица повторяет только игровой стук.","Поменял ли кто-то направление из-за ответа? Если все слушают один раз, птицу пока отложить."],
+  ["float","Регата без капитана",2,"ClifftopWide.png","Ручей · Пробка · Два рукава","Один запускает две половинки в ручей. Второй сдвигает преграду в развилке. Получится ли отправить две лодки в разные стороны одним движением?","Третий у выхода готовится победно забрать лидера. Сначала договоритесь, какая половинка чья.","Две пары стоят у разных рукавов. Попробуйте поменять лодки местами, ни разу не взяв их в руки после старта.","С предложенным Вдохом можно подтянуть лодку с берега. Если обе рядом, к носу приплывает и соперник.","Захотел ли кто-то перейти к развилке вместо погони за победителем?"],
+  ["rebound","Упругий свидетель",2,"Cones.jpg","Пухляк · Рикошет · Мишень","Один катит плод мимо греющегося зверька. Другой подбегает, Пухляк раздувается, и плод отскакивает обратно к отправителю. Попробуйте послать его за угол.","Третий выбирает место ловли до старта. Получится ли у остальных вычислить нужный момент испуга?","Одна пара старается сделать пас в одно касание. Вторая решает, когда пригодится отбойник. Потом все пробуют повторить без зверя.","Чих после отскока даёт второй шанс изменить маршрут. В неподходящий момент он возвращает плод прямо в Пухляка.","Нужен ли здесь самостоятельный зверь или достаточно пружинящего листа?"]
+]
+const get = id=> document.getElementById(id)
+const states = ["В игре","Через F2","Идея [P]"]
+const captions = ["Кадр из прототипа. Дополнительный вариант с Чихом или Хвостом можно включить через F2.","Кадр из прототипа. Для пробы выдайте Чих или Хвост через F2 в новом забеге.","Кадр знакомого места в Unity. Предложенной механики в игре пока нет."]
+const alt = {
+  "Bodun.jpg":"Бодун смотрит на место стука и скребёт песок перед рывком","ConeGate.jpg":"Валун в воротах из двух шишек","Collector.jpg":"Краб со скорлупкой","CoveCatch.jpg":"Плюхи под орешником","Downhill.jpg":"Плюх упирается в валун","MeadowWalk.jpg":"Плюх у травы на берегу","ClifftopEggs.jpg":"Гнездо с яйцами","ClifftopGorge.png":"Вид на разрыв между площадками","CrabHop.jpg":"Краб у хвоста Плюха","ClifftopRun.png":"Тропа от гнезда","ClifftopPlay.png":"Шишки и валун на поляне","ClifftopWide.png":"Берег под аркой","Cones.jpg":"Плюхи у валуна и шишек"
+}
+const controls = sel => [...document.querySelectorAll(sel)]
+const scopes=controls("[data-filter]"), parties=controls("[data-party]")
+let group=2, subset=-1, shown=entries, chosen=entries.find(x=>x[0]===location.hash.slice(1))||entries[0]
+function populate(){
+  shown=entries.filter(e=>subset<0||e[2]===subset)
+  if(!shown.includes(chosen))chosen=shown[0]
+  scopes.forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.filter)===subset)))
+  get("total").textContent="Затеи  /  "+shown.length+" из "+entries.length
+  get("list").replaceChildren()
+  get("pick").replaceChildren()
+  shown.forEach(e=>{
+    const num=String(entries.indexOf(e)+1).padStart(2,'0')
+    const b=document.createElement("button"), n=document.createElement("span")
+    n.textContent=num
+    b.append(n,document.createTextNode(e[1]))
+    if(e[2]!==0){
+      const k=document.createElement("b")
+      k.textContent=e[2]===2?"[P]":"F2"
+      b.append(k)
+    }
+    b.onclick=()=>{chosen=e;draw()}
+    get("list").append(b)
+    get("pick").add(new Option(num+" · "+e[1],e[0]))
+  })
+  draw()
+}
+function draw(){
+  const [id,title,stage,file,tags,first,third,fourth,gene,observe]=chosen
+  const i=shown.indexOf(chosen)
+  parties.forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.party)===group)))
+  controls("#list button").forEach((b,j)=>b.setAttribute("aria-current",String(i===j)))
+  get("pick").value=id
+  if(get("shot").getAttribute("src")!==file)get("shot").src=file
+  get("shot").alt=alt[file]
+  get("caption").textContent=captions[stage]
+  get("stage").textContent=states[stage]+"  /  "+["Вдвоём","Втроём","Вчетвером"][group-2]
+  get("pos").textContent=(i+1)+" / "+shown.length
+  get("name").textContent=title
+  get("rules").textContent=tags
+  get("start").textContent=first
+  get("more").hidden=group===2
+  get("more").textContent=group===3?third:group===4?fourth:""
+  get("gene").textContent=gene
+  get("observe").textContent=observe
+  if (location.hash.slice(1)!==id)history.replaceState(null,"","#"+id)
+}
+function step(n){chosen=shown[(shown.indexOf(chosen)+shown.length+n)%shown.length];draw()}
+get("prev").onclick=()=>step(-1)
+get("next").onclick=()=>step(1)
+get("pick").onchange=ev=>{chosen=shown.find(e=>e[0]===ev.target.value)||shown[0];draw()}
+scopes.forEach(b=>b.onclick=()=>{subset=Number(b.dataset.filter);populate()})
+parties.forEach(b=>b.onclick=()=>{group=Number(b.dataset.party);draw()})
+window.addEventListener("hashchange",()=>{
+  const entry=entries.find(e=>e[0]===location.hash.slice(1))
+  if(entry){chosen=entry;if(!shown.includes(chosen))subset=-1;populate()}
+})
+populate()
+</script>
+</body>
+</html>

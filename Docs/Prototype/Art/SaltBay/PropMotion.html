@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Полёт шишки · Соляная бухта</title>
+<style>
+*{box-sizing:border-box}
+body{background:#10282b;color:#fff4db;font:16px/1.5 system-ui,sans-serif;max-width:920px;margin:auto;padding:clamp(16px,4vw,36px)}
+h1{font-size:clamp(32px,5vw,47px);letter-spacing:-.04em;margin:4px 0}
+p,footer{margin:0;color:#c0d8cf}
+small{font-size:12px;letter-spacing:.14em;color:#9bd1be;font-weight:650}
+nav,.row,header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+nav{margin:22px 0 15px;justify-content:flex-start}
+button{color:#e3efd9;background:#224548;border:0;border-radius:20px;padding:8px 16px;cursor:pointer;font:inherit;font-weight:600}
+button[aria-pressed=true],#run{color:#10282b;background:#ffca81}
+button:focus-visible,input:focus-visible{outline:2px solid white;outline-offset:3px}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:17px 0}
+article{background:#19383b;border-radius:18px;padding:clamp(9px,2vw,20px);color:#bfced0}
+article:nth-child(2){color:#ffc278}
+svg{display:block;width:100%;margin:12px 0;overflow:visible}
+path{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}
+.grid{stroke:#3b5f60;stroke-width:1}
+.past{fill:currentColor}
+.marker{stroke:#fff1cf;stroke-width:1.5;fill:currentColor}
+h2{font-size:19px;margin:0}
+output,b{font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+article p{font-size:14px}
+input{display:block;cursor:pointer;accent-color:#ffc278;flex:1;min-width:80px}
+footer{font-size:14px;margin-top:24px;padding-top:16px;border-top:1px solid #33565a}
+#prev,#next{padding:7px 12px}
+#step{min-width:75px;text-align:right}
+@media(max-width:500px){body{font-size:14px}button{padding:7px 10px}main{gap:7px}article p{font-size:12px}output,b{font-size:15px}#step{min-width:56px}}
+</style>
+<small>СОЛЯНАЯ БУХТА · КООПЕРАТИВ ВЧЕТВЕРОМ</small>
+<h1>Полёт шишки</h1>
+<p>Покадровое сравнение двух забегов в Unity. Яркая точка показывает центр видимой модели, число сверху — её перемещение за кадр.</p>
+<nav><button aria-pressed="true" id="rise">Подброс на листе</button><button aria-pressed="false" id="catch">Обратный пас</button></nav>
+<p id="info"></p>
+<main>
+<article><header><h2>До</h2><output></output></header><svg viewBox="0 0 320 234" aria-hidden="true"></svg><p></p></article>
+<article><header><h2>После</h2><output></output></header><svg viewBox="0 0 320 234" aria-hidden="true"></svg><p></p></article>
+</main>
+<div class="row"><button id="run">Пуск</button><button id="prev" aria-label="Предыдущий кадр">←</button><input id="pos" type="range" min="0" max="35" value="4" aria-label="Кадр"><button id="next" aria-label="Следующий кадр">→</button><b id="step"></b></div>
+<footer>Каждая панель показывает 36 последовательных кадров при целевых 60 кадрах/с. Воспроизведение замедлено до 10 кадров/с без промежуточных позиций. График внизу показывает перемещение за кадр в одном масштабе для обеих панелей. Положение измерено после рендера в NetworkPlayer. Два запуска на одном Mac с добавленными 140 мс туда и обратно, разбросом ±10 мс и вероятностью потери пакета 2%. Это схема по измерениям из игры.</footer>
+<script>
+const traces=[[[[1292.37],[1457.4],[1617.7],[1773.3],[1773.3],[1924.21],[2070.47],[2212.09],[2349.09],[2481.51],[2481.51],[2609.36],[2732.67],[2851.45],[2965.74],[3075.56],[3075.56],[3180.91],[3281.84],[3378.36],[3470.49],[3558.26],[3558.26],[3641.68],[3720.78],[3795.59],[3866.11],[3932.38],[3932.38],[3994.41],[4052.22],[4105.85],[4155.3],[4200.6],[4200.6],[4241.76]],[[1300.59],[1438.12],[1572.26],[1703.25],[1831.35],[1956.1],[2077.75],[2195.76],[2310.71],[2422.33],[2531.11],[2636.65],[2739.16],[2838.14],[2933.89],[3026.65],[3116.57],[3203.39],[3287.41],[3367.84],[3445.09],[3519.44],[3590.88],[3659.43],[3725.1],[3787.43],[3846.79],[3903.18],[3956.74],[4007.48],[4055.42],[4100.09],[4141.87],[4180.87],[4216.97],[4250.37]]],[[[4745.9,1379.8],[4683.78,1372.5],[4632.01,1366.4],[4558.17,1351.6],[4496.64,1339.4],[4445.36,1329.1],[4402.63,1320.6],[4367.02,1313.5],[4337.35,1307.5],[4312.62,1302.6],[4292.02,1298.5],[4274.84,1295.1],[4260.53,1292.2],[4248.61,1289.8],[4238.67,1287.8],[4230.39,1286.2],[4045.38,1175.0],[3891.44,1082.5],[3748.8,992.4],[3629.94,917.3],[3530.88,854.8],[2949.98,460.2],[2949.98,460.2],[2949.98,460.2],[2949.98,460.2],[2949.98,460.2],[2949.98,460.2],[2949.98,460.2],[2949.98,460.2],[2949.98,460.2],[2948.23,469.8],[2943.66,497.1],[2937.53,540.2],[2931.04,597.3],[2924.98,665.8],[2919.15,742.1]],[[4029.69,1179.4],[3936.47,1132.4],[3858.77,1093.2],[3794.04,1060.6],[3725.45,1022.7],[3668.29,991.2],[3591.63,941.8],[3527.72,900.6],[3445.7,840.8],[3363.08,777.4],[3294.23,724.5],[3236.86,680.4],[3167.38,797.0],[3109.48,894.2],[3061.24,975.2],[3021.03,1042.6],[2987.52,1098.9],[2959.6,1145.7],[2936.34,1184.8],[2916.94,1217.3],[2900.79,1244.4],[2910.5,1089.5],[2919.15,951.7],[2926.73,830.8],[2933.24,727.0],[2938.68,640.2],[2943.06,570.4],[2946.37,517.7],[2948.61,481.9],[2949.79,463.2],[2948.24,469.7],[2943.68,497.0],[2937.55,540.0],[2931.07,597.1],[2925.01,665.5],[2919.18,741.8]]]];
+const el=id=>document.getElementById(id);
+const cards=[...document.querySelectorAll('article')];
+const cm=x=>(x/10).toFixed(1).replace('.',',')+' см';
+let scene=0,index=4,timer=null;
+function delta(p,i){return i?Math.hypot(...p[i].map((x,k)=>x-p[i-1][k])):0}
+function frame(i){
+  index=Math.max(0,Math.min(i,35));
+  el('step').textContent=(index+1)+' / 36';
+  el('pos').value=index;
+  cards.forEach((card,j)=>{
+    const points=traces[scene][j];
+    const xy=p=>scene?[160+(p[0]-4000)*.095,169-p[1]*.094]:[160,164-(p[0]-1200)*.046];
+    const [x,y]=xy(points[index]);
+    const d=points.map((p,k)=>(k?'L':'M')+xy(p).join(' ')).join(' ');
+    const dots=points.map((p,k)=>'<circle class="past" cx="'+xy(p)[0]+'" cy="'+xy(p)[1]+'" r="2.6" opacity="'+(k < index ? .78 : .16)+'"/>').join('');
+    const bars=points.map((p,k)=>{
+      const h=Math.max(1,delta(points,k)*(scene ? .061 : .255));
+      return '<rect class="past" x="'+(16+k*8.1)+'" width="5.6" y="'+(225-h)+'" height="'+h+'" opacity="'+(k == index ? 1 : .32)+'"/>';
+    }).join('');
+    card.querySelector('svg').innerHTML='<path class="grid" d="M12 32H308 M12 78H308 M12 124H308 M12 170H308 M12 226H308"/><path opacity=".36" d="'+d+'"/>'+dots+bars+'<circle class="marker" r="8" cx="'+x+'" cy="'+y+'"/>';
+    card.querySelector('output').textContent=index?cm(delta(points,index)):'Начало';
+    card.querySelector('p').textContent=scene?'При ловле за кадр — '+cm(delta(points,21)):'Повторов на подъёме — '+points.filter((_,k)=>k&&delta(points,k)<.1).length;
+  });
+}
+function pause(){clearInterval(timer);timer=null;el('run').textContent='Пуск'}
+function select(s){
+  pause();scene=s;
+  el('rise').setAttribute('aria-pressed',String(!s));
+  el('catch').setAttribute('aria-pressed',String(!!s));
+  el('info').textContent=s?'Вид первого гостя. Шишка летит справа налево. На 22-м кадре приходит подтверждение ловли. Сравните с предыдущим кадром.':'Вид хоста. Показан подъём от высоты 1,25 м. Пробелы в ряду столбиков отмечают кадры, на которых шишка замирала.';
+  frame(s?21:4);
+}
+el('pos').oninput=e=>{pause();frame(Number(e.target.value))};
+el('prev').onclick=()=>{pause();frame(index-1)};
+el('next').onclick=()=>{pause();frame(index+1)};
+el('rise').onclick=()=>select(0);
+el('catch').onclick=()=>select(1);
+el('run').onclick=()=>{
+  if(timer!==null){pause();return}
+  frame(0);el('run').textContent='Пауза';
+  timer=setInterval(()=>{frame(index+1);if(index===35)pause()},100);
+};
+select(0);
+</script>
+</html>

@@ -124,6 +124,7 @@ namespace SporeSlop.Player
         readonly PlayerRagdoll _ragdoll;
         readonly LedgeRescue _ledge;
         readonly PlayerGrab _grab;
+        readonly PlayerMovement _movement;
         readonly Transform _rig, _hips, _leftAnkle, _rightAnkle;
         readonly SkinnedMeshRenderer _skin;
         readonly Transform[] _source, _display;
@@ -142,6 +143,7 @@ namespace SporeSlop.Player
             _ragdoll = body.GetComponentInParent<PlayerRagdoll>();
             _ledge = body.GetComponentInParent<LedgeRescue>();
             _grab = body.GetComponentInParent<PlayerGrab>();
+            _movement = body.GetComponentInParent<PlayerMovement>();
             _upperLayer = _animator.GetLayerIndex("UpperBody");
             _skin = body.Skin;
             _source = _skin.bones;
@@ -209,12 +211,13 @@ namespace SporeSlop.Player
 
             bool loose = _ragdoll && (_ragdoll.IsRagdolled || _ragdoll.IsGettingUp);
             bool hanging = _ledge && _ledge.Busy;
-            bool holding = _grab && (_grab.Held || _grab.Pose.Active || _grab.ShowCatchPose);
+            bool seated = _movement && _movement.OnShoulders;
+            bool holding = seated || (_movement && _movement.CarryingPartner) || _grab && (_grab.Held || _grab.Log || _grab.Pose.Active || _grab.ShowCatchPose);
             float layer = _upperLayer >= 0 && !loose ? _animator.GetLayerWeight(_upperLayer) : 0;
             _pin = Mathf.MoveTowards(_pin, hanging || holding ? 1f : layer, 12f * Time.deltaTime);
             // During the push and plant, long limbs must end at the same contacts as the common rig.
             _risePin = Mathf.MoveTowards(_risePin, _ragdoll && _ragdoll.IsGettingUp ? 1f : 0f, 6f * Time.deltaTime);
-            _support = Mathf.MoveTowards(_support, loose || hanging ? 0f : 1f, 9f * Time.deltaTime);
+            _support = Mathf.MoveTowards(_support, loose || hanging || seated ? 0f : 1f, 9f * Time.deltaTime);
 
             var up = _rig.up;
             float hipHeight = Mathf.Max(Vector3.Dot(_hips.position - _leftAnkle.position, up),

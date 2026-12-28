@@ -3,6 +3,7 @@ using SporeSlop.Player;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace SporeSlop.NetworkPlay
 {
@@ -10,12 +11,27 @@ namespace SporeSlop.NetworkPlay
     public sealed class NetworkForage : NetworkBehaviour
     {
         [SerializeField] NetworkGrabbable fruitPrefab;
+        [SerializeField] RollingStone stonePrefab;
+        [SerializeField] Transform stoneStart;
+        [SerializeField] SharedLog logPrefab;
+        [SerializeField] Transform logStart;
+        internal SharedLog Timber { get; private set; }
+        [SerializeField] SaltCone conePrefab;
+        [SerializeField] Transform[] coneStarts;
+        SaltCone[] _cones;
+        RollingStone _stone;
         [SerializeField] float waterLevel = -5f;
 
         readonly NetworkVariable<int> _delivered = new();
         readonly NetworkVariable<bool> _juiceTaken = new();
         public bool JuiceTaken => _juiceTaken.Value;
         readonly NetworkVariable<NetworkObjectReference> _target = new();
+        [SerializeField] WetClay clay;
+        [FormerlySerializedAs("cliffLeaf")]
+        [SerializeField] SpringLeaf crownLeaf;
+        [SerializeField] ReedPocket reedPocket;
+        readonly NetworkVariable<float> _leafDepth = new();
+        internal WetClay Clay => clay;
         ForageRoute _route;
         Grabbable _fruit;
 
@@ -27,22 +43,73 @@ namespace SporeSlop.NetworkPlay
         {
             _route = NetworkManager.GetComponent<ForageRoute>();
             _route.Run = this;
+            crownLeaf.Bind(IsServer);
+            if (!IsServer)
+            {
+                _leafDepth.OnValueChanged += ObserveDepth;
+                ObserveDepth(default, _leafDepth.Value);
+                crownLeaf.Pose(_leafDepth.Value);
+            }
             if (IsServer)
+            {
                 Grow();
+                _stone = Instantiate(stonePrefab, stoneStart.position, stoneStart.rotation);
+                _stone.NetworkObject.Spawn();
+                Timber = Instantiate(logPrefab, logStart.position, logStart.rotation);
+                Timber.NetworkObject.Spawn();
+                _cones = new SaltCone[coneStarts.Length];
+                var reactions = GetComponent<ShoreReactions>();
+                for (int i = 0; i < _cones.Length; ++i)
+                {
+                    var site = coneStarts[i];
+                    _cones[i] = Instantiate(conePrefab, site.position, site.rotation);
+                    _cones[i].Reactions = reactions;
+                    _cones[i].NetworkObject.Spawn();
+                }
+            }
         }
+
+        // Reliable state can deliver compression and release in the same frame.
+        // Observe both before FixedUpdate samples the latest position.
+        void ObserveDepth(float previous, float current) => crownLeaf.ObserveDepth(current);
 
         public override void OnNetworkDespawn()
         {
+            _leafDepth.OnValueChanged -= ObserveDepth;
             if (_route != null && _route.Run == this)
+            {
+                _route.GetComponent<SandSurface>()?.Clear();
                 _route.Run = null;
+            }
         }
 
         internal void Restart()
         {
+            reedPocket.ResetPocket();
+            crownLeaf.ResetLeaf();
+            _leafDepth.Value = default;
+            ResetShoreRpc();
+            GetComponent<ReedLanterns>().ResetBed();
+            GetComponent<SaltOrchard>().Restart();
+            _stone.ReturnTo(stoneStart);
+            Timber.ReturnTo(logStart);
+            for (int i = 0; i < _cones.Length; ++i)
+                _cones[i].Recover(coneStarts[i], true);
             if (Target != null) Target.NetworkObject.Despawn();
             _delivered.Value = 0;
             _juiceTaken.Value = false;
             Grow();
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        void ResetShoreRpc()
+        {
+            if (!IsServer)
+            {
+                crownLeaf.ResetLeaf();
+            }
+            NetworkManager.GetComponent<ShorePlants>()?.ResetPlants();
+            NetworkManager.GetComponent<SandSurface>()?.Clear();
         }
 
         void Grow()
@@ -84,7 +151,22 @@ namespace SporeSlop.NetworkPlay
 
         void FixedUpdate()
         {
-            if (!IsServer || !IsSpawned || _fruit == null || _fruit.transform.position.y >= waterLevel)
+            if (!IsSpawned) return;
+            if (!IsServer)
+            {
+                crownLeaf.Pose(_leafDepth.Value);
+                return;
+            }
+            float depth = crownLeaf.Advance(Time.fixedDeltaTime);
+            if (depth != _leafDepth.Value) _leafDepth.Value = depth;
+            if (Timber && Timber.transform.position.y < waterLevel && !Timber.Returning)
+                Timber.ReturnTo(logStart);
+            if (_stone && _stone.transform.position.y < waterLevel && !_stone.Returning)
+                _stone.ReturnTo(stoneStart);
+            for (int i = 0; i < _cones.Length; ++i)
+                if (_cones[i] && _cones[i].transform.position.y < waterLevel)
+                    _cones[i].Recover(coneStarts[i], false);
+            if (_fruit == null || _fruit.transform.position.y >= waterLevel)
                 return;
 
             if (_fruit.IsHeld)

@@ -31,8 +31,17 @@ namespace SporeSlop.Genetics
             return (ushort)(1 << index);
         }
 
+        // Paused action loci retain their slots, copies and inheritance. Only
+        // new acquisition and expression depend on the rules of this run.
+        public bool ActiveMutations { get; }
+        bool Enabled(LocusDefinition locus) => ActiveMutations || locus.Action == MutationAction.None;
+
         public DiploidGenome(IEnumerable<LocusDefinition> loci, params string[] models)
+            : this(loci, true, models) { }
+
+        public DiploidGenome(IEnumerable<LocusDefinition> loci, bool activeMutations, params string[] models)
         {
+            ActiveMutations = activeMutations;
             _models = models.Length == 0 ? new[] { CreatureRecord.DefaultModel } : models.ToArray();
             if (!Supports(CreatureRecord.DefaultModel) || _models.Distinct().Count() != _models.Length ||
                 _models.Any(id => string.IsNullOrEmpty(id) || id.Length > 29 ||
@@ -52,8 +61,9 @@ namespace SporeSlop.Genetics
         public Genotype Founder() => FromCopies(0);
 
         // A pool is a set. Inspector order and duplicate slots must not bias the draw.
-        static bool Eligible(Genotype original, LocusDefinition locus, IReadOnlyList<LocusDefinition> pool)
+        bool Eligible(Genotype original, LocusDefinition locus, IReadOnlyList<LocusDefinition> pool)
         {
+            if (!Enabled(locus)) return false;
             var pair = original.Pair(locus);
             if (pair[0] != locus.Recessive || pair[1] != locus.Recessive)
                 return false;
@@ -73,7 +83,7 @@ namespace SporeSlop.Genetics
 
         public bool CanMutate(Genotype original, LocusDefinition locus)
         {
-            if (locus == null || Array.IndexOf(_loci, locus) < 0)
+            if (locus == null || !Enabled(locus) || Array.IndexOf(_loci, locus) < 0)
                 return false;
             var pair = original.Pair(locus);
             if (locus.Action != MutationAction.None)
@@ -159,6 +169,7 @@ namespace SporeSlop.Genetics
             for (int i = 0; i < _loci.Length; ++i)
             {
                 var locus = _loci[i];
+                if (!Enabled(locus)) continue;
                 var pair = genotype.Pair(locus);
                 var winner = pair[0] == locus.Recessive ? pair[1] : pair[0];
                 if (winner == locus.Recessive) continue;
@@ -186,6 +197,7 @@ namespace SporeSlop.Genetics
             {
                 if ((mask & (1 << i)) == 0) continue;
                 var locus = _loci[i];
+                if (!Enabled(locus)) continue;
                 if (locus.Dimension != Proportion.None)
                 {
                     bool inverse = (expression.Opposite & (1 << i)) != 0;

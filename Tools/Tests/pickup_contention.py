@@ -80,9 +80,12 @@ def run(args, work, cleanup):
         descriptor = bundle / ".unity-pipeline-runtime-port"
         descriptor.unlink(missing_ok=True)
         display = (["-screen-fullscreen", "0", "-screen-width", "800", "-screen-height", "520"]
-                   if args.characters or args.player_prop else ["-batchmode", "-nographics"])
+                   if args.characters or args.player_prop or args.sandbox in ("pair", "plants", "sand") else ["-batchmode", "-nographics"])
         # These fixtures exercise loading an existing family or immediate replacement after death.
         profile_flags = ["-plyukhSave"] if args.lineage or args.generations else []
+        # These older trials explicitly grant C/V. Other sessions use the base sandbox.
+        if args.orchard or args.sandbox in ("plants", "pair", "crew"):
+            profile_flags.append("-plyukhActions")
         profile_root = str(work / "profiles" / name)
         process = subprocess.Popen([bundle / "Contents/MacOS" / binary, *display,
                                     "-logFile", work / f"{name}.log", *profile_flags, *flags],
@@ -133,6 +136,31 @@ def run(args, work, cleanup):
     if args.latency:
         from network_latency import check_latency
         check_latency(work, launch, evaluate, until, args.latency)
+        return
+
+    if args.sandbox:
+        from network_sandbox import play_sandbox
+        play_sandbox(work, launch, evaluate, until, args.sandbox)
+        return
+
+    if args.cones:
+        from network_cones import check_cones
+        check_cones(work, launch, evaluate, until, stop)
+        return
+
+    if args.boulder or args.boulder_four or args.clay:
+        from network_boulder import check_boulder
+        check_boulder(work, launch, evaluate, until, args.boulder_four, args.clay)
+        return
+
+    if args.bodun:
+        from network_bodun import check_bodun
+        check_bodun(work, launch, evaluate, until, args.bodun)
+        return
+
+    if args.orchard:
+        from network_orchard import check_orchard
+        check_orchard(work, launch, evaluate, until)
         return
 
     if args.mutations:
@@ -254,6 +282,14 @@ if __name__ == "__main__":
     scenarios.add_argument("--lineage", action="store_true", help="carry a descendant through host loss and new NetworkPlayer runs")
     scenarios.add_argument("--generations", action="store_true", help="check consent and inherited traits at the nest with three local players")
     scenarios.add_argument("--mutations", action="store_true", help="check a shared evolugen and private alleles in headless NetworkPlayer processes")
+    scenarios.add_argument("--sandbox", choices=("pair", "plants", "sand", "crew"), help="record cooperative Salt Bay trials or check vegetation and sand with two windows, or run up to four headless peers")
+    scenarios.add_argument("--cones", action="store_true", help="knock over shared cones, pick one up remotely and disconnect")
+    scenarios.add_argument("--clay", action="store_true", help="push a boulder together across wet clay and coast onto sand")
+    scenarios.add_argument("--boulder", action="store_true", help="roll one boulder with a remote partner over delayed localhost links")
+    scenarios.add_argument("--boulder-four", action="store_true", help="push in parallel with a host and three delayed clients")
+    scenarios.add_argument("--bodun", nargs="?", const="pair", choices=("pair", "rough", "plates", "jump"),
+                           help="ring the plate remotely and intercept the rush with the host")
+    scenarios.add_argument("--orchard", action="store_true", help="check the nut, shell and crab over a delayed localhost link")
     scenarios.add_argument("--latency", choices=("motion", "interactions", "stop", "group", "gap", "all"),
                            help="run NetworkPlayer clients over a loopback-only delayed link")
     args = parser.parse_args()
@@ -264,4 +300,4 @@ if __name__ == "__main__":
             for log in Path(directory).glob("*.log"):
                 print(log.name, log.read_text(errors="replace")[-1500:])
             raise
-    print("PASS")
+    print("Playtest recordings complete" if args.sandbox else "PASS")
