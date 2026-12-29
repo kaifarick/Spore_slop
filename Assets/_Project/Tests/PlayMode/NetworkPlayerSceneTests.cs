@@ -352,6 +352,170 @@ namespace SporeSlop.Tests.PlayMode
             yield return null;
         }
 
+        static NetworkObject[] LooseEggs(NetworkManager network) => network.SpawnManager.SpawnedObjects.Values
+            .Where(item => item.GetComponent("PhysicalEgg")).ToArray();
+
+        static int SelectedEgg(Component actor)
+        {
+            var choice = actor.GetType().GetProperty("Choice", NonPublic).GetValue(actor);
+            return (int)choice.GetType().GetField("Number").GetValue(choice);
+        }
+
+        // A single Editor host cannot supply a second player's vote. Exercise the
+        // world switch in isolation. EggRun tests the real gate with 2–4 processes.
+        internal static void CompletePreparedIsland(Component nest, NetworkManager network, int number)
+        {
+            Assert.That(SelectedEgg(network.LocalClient.PlayerObject.GetComponent("NetworkGenes")), Is.EqualTo(number));
+            var state = nest.GetType().GetProperty("Flock", NonPublic).GetValue(nest);
+            Assert.That(state.GetType().GetField("EndsAt").GetValue(state), Is.EqualTo(0d), "Never start solo");
+            nest.GetType().GetMethod("StartNextRun", NonPublic).Invoke(nest, null);
+        }
+
+        // Arrange an already delivered clutch for lineage tests. Exercise real E/Q separately.
+        internal static void StoreLooseEggs(NetworkManager network)
+        {
+            PrepareNest(network);
+            var actor = network.LocalClient.PlayerObject;
+            var genes = actor.GetComponent("NetworkGenes");
+            var grab = actor.GetComponent("PlayerGrab");
+            foreach (var item in LooseEggs(network))
+            {
+                var egg = item.GetComponent("PhysicalEgg");
+                int slot = (int)egg.GetType().GetProperty("Slot", NonPublic).GetValue(egg);
+                grab.GetType().GetMethod("Grab", NonPublic).Invoke(grab, new[] { item.GetComponent("Grabbable") });
+                genes.GetType().GetMethod("DepositRpc", NonPublic).Invoke(genes, new object[] { slot + 1 });
+                Assert.That(item.IsSpawned, Is.False, $"Storing egg {slot + 1}");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PhysicalEggCanBeDroppedThrownRecoveredAndStoredOnlyByHand()
+        {
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            var nest = Nest();
+            var parent = _player.GetComponent("NetworkGenes");
+            var partner = UnityEngine.Object.Instantiate(_network.NetworkConfig.PlayerPrefab,
+                new Vector3(1.5f, 1.08f, 1.6f), Quaternion.identity).GetComponent<NetworkObject>();
+            partner.Spawn();
+            var start = new Vector3(1.5f, 1.08f, 0);
+            PlacePlayer(start, Vector3.forward);
+            nest.GetType().GetMethod("Conceive", NonPublic).Invoke(nest,
+                new[] { parent, partner.GetComponent("NetworkGenes") });
+            partner.Despawn();
+            var egg = LooseEggs(_network).Single();
+            var body = egg.GetComponent<Rigidbody>();
+            var shape = egg.GetComponent<CapsuleCollider>();
+            var id = egg.NetworkObjectId;
+            Assert.That(Vector3.Distance(egg.transform.position, start), Is.LessThan(1.2f));
+            var looseShell = egg.transform.Find("GripVisual/Shell");
+            Assert.That(looseShell.GetComponent<MeshRenderer>(), Is.Not.Null);
+            var pattern = looseShell.GetComponent<MeshFilter>().sharedMesh;
+            Assert.That(GameObject.Find("Nest egg 1"), Is.Null);
+            yield return new WaitForSeconds(.5f);
+            PlacePlayer(start, Vector3.ProjectOnPlane(body.position - start, Vector3.up));
+            yield return new WaitForFixedUpdate();
+            Grab();
+            yield return null;
+            Assert.That(body.isKinematic && !shape.enabled, Is.True,
+                $"E grabs the shell at {body.position} from {_player.transform.position} facing {_player.transform.Find("Visual").forward}");
+            yield return PressEggKey(Key.Q);
+            Assert.That(body.isKinematic && egg.IsSpawned, Is.True, "Q outside the nest");
+            parent.GetType().GetMethod("DepositRpc", NonPublic).Invoke(parent, new object[] { 1 });
+            Assert.That(egg.IsSpawned, Is.True, "Host rejects delivery outside the nest");
+            Grab(true);
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.That(body.linearVelocity.magnitude, Is.GreaterThan(4f));
+            Assert.That(shape.enabled, Is.True);
+            body.position = Vector3.down * 20;
+            yield return Until(() => body.position.y > -3, "Same egg returns from sea");
+            Assert.That(LooseEggs(_network).Single().NetworkObjectId, Is.EqualTo(id));
+
+            var home = new Vector3(-2, 1.08f, -3.8f);
+            PlacePlayer(home, Vector3.forward);
+            PrepareNest(_network);
+            body.position = home + Vector3.forward * .58f;
+            body.linearVelocity = Vector3.zero;
+            Physics.SyncTransforms();
+            yield return new WaitForFixedUpdate();
+            yield return PressEggKey(Key.B);
+            Assert.That(NestHint(), Does.Not.Contain("Я готов"), "Proximity is not delivery");
+            Grab();
+            yield return null;
+            Assert.That(body.isKinematic, Is.True);
+            Grab();
+            yield return new WaitForFixedUpdate();
+            Assert.That(egg.IsSpawned && !body.isKinematic && shape.enabled, Is.True, "E still drops at home");
+            Grab();
+            string Hint() => (string)parent.GetType().GetMethod("Hint").Invoke(parent, null);
+            yield return Until(() => Hint()?.Contains("Положить в гнездо") == true, "Delivery hint");
+            parent.GetType().GetMethod("DepositRpc", NonPublic).Invoke(parent, new object[] { 2 });
+            Assert.That(egg.IsSpawned, Is.True, "Stale request cannot claim another egg");
+            yield return PressEggKey(Key.Q);
+            yield return Until(() => GameObject.Find("Nest egg 1") != null, "Shell moved to the rim");
+            var delivered = GameObject.Find("Nest egg 1").transform;
+            Assert.That(delivered.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(pattern));
+            Assert.That(delivered.parent.Find("Clutch 1").GetComponent<Renderer>().enabled, Is.True);
+            Assert.That(delivered.parent.Find("Clutch 2") == null, Is.True, "No phantom second player");
+            Assert.That(LooseEggs(_network), Is.Empty);
+            yield return PressEggKey(Key.Q);
+            yield return PressEggKey(Key.B);
+            yield return Until(() => NestHint().Contains("№1"), "Only this delivered egg");
+            PlacePlayer(start, Vector3.forward);
+            yield return Until(() => !NestHint().Contains("Я готов"), "Leaving closes the selection");
+            yield return PressEggKey(Key.Y);
+            Assert.That(_network.LocalClient.PlayerObject.gameObject, Is.SameAs(_player));
+        }
+
+        [UnityTest]
+        public IEnumerator PhysicalEggInTransitIsSkippedAndRetiredFromAnotherPlayersHands()
+        {
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            PlacePlayer(new Vector3(-2, 1.08f, -3.8f), Vector3.forward);
+            PrepareNest(_network);
+            var nest = Nest();
+            var partner = UnityEngine.Object.Instantiate(_network.NetworkConfig.PlayerPrefab,
+                new Vector3(1.5f, 1.08f, 1.6f), Quaternion.identity).GetComponent<NetworkObject>();
+            partner.Spawn();
+            var pair = new[] { _player.GetComponent("NetworkGenes"), partner.GetComponent("NetworkGenes") };
+            for (int i = 0; i < 3; i++)
+                nest.GetType().GetMethod("Conceive", NonPublic).Invoke(nest, pair);
+            var eggs = LooseEggs(_network).OrderBy(o => o.NetworkObjectId).ToArray();
+            Assert.That(eggs.Length, Is.EqualTo(3));
+            void Hold(Component grab, NetworkObject item) =>
+                grab.GetType().GetMethod("Grab", NonPublic).Invoke(grab, new[] { item.GetComponent("Grabbable") });
+            var courier = partner.GetComponent("PlayerGrab");
+            Hold(courier, eggs[0]);
+            void Store(int index)
+            {
+                Hold(_player.GetComponent("PlayerGrab"), eggs[index]);
+                pair[0].GetType().GetMethod("DepositRpc", NonPublic).Invoke(pair[0], new object[] { index + 1 });
+            }
+            Store(2);
+            yield return Until(() => NestHint().Contains("Осмотреть"), "Third egg arrived first");
+            yield return PressEggKey(Key.B);
+            yield return Until(() => NestHint().Contains("№3"), "Skip the two travelling eggs");
+            Assert.That(NestHint(), Does.Not.Contain("Листать"));
+            yield return PressEggKey(Key.G);
+            Store(1);
+            yield return PressEggKey(Key.B);
+            yield return Until(() => NestHint().Contains("№2"), "Only delivered eggs in conception order");
+            yield return PressEggKey(Key.Z);
+            yield return Until(() => NestHint().Contains("№3"), "Previous skips the undelivered egg");
+            var old = _network.LocalClient.PlayerObject;
+            yield return PressEggKey(Key.Y);
+            Assert.That(_network.LocalClient.PlayerObject, Is.SameAs(old), "Readiness is not a hatch");
+            Assert.That(LooseEggs(_network).Length, Is.EqualTo(1));
+            CompletePreparedIsland(nest, _network, 3);
+            yield return null;
+            yield return null;
+            Assert.That(LooseEggs(_network), Is.Empty);
+            Assert.That(courier.GetType().GetProperty("Held").GetValue(courier), Is.Null);
+            Assert.That(GameObject.Find("Nest egg 1"), Is.Null);
+            Assert.That(GameObject.Find("Nest egg 2"), Is.Null, "Unused egg does not cross islands");
+            partner.Despawn();
+        }
+
         [UnityTest]
         public IEnumerator NestEggsAreInTheWorldAndOnlyTheChosenOneHatches()
         {
@@ -365,11 +529,19 @@ namespace SporeSlop.Tests.PlayMode
                 conceive.Invoke(nest, new[] { parent, partner.GetComponent("NetworkGenes") });
             partner.Despawn();
             PlacePlayer(new Vector3(-2, 1.08f, -3.8f), Vector3.forward);
+            StoreLooseEggs(_network);
             yield return Until(() => NestHint().Contains("Мои яйца 9"), "Nine eggs in a single clutch");
             var world = _scene.GetRootGameObjects().Single(root => root.name == "Nest").transform;
             var shell = world.Find("Nest egg 9");
             Assert.That(shell, Is.Not.Null);
             Assert.That(shell.GetComponent<Collider>(), Is.Null);
+            var band = world.Find("Clutch 1");
+            Assert.That(band.GetComponent<Collider>(), Is.Null);
+            for (int i = 1; i <= 9; i++)
+            {
+                var at = band.InverseTransformPoint(world.Find($"Nest egg {i}").position);
+                Assert.That(at.z, Is.GreaterThan(Mathf.Abs(at.x)), $"Egg {i} left its quarter");
+            }
             yield return PressEggKey(Key.B);
             yield return Until(() => NestHint().Contains("№1"), "First egg");
             yield return PressEggKey(Key.Z);
@@ -385,7 +557,8 @@ namespace SporeSlop.Tests.PlayMode
             yield return PressEggKey(Key.B);
             yield return PressEggKey(Key.X);
             yield return Until(() => NestHint().Contains("№2"), "Select second egg");
-            var heading = _player.transform.Find("CameraTarget").eulerAngles.y;
+            var heading = _network.GetComponent("PickupSession").GetType().GetMethod("PlayerStart")
+                .Invoke(_network.GetComponent("PickupSession"), new object[] { previous.OwnerClientId }) as Transform;
             var body = Seed().GetComponent<Rigidbody>();
             body.position = _player.transform.position + _player.transform.Find("Visual").forward * .7f;
             body.linearVelocity = Vector3.zero;
@@ -395,17 +568,35 @@ namespace SporeSlop.Tests.PlayMode
             yield return null;
             Assert.That(body.isKinematic, Is.True);
             yield return PressEggKey(Key.Y);
-            yield return Until(() => NestHint().Contains("Мои яйца 0"), "New creature has no right to old eggs");
+            Assert.That(_network.LocalClient.PlayerObject, Is.SameAs(previous));
+            Assert.That(SelectedEgg(parent), Is.EqualTo(2));
+            Assert.That(body.isKinematic && shell, Is.True, "Consent preserves hands and siblings");
+            yield return PressEggKey(Key.B);
+            yield return Until(() => NestHint().Contains("№2"), "Editing starts with the chosen egg");
+            Assert.That(SelectedEgg(parent), Is.Zero, "Editing withdraws readiness");
+            yield return PressEggKey(Key.X);
+            yield return PressEggKey(Key.Y);
+            Assert.That(SelectedEgg(parent), Is.EqualTo(3));
+            yield return PressEggKey(Key.G);
+            Assert.That(SelectedEgg(parent), Is.Zero);
+            yield return PressEggKey(Key.B);
+            yield return PressEggKey(Key.X);
+            yield return PressEggKey(Key.Y);
+            CompletePreparedIsland(nest, _network, 2);
+            yield return null;
+            yield return null;
             Assert.That(_network.LocalClient.PlayerObject, Is.Not.SameAs(previous));
             var nextTarget = _network.LocalClient.PlayerObject.transform.Find("CameraTarget");
-            Assert.That(Mathf.Abs(Mathf.DeltaAngle(heading, nextTarget.eulerAngles.y)), Is.LessThan(1f));
-            Assert.That(body, Is.Not.Null);
-            Assert.That(body.isKinematic, Is.False);
-            Assert.That(Seed().GetComponent<Rigidbody>(), Is.SameAs(body));
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(heading.eulerAngles.y, nextTarget.eulerAngles.y)), Is.LessThan(1f));
+            Assert.That(body == null, Is.True, "Old fruit retired with the island");
+            Assert.That(Seed().GetComponent<Rigidbody>().isKinematic, Is.False);
             Assert.That(world.Find("Nest egg 2") == null, Is.True);
-            Assert.That(shell.localScale.y, Is.LessThan(1f), "Unused shell is spent");
+            Assert.That(shell == null, Is.True);
+            Assert.That(band.GetComponent<Renderer>().enabled, Is.False);
+            Assert.That(Stage(ProjectOf(_network)), Is.EqualTo("Empty"));
+            Assert.That(Materials(_network).Length, Is.EqualTo(6));
             yield return PressEggKey(Key.B);
-            Assert.That(NestHint(), Does.Not.Contain("Переродиться"));
+            Assert.That(NestHint(), Does.Not.Contain("Я готов"));
         }
 
         [UnityTest]
@@ -423,9 +614,10 @@ namespace SporeSlop.Tests.PlayMode
             conceive.Invoke(nest, pair);
             partner.Despawn();
             PlacePlayer(new Vector3(-2, 1.08f, -3.8f), Vector3.right);
+            StoreLooseEggs(_network);
             yield return Until(() => NestHint().Contains("Осмотреть"), "Two personal eggs");
             yield return PressEggKey(Key.B);
-            yield return Until(() => NestHint().Contains("Переродиться"), "Inspect first egg");
+            yield return Until(() => NestHint().Contains("Я готов"), "Inspect first egg");
             var vitals = _player.GetComponent("CreatureVitals");
             SetRate(vitals, "hungerPerSecond", 5000f);
             SetRate(vitals, "starvationDamagePerSecond", 5000f);
@@ -446,11 +638,13 @@ namespace SporeSlop.Tests.PlayMode
             partner.Spawn();
             conceive.Invoke(nest, new[] { founder, partner.GetComponent("NetworkGenes") });
             partner.Despawn();
-            yield return Until(() => GameObject.Find("Nest egg 3") != null, "A new clutch is visible");
+            yield return Until(() => LooseEggs(_network).Length == 1, "A new egg in transit");
             _network.Shutdown();
             yield return Until(() => !_network.IsListening, "Session ends");
             yield return null;
             Assert.That(GameObject.Find("Nest egg 1") == null && GameObject.Find("Nest egg 3") == null, Is.True);
+            Assert.That(GameObject.Find("Nest").transform.Find("Clutch 1") == null, Is.True, "Rim released");
+            Assert.That(_hud.Find("Clutches") == null, Is.True, "No stale clutch overlay");
             Assert.That(_network.StartHost(), Is.True);
             yield return Until(() => _network.LocalClient.PlayerObject != null, "Restart with same host");
             yield return null;
@@ -463,7 +657,33 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(GameObject.Find("Lineage/Title").GetComponent<Text>().text, Does.Contain("АРХИВ"));
             Assert.That(_network.LocalClient.PlayerObject.gameObject, Is.SameAs(_player));
             Assert.That(Nest().GetType().GetProperty("Conceived").GetValue(Nest()), Is.Zero);
+            Assert.That(LooseEggs(_network), Is.Empty);
             Assert.That(GameObject.Find("Nest egg 1") == null, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator HatchSummaryRevealsOnlyVisibleVariants()
+        {
+            var genes = _player.GetComponent("NetworkGenes");
+            var rules = (DiploidGenome)genes.GetType().GetField("_rules", NonPublic).GetValue(genes);
+            var describe = genes.GetType().GetMethod("ExpressedNames", BindingFlags.Static | BindingFlags.NonPublic);
+            string[] Names(Genotype g) =>
+                (string[])describe.Invoke(null, new object[] { rules, rules.Appearance(g) });
+            var empty = rules.Founder();
+            Assert.That(Names(empty), Is.Empty);
+            foreach (var locus in rules.Loci.Where(l => l.Dimension != Proportion.None))
+            {
+                var shortForm = empty.WithAllele(locus.Id, 0, locus.Opposite);
+                var mixed = shortForm.WithAllele(locus.Id, 1, locus.Dominant);
+                Assert.That(Names(mixed), Is.EqualTo(new[] { locus.OppositeName }));
+                Assert.That(Names(mixed), Is.EqualTo(Names(shortForm)));
+                Assert.That(Names(shortForm.WithAllele(locus.Id, 1, locus.Opposite)),
+                    Is.EqualTo(new[] { locus.OppositeName + " ×2" }));
+            }
+            foreach (var locus in rules.Loci.Where(l => l.Action != MutationAction.None))
+                Assert.That(Names(empty.WithAllele(locus.Id, 0, locus.Dominant)), Is.Empty);
+            Assert.That(genes.GetType().GetProperty("BirthTraits", NonPublic).GetValue(genes), Is.Null);
+            yield return null;
         }
 
         [UnityTest]
@@ -484,20 +704,22 @@ namespace SporeSlop.Tests.PlayMode
             yield return Absorb(SelectTrait(Spores().First(), "RoundBelly"));
             Assert.That(Value(_player.GetComponent("PlayerMovement"), "JumpHeight"), Is.LessThan(1f));
             PlacePlayer(new Vector3(-2, 1.08f, -3.8f), Vector3.forward);
+            StoreLooseEggs(_network);
             _keyboard = InputSystem.AddDevice<Keyboard>();
             yield return Until(() => NestHint().Contains("Осмотреть"), "Personal egg at the nest");
             yield return PressEggKey(Key.B);
-            yield return Until(() => NestHint().Contains("Переродиться"), "Inspect unrevealed offspring");
+            yield return Until(() => NestHint().Contains("Я готов"), "Inspect unrevealed offspring");
             Assert.That(NestHint(), Does.Not.Contain("лап"));
             var previous = _network.LocalClient.PlayerObject;
             yield return PressEggKey(Key.Y);
+            CompletePreparedIsland(nest, _network, 1);
             yield return Until(() => _network.LocalClient.PlayerObject != null &&
                 _network.LocalClient.PlayerObject != previous, "Confirm voluntary rebirth");
             var next = _network.LocalClient.PlayerObject;
             var genes = next.GetComponent("NetworkGenes");
             _player = next.gameObject;
             yield return null;
-            Assert.That(Vector2.Distance(Position(), new Vector2(-2, -3.8f)), Is.LessThan(.25f));
+            Assert.That(Vector2.Distance(Position(), new Vector2(-1.5f, 0)), Is.LessThan(.25f));
             var skin = next.GetComponentsInChildren<SkinnedMeshRenderer>().Single(s => s.enabled);
             float Shape(string key) => skin.GetBlendShapeWeight(skin.sharedMesh.GetBlendShapeIndex(key));
             Assert.That(Shape("ForearmL"), Is.EqualTo(100f));
@@ -510,14 +732,29 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(type.GetProperty("Generation").GetValue(genes), Is.EqualTo(2));
             Assert.That(type.GetField("_growing", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(genes), Is.False);
             Assert.That(type.GetMethod("Hint").Invoke(genes, null), Does.Contain("Родители"));
+            var inherited = (string[])type.GetProperty("BirthTraits", NonPublic).GetValue(genes);
+            Assert.That(inherited, Is.EqualTo(new[] { "Мощные лапы" }),
+                "Only the expressed trait fixed at conception belongs to the birth summary");
+            var shell = GameObject.Find("Hatch 1");
+            Assert.That(shell, Is.Not.Null);
+            Assert.That(shell.transform.childCount, Is.EqualTo(6));
+            Assert.That(shell.GetComponentInChildren<Collider>(), Is.Null);
+            Assert.That(shell.GetComponentInChildren<Rigidbody>(), Is.Null);
+            using (var fields = new SerializedObject(nest))
+                foreach (var key in new[] { "shellTap", "shellBreak", "shellDebris" })
+                    Assert.That(fields.FindProperty(key).objectReferenceValue, Is.TypeOf<AudioClip>(), key);
             yield return PressEggKey(Key.L);
             var familyPanel = GameObject.Find("Lineage").transform;
+            var born = familyPanel.Find("At birth").GetComponent<Text>();
+            Assert.That(born.gameObject.activeInHierarchy && born.text.Contains("Мощные лапы"), Is.True);
+            Assert.That(born.rectTransform.rect.height, Is.GreaterThanOrEqualTo(born.preferredHeight));
             var firstCard = familyPanel.Find("Parents/FirstParent/Name").GetComponent<Text>();
             var secondCard = familyPanel.Find("Parents/SecondParent/Name").GetComponent<Text>();
             Assert.That(firstCard.gameObject.activeInHierarchy && secondCard.gameObject.activeInHierarchy, Is.True);
             Assert.That(firstCard.preferredHeight, Is.LessThanOrEqualTo(firstCard.rectTransform.rect.height));
             yield return PressEggKey(Key.I);
             Assert.That(familyPanel.Find("Founder").gameObject.activeInHierarchy, Is.True);
+            Assert.That(born.gameObject.activeSelf, Is.False, "No child traits on an ancestor");
             Assert.That(familyPanel.Find("Path").GetComponent<Text>().text, Does.Contain("Потомок"));
             yield return PressEggKey(Key.Backspace);
             Assert.That(firstCard.gameObject.activeInHierarchy, Is.True);
@@ -532,6 +769,12 @@ namespace SporeSlop.Tests.PlayMode
                 yield return null;
             }
             Assert.That(next.transform.position.x, Is.GreaterThan(start.x + .25f));
+            yield return Until(() => shell == null, "Fragments settle and disappear while the child moves");
+            var summary = _hud.Find("Flock").GetComponentsInChildren<Text>();
+            Assert.That(summary.Any(row => row.text.Contains("Мощные лапы")), Is.True,
+                $"After crack {Time.time - (float)type.GetProperty("CrackTime", NonPublic).GetValue(genes)} s, recap " +
+                string.Join(" / ", _hud.Find("Flock").GetComponentsInChildren<Text>(true).Select(row => row.text)));
+            Assert.That(summary.Any(row => row.text.Contains("Тяжёлое брюхо")), Is.False);
         }
 
         [UnityTest]
@@ -948,9 +1191,10 @@ namespace SporeSlop.Tests.PlayMode
             nest.GetType().GetMethod("Conceive", NonPublic).Invoke(nest, new[] { genes, partner.GetComponent("NetworkGenes") });
             partner.Despawn();
             PlacePlayer(new Vector3(-2, 1.08f, -3.8f), Vector3.right);
+            StoreLooseEggs(_network);
             yield return Until(() => NestHint().Contains("Осмотреть"), "Prepared egg");
             yield return PressEggKey(Key.B);
-            yield return Until(() => NestHint().Contains("Переродиться"), "Old body is choosing");
+            yield return Until(() => NestHint().Contains("Я готов"), "Old body is choosing");
             var old = CurrentBody();
             var vitals = _player.GetComponent("CreatureVitals");
             vitals.GetType().GetMethod("AdjustSatiety").Invoke(vitals, new object[] { -100f });

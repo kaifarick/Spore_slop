@@ -1,7 +1,7 @@
 """NetworkPlayer integration check. Use three separate local players, one over a lossy link."""
 import socket
 
-from network_latency import LOCAL, PLACE, SETUP, Link
+from network_latency import LOCAL, PLACE, SETUP, INTERACT, Link
 from pickup_contention import stop
 
 
@@ -33,6 +33,55 @@ Place(0,-2.70f,1.08f,-3.80f,right);
 Place(1,-1.30f,1.08f,-3.80f,-right);
 """
 LEAVE = "Place(1,1.0f,1.08f,-3.80f,-right);"
+LOOSE = NEST + """
+var eggType=System.Type.GetType("SporeSlop.NetworkPlay.PhysicalEgg, Assembly-CSharp",true);
+var loose=UnityEngine.Object.FindObjectsByType(eggType,UnityEngine.FindObjectsSortMode.None)
+    .Cast<UnityEngine.Component>().Where(a=>(bool)eggType.GetProperty("IsSpawned").GetValue(a)).ToArray();
+"""
+
+
+def prepare_nest(call, host):
+    # Keep the original meeting point for the consent and lineage fixtures. EggRun
+    # separately exercises normal grip, free placement and completion by a guest.
+    assert call(host, NEST + PAIR + """
+var plot=((UnityEngine.Component)nest).GetComponent("NestBuild");
+var state=plot.GetType().GetProperty("State",flags);
+object PlotField(string key)=>Field(state.GetValue(plot),key);
+if(PlotField("Stage").ToString()=="Ready") return true;
+var part=System.Type.GetType("SporeSlop.NetworkPlay.NestSupply, Assembly-CSharp",true);
+var parts=UnityEngine.Object.FindObjectsByType(part,UnityEngine.FindObjectsSortMode.None)
+    .Cast<UnityEngine.Component>().ToArray();
+var grip=me.GetComponent("PlayerGrab");
+foreach(var name in new[]{"NestFork","NestGrass"}){
+    var obj=parts.First(o=>o.name.StartsWith(name));
+    grip.GetType().GetMethod("Grab",flags).Invoke(grip,new object[]{obj.GetComponent("Grabbable")});
+    gt.GetMethod("BuildRpc",flags).Invoke(mine,new object[]{part.GetProperty("NetworkObjectId").GetValue(obj),
+        PlotField("Revision"),new UnityEngine.Vector3(-2,0,-3.8f)});
+}
+return PlotField("Stage").ToString()=="Ready";
+""")
+
+
+def store_eggs(call, until, host, courier, numbers):
+    prepare_nest(call, host)
+    # Arrange a free egg at the courier's feet. Each E and Q must travel from that player's process.
+    for number in numbers:
+        assert call(host, LOOSE + PAIR + """
+var prop=loose.Single(a=>(int)eggType.GetProperty("Slot",flags).GetValue(a)+1==NUMBER);
+var body=prop.GetComponent<UnityEngine.Rigidbody>();
+body.position=new UnityEngine.Vector3(XPOS,.34f,-3.8f);
+body.linearVelocity=body.angularVelocity=UnityEngine.Vector3.zero;
+UnityEngine.Physics.SyncTransforms();
+return true;
+""".replace("NUMBER", str(number)).replace("XPOS", "-2.12f" if courier == host else "-1.88f"))
+        def hint():
+            return call(courier, NEST + 'return gt.GetMethod("Hint").Invoke(mine,null)??"";')
+        until(hint, lambda s: "Поднять" in s and f"№{number}" in s, "egg in reach", timeout=5)
+        call(courier, INTERACT)
+        until(hint, lambda s: "Положить в гнездо" in s and f"№{number}" in s, "egg carried", timeout=5)
+        call(courier, NEST + 'gt.GetMethod("UseHeld",flags).Invoke(mine,null);return true;')
+        until(lambda: call(courier, NEST + f'return UnityEngine.GameObject.Find("Nest egg {number}")!=null;'),
+              bool, "stored shell", timeout=5)
 
 
 def check_generations(work, launch, evaluate, until):
@@ -82,6 +131,7 @@ foreach(var actor in actors){
 }
 """
         setup(PAIR + "Place(2,-2.70f,1.08f,-2.55f,-forward);" + pause_hunger)
+        prepare_nest(call, "host")
         # Two invitees both target the host. A queued press must never count as an answer.
         before = expect("guest", "Invite")
         observer = expect("observer", "Invite")
@@ -158,6 +208,8 @@ ulong Copies(object g){
 }
 """
         assert str(call("host", NEST + copies + "return Copies(mine);")) == "4"
+        # Both parents are on the far bank, well outside the nest.
+        setup("Place(0,14.2f,3.08f,0,right); Place(1,15.55f,3.08f,0,-right);")
         expect("host", "Invite")
         send("host")
         valid = expect("guest", "Answer")[1]
@@ -200,7 +252,15 @@ var kind=System.Enum.Parse(op.GetParameters()[1].ParameterType,"ACTION");
 op.Invoke(mine,new object[]{TICKET,kind});return true;
 """
             call(peer, NEST + code.replace("ACTION", action).replace("TICKET",
-                 "Token()" if ticket is None else f"{ticket}u"))
+                 '(uint)gt.GetMethod("EggTicket",flags).Invoke(mine,new object[]{kind})' if ticket is None else f"{ticket}u"))
+
+        setup(PAIR)
+        expect("host", "Invite", 1)
+        egg("host", "Browse")
+        expect("host", "Invite", 1)
+        store_eggs(call, until, "host", "guest", [1])
+        assert call("host", NEST + record).split("|") == child
+        print("PASS remote conception, no early inspection and friend delivery", flush=True)
 
         # Neither the recipient nor a bystander has an egg. A copied ticket cannot transfer one.
         h = expect("host", "Invite", 1, eggs=1)
@@ -216,6 +276,7 @@ op.Invoke(mine,new object[]{TICKET,kind});return true;
         send("guest")
         expect("guest", "Invite", 3, eggs=1)
         expect("host", "Invite", 3, eggs=2)
+        store_eggs(call, until, "host", "host", [2, 3])
         egg("host", "Browse")
         first = expect("host", "Choosing", 3, eggs=2)
         assert "№1" in first[8] and "лап" not in first[8].lower() and child[0] not in first[8], first
@@ -229,35 +290,45 @@ op.Invoke(mine,new object[]{TICKET,kind});return true;
         expect("host", "Invite", 3, eggs=2)
         print("PASS reciprocal ownership, browse, cancellation, stale selection and private counts", flush=True)
 
-        # Both enter selection. The host can hatch without disturbing the guest's choice.
+        # A vote leaves the host alive and able to help the waiting observer.
         egg("guest", "Browse")
         guest = expect("guest", "Choosing", 3, eggs=1)
         assert "№2" in guest[8], guest
         egg("host", "Browse")
         owner = expect("host", "Choosing", 3, eggs=2)
         egg("host", "Confirm")
-        reborn = expect("host", count=1, eggs=0)
-        assert reborn[6:8] == [child[0], "2"], reborn
-        assert str(call("host", NEST + copies + "return Copies(mine);")) == "4"
+        assert expect("host", "Alone", 3, eggs=2)[6] == before[5]
         egg("host", "Confirm", owner[1])
-        egg("host", "Browse")
-        assert expect("host", "Alone", 1, eggs=0)[6] == child[0]
-        assert expect("guest", "Choosing", 1, eggs=1)[6] == before[6]
-        expect("observer", count=1, eggs=0)
-        print("PASS host inherited the selected genome, sibling expired, partner unchanged", flush=True)
+        assert expect("guest", "Choosing", 3, eggs=1)[6] == before[6]
+        expect("observer", count=3, eggs=0)
 
         setup(LEAVE)
-        expect("guest", "None", 1)
+        expect("guest", "None", 3)
         egg("guest", "Confirm", guest[1])
-        assert expect("guest", "None", 1, eggs=1)[6] == before[6]
+        assert expect("guest", "None", 3, eggs=1)[6] == before[6]
+        setup("Place(2,-2.36f,1.08f,-2.8f,-forward);")
+        expect("observer", "Invite", 3)
+        send("observer")
+        expect("host", "Answer", 3)
+        send("host")
+        expect("observer", "Invite", 4, eggs=1)
+        store_eggs(call, until, "host", "host", [4])
+        egg("observer", "Browse")
+        expect("observer", "Choosing", 4)
+        egg("observer", "Confirm")
         setup(PAIR)
-        expect("guest", "Invite", 1)
+        expect("guest", "Invite", 4)
         egg("guest", "Browse")
-        valid = expect("guest", "Choosing", 1)
+        valid = expect("guest", "Choosing", 4)
         egg("guest", "Confirm")
         guest_new = expect("guest", count=0, eggs=0)
         assert guest_new[6] != before[6] and guest_new[7] == "2", guest_new
+        assert expect("host", eggs=0)[6:8] == [child[0], "2"]
+        assert expect("observer", eggs=0)[7] == "2"
+        assert str(call("host", NEST + copies + "return Copies(mine);")) == "4"
         egg("guest", "Confirm", valid[1])
+        setup(PAIR + "Place(2,-5f,1.08f,-3.8f,right);")
+        prepare_nest(call, "host")
         assert expect("guest", "Invite", eggs=0)[6] == guest_new[6]
         assert expect("host", "Invite", eggs=0)[6] == child[0]
         expect("observer")
@@ -273,6 +344,7 @@ op.Invoke(mine,new object[]{TICKET,kind});return true;
         expect("guest", "Answer", 1)
         send("guest")
         expect("host", "Invite", 2, eggs=1)
+        store_eggs(call, until, "host", "guest", [1, 2])
         egg("guest", "Browse")
         dying = expect("guest", "Choosing", 2, eggs=1)
         setup("""
@@ -309,6 +381,6 @@ return v.GetType().GetMethod("AgeLabel",flags).Invoke(v,null)??"";
         egg("host", "Browse")
         expect("host", "Choosing", 1, size=2)
         egg("host", "Confirm")
-        assert expect("host", "Alone", size=2, eggs=0)[7] == "3"
-        print(f"PASS F3 after partner disconnected, lost {link.lost}/{link.count} datagrams", flush=True)
+        assert expect("host", "Alone", count=1, size=2, eggs=1)[7] == "2"
+        print(f"PASS no solo hatch after disconnect, lost {link.lost}/{link.count} datagrams", flush=True)
         stop(proc)

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Где строить гнездо · Соляная бухта</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f1e8;color:#233733;font:16px/1.48 system-ui,sans-serif}
+main{width:min(980px,100%);margin:auto;padding:clamp(14px,3.8vw,40px)}
+h1,p,figure{margin:0}h1{font-size:clamp(27px,4.7vw,46px);letter-spacing:-.043em;font-weight:650;line-height:1.08;margin:10px 0}
+.eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:650;color:#46605b}
+.sub{color:#425853;max-width:70ch}
+fieldset{display:flex;flex-wrap:wrap;gap:6px;border:0;margin:0;padding:0;min-width:0}
+legend{font-size:13px;font-weight:600;margin-bottom:6px}label{cursor:pointer;position:relative}
+input{position:absolute;opacity:0;width:1px;height:1px}
+label span{display:flex;align-items:center;min-height:44px;border-radius:8px;padding:7px 12px;background:#e6e5db;font-size:14px;font-weight:550}
+input:checked+span{background:#1b4943;color:#fff}
+input:focus-visible+span{outline:3px solid #ba5a1f;outline-offset:3px}
+.controls{display:flex;justify-content:space-between;align-items:end;gap:15px;flex-wrap:wrap;margin:23px 0 16px}
+.map{position:relative;overflow:hidden;border-radius:13px;background:#38686a;aspect-ratio:1120/700}
+img,svg{display:block;width:100%;height:auto}svg{position:absolute;inset:0}
+
+polyline{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#base{stroke:#302611;stroke-width:12}
+#baseTop{stroke:#ffce6c;stroke-width:7}
+#far{stroke:#123537;stroke-width:7;stroke-dasharray:13 10}
+#farTop{stroke:#9ffff1;stroke-width:4;stroke-dasharray:13 10}
+#origin{fill:#fff;stroke:#122c2d;stroke-width:5}
+.tag{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;aspect-ratio:1;width:clamp(22px,3vw,34px);font-size:clamp(12px,1.8vw,16px);font-weight:750;border:2px solid #1c302c;border-radius:100%}
+.west{background:#ffce6c;color:#33270e}
+.east{background:#9ffff1;color:#103c3b}
+[hidden]{display:none!important}.readout{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 6px}
+.key{display:flex;gap:8px;align-items:center;line-height:1.4;font-variant-numeric:tabular-nums}
+.key b{border-radius:50%;width:24px;line-height:24px;text-align:center;font-size:13px}
+#trial{margin:13px 0 7px;font-size:clamp(17px,2.1vw,20px);font-weight:600}
+#question{max-width:70ch}
+figcaption,footer{font-size:13px;color:#425853}
+footer{padding-top:13px;border-top:1px solid #c7ccc0;margin-top:22px}
+@media (max-width:520px){label span{padding:7px 9px;font-size:13px}.readout{font-size:14px}.controls{gap:10px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="eyebrow">Соляная бухта · Проверка идеи</p>
+<h1>Где устроить гнездо?</h1>
+<p class="sub">Стая возвращается вместе с яйцом или пустыми лапами. Откуда друзьям идти домой и стоит ли ради этого строить?</p>
+</header>
+<form class="controls">
+<fieldset><legend>Устройство гнезда</legend>
+<label><input name="design" type="radio" value="fixed"><span>А · Готовое</span></label>
+<label><input name="design" type="radio" value="choose"><span>Б · Выбор</span></label>
+<label><input name="design" type="radio" value="build" checked><span>В · Сборка</span></label>
+</fieldset>
+<fieldset><legend>Откуда возвращаются Плюхи</legend>
+<label><input name="start" type="radio" value="clearing"><span>Поляна</span></label>
+<label><input name="start" type="radio" value="shelf"><span>Нижняя полка</span></label>
+<label><input name="start" type="radio" value="crown" checked><span>Крона</span></label>
+</fieldset>
+</form>
+<figure>
+<div class="map">
+<img src="Art/SaltBay/IslandRoutesTop.jpg" width="1120" height="700" alt="Вид сверху на Соляную бухту. Арка на юго-западе, северная площадка восточнее норы.">
+<svg viewBox="0 0 1120 700" aria-hidden="true">
+<polyline id="base"/><polyline id="baseTop"/>
+<g id="northRoute"><polyline id="far"/><polyline id="farTop"/></g>
+<circle id="origin" r="11"/>
+</svg>
+<span class="tag west" style="left:23.48%;top:73.66%">1</span>
+<span class="tag east" id="northTag" style="left:64.11%;top:34.29%">2</span>
+</div>
+<figcaption>
+<div class="readout">
+<span class="key"><b class="west">1</b> У арки <strong id="westD"></strong></span>
+<span class="key" id="northD"><b class="east">2</b> Северная тропа <strong id="eastD"></strong></span>
+</div>
+Белая точка — начало обратного пути. Вторая площадка предложена для проверки. У стаи всегда одно гнездо.
+</figcaption>
+</figure>
+<section aria-live="polite">
+<p id="trial"></p>
+<p id="question"></p>
+</section>
+<footer>Оценка пути по земле в одну сторону. Учтены рельеф и примерные границы трёх стен норы. Прыжки, бревно, животные, прочие препятствия и время сборки исключены. На схеме использован ранний вид берега из Unity. Метки наложены приблизительно, длины рассчитаны по сетке рельефа.</footer>
+<noscript>При включённом JavaScript можно сравнить маршруты для трёх мест встречи. Все расстояния также есть в исследовании NestBuilding.md.</noscript>
+</main>
+<script>
+const distances = {
+ "clearing": {
+  "arch": [
+   7.5,
+   "263.0,384.4 263.0,515.6"
+  ],
+  "north": [
+   29.42,
+   "263.0,384.4 276.1,384.4 289.2,371.2 306.8,371.2 403.0,275.0 556.1,275.0 564.9,266.2 604.2,266.2 608.6,261.9 696.1,261.9 718.0,240.0"
+  ]
+ },
+ "shelf": {
+  "arch": [
+   30.44,
+   "599.9,450.0 599.9,423.8 591.1,415.0 591.1,384.4 586.8,380.0 586.8,345.0 578.0,336.2 569.2,336.2 564.9,340.6 564.9,375.6 534.2,406.2 372.4,406.2 263.0,515.6"
+  ],
+  "north": [
+   15.38,
+   "599.9,450.0 599.9,436.9 613.0,423.8 613.0,397.5 621.8,388.8 630.5,388.8 665.5,353.8 665.5,296.9 669.9,292.5 669.9,279.4 674.2,275.0 683.0,275.0 718.0,240.0"
+  ]
+ },
+ "crown": {
+  "arch": [
+   54.26,
+   "954.2,441.2 954.2,415.0 945.5,406.2 945.5,375.6 941.1,371.2 941.1,323.1 901.8,283.8 735.5,283.8 726.8,275.0 674.2,275.0 669.9,279.4 669.9,292.5 613.0,292.5 564.9,340.6 564.9,345.0 560.5,349.4 560.5,380.0 534.2,406.2 372.4,406.2 263.0,515.6"
+  ],
+  "north": [
+   21.78,
+   "954.2,441.2 954.2,415.0 945.5,406.2 945.5,375.6 941.1,371.2 941.1,323.1 901.8,283.8 761.8,283.8 718.0,240.0"
+  ]
+ }
+}
+const modes = {
+ fixed: 'Гнездо готово у арки. Есть ли по пути домой момент, когда хочется позвать друга на помощь?',
+ choose: 'Стая выбирает площадку, гнездо готово сразу. Обсуждают ли друзья, откуда понесут яйца и где удобнее встретиться?',
+ build: 'Для готовности нужны развилистая ветка и пучок травы. Что друзья сделают с материалами вместе, чего не было при простом выборе места?'
+}
+const byId = id => document.getElementById(id)
+const metres = value => value.toFixed(2).replace('.',',') + ' м'
+function draw(){
+ const mode = document.querySelector('input[name=design]:checked').value
+ const at = document.querySelector('input[name=start]:checked').value
+ const {arch:[west,wline],north:[east,eline]}=distances[at]
+ const fixed=mode==='fixed'
+ for(const id of ['base','baseTop']) byId(id).setAttribute('points',wline)
+ for(const id of ['far','farTop']) byId(id).setAttribute('points',eline)
+ const [x,y]=wline.split(' ')[0].split(',')
+ byId('origin').setAttribute('cx',x)
+ byId('origin').setAttribute('cy',y)
+ byId('northRoute').style.display=fixed?'none':''
+ for(const id of ['northTag','northD']) byId(id).hidden=fixed
+ byId('westD').textContent=metres(west)
+ byId('eastD').textContent=metres(east)
+ byId('trial').textContent=fixed?'Все возвращаются к арке · '+metres(west):(west<east?'До арки':'До северной тропы')+' ближе на '+metres(Math.abs(west-east))
+ byId('question').textContent=modes[mode]
+}
+document.querySelector('form').addEventListener('change',draw)
+draw()
+</script>
+</body>
+</html>

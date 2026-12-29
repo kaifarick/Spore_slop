@@ -117,7 +117,7 @@ namespace SporeSlop.NetworkPickup
                 _help ??= new ControlsPanel(status.transform.parent, _session.ActiveMutations, profiles.Persistent);
                 _help.Tick(keys, !network.IsConnectedClient || choosing || _view.CheatsOpen || _lineage.Open);
                 if (!choosing && !_help.Open && !_view.CheatsOpen)
-                    _lineage.Tick(addressField.isFocused ? null : keys);
+                    _lineage.Tick(addressField.isFocused ? null : keys, _view.Local);
                 _view.SetFamilyOpen(_lineage.Open || _help.Open);
             }
             bool menuVisible = (showMenu || choosing) && _lineage?.Open != true;
@@ -195,7 +195,7 @@ namespace SporeSlop.NetworkPickup
             {
                 string address = network.IsHost ? $"IP хоста: {_hostAddresses}\n" : "";
                 status.text = _help?.Open == true ? "" :
-                    $"{address}Игрок {network.LocalClientId}     WASD · Shift · Пробел     F1 — управление\nE — действие     ЛКМ / Enter — бросить     L — родословная";
+                    $"{address}Игрок {network.LocalClientId}    WASD · Shift · Пробел    N — гнездо    F1 — управление\nE — действие     ЛКМ / Enter — бросить     L — родословная";
                 if (profiles?.SaveFailed == true)
                     status.text = profiles.Notice + "\n" + status.text;
                 return;

@@ -324,11 +324,13 @@ namespace SporeSlop.Tests.PlayMode
             nest.GetType().GetField("_random", hidden).SetValue(nest, new FirstCopy());
             nest.GetType().GetMethod("Conceive", hidden).Invoke(nest, new object[] { genes, other });
             partner.Despawn();
+            NetworkPlayerSceneTests.StoreLooseEggs(network);
             var hint = GameObject.Find("PlayerHUD").transform.Find("NestHint/Label").GetComponent<Text>();
             yield return Wait(() => hint.text.Contains("Мои яйца 1"));
             yield return Press(Key.B);
             yield return Wait(() => hint.text.Contains("№1"));
             yield return Press(Key.Y);
+            NetworkPlayerSceneTests.CompletePreparedIsland(nest, network, 1);
             yield return Wait(() => network.LocalClient.PlayerObject != null && network.LocalClient.PlayerObject != first);
             var child = network.LocalClient.PlayerObject;
             var inherited = Read<Genotype>(child.GetComponent("NetworkGenes"), "OwnGenotype");

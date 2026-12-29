@@ -35,6 +35,7 @@ namespace SporeSlop.NetworkPickup
         public bool HasPickupItem => itemPrefab is NetworkPickupItem;
 
         public Transform PlayerStart(ulong clientId) => playerStarts[_seats[clientId]];
+        internal byte ClutchFor(ulong clientId) => (byte)(_seats[clientId] + 1);
 
         void Start()
         {
@@ -49,8 +50,8 @@ namespace SporeSlop.NetworkPickup
                 ActiveMutations |= Array.IndexOf(args, "-plyukhActions") >= 0;
 #endif
                 // Match both profile policy and action availability before accepting a visitor.
-                // The brook pocket adds a replicated state to NetworkForage.
-                _network.NetworkConfig.ProtocolVersion = (ushort)((persist ? 30 : 31) + (ActiveMutations ? 0 : 2));
+                // Individual-hatch clients must never join a shared-generation session.
+                _network.NetworkConfig.ProtocolVersion = (ushort)((persist ? 34 : 35) + (ActiveMutations ? 0 : 2));
                 Profiles = new ProfileSession(_network, this, genes, persist);
             }
             _network.ConnectionApprovalCallback = Approve;

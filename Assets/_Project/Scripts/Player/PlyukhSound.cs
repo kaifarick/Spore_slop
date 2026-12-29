@@ -88,13 +88,21 @@ namespace SporeSlop.Player
                 Play(body, growFins, growthVolume, 1.35f);
         }
 
-        internal void FirstBreath()
+        internal void ShellCue(AudioClip clip, float gain, float pitch)
+        {
+            if (isActiveAndEnabled && body && clip && Time.time >= _nextHit)
+                Play(body, clip, gain, pitch);
+        }
+
+        internal void FirstBreath(bool local)
         {
             if (!isActiveAndEnabled || voice == null || snuffles == null || snuffles.Length == 0)
                 return;
-            var clip = Pick(snuffles);
-            Play(voice, clip, callVolume, 1.14f);
+            var clip = _appearance.Belly > 0 ? Pick(exhales) : Pick(snuffles);
+            float pitch = 1.16f - .15f * _appearance.Belly + .1f * _appearance.Gills - .27f * _appearance.SizeDelta.z;
+            Play(voice, clip, callVolume * (local ? 1f : .42f), pitch);
             _voiceUntil = Time.time + clip.length / voice.pitch;
+            _nextSniff = _voiceUntil + 2f;
         }
 
         internal void Silence()

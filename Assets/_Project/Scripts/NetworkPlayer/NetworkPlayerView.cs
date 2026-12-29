@@ -15,14 +15,19 @@ namespace SporeSlop.NetworkPlay
         [SerializeField] PlayerVitalsHUD hud;
         CheatPanel _cheats;
         NetworkGenes _local;
+        // The nest and players can spawn in either order, including on a late join.
+        internal readonly NetworkGenes[] Clutches = new NetworkGenes[5]; // marks 1..4
+        internal Camera Output => output;
+        internal PlayerVitalsHUD Hud => hud;
+        internal NetworkGenes Local => _local;
+        internal bool ShowClutches => _local && !_readingFamily && !CheatsOpen && !_cursorFree;
         bool _panelWasOpen;
         bool _cursorFree;
-        Vector2? _lastOrbit;
 
         bool _readingFamily;
         internal bool CheatsOpen => _cheats != null && _cheats.IsOpen;
         internal System.Func<bool> HasFocus = static () => Application.isFocused;
-        public bool AcceptsInput => HasFocus() && !_cursorFree && !_readingFamily && !_cheats.IsOpen;
+        public bool AcceptsInput => HasFocus() && !_cursorFree && !_readingFamily && !CheatsOpen;
 
         internal void SetFamilyOpen(bool open)
         {
@@ -45,15 +50,14 @@ namespace SporeSlop.NetworkPlay
             look.BindPlayer(input);
             look.SetMenuOpen(_readingFamily);
             look.enabled = true;
-            // PlayerCameraInput.OnEnable recenters both axes. Restore them after it runs.
-            if (_local.IsDescendant && _lastOrbit is Vector2 orbit)
+            // Descendants start a new run at the assigned beach. A steep view into
+            // the old nest can otherwise put the camera behind the boulder or arch.
+            look.PanTilt.PanAxis.Value = heading;
+            if (_local.IsDescendant)
             {
-                look.PanTilt.PanAxis.Value = orbit.x;
-                look.PanTilt.TiltAxis.Value = orbit.y;
+                look.PanTilt.TiltAxis.Value = 20;
+                followCamera.PreviousStateIsValid = false;
             }
-            else
-                look.PanTilt.PanAxis.Value = heading;
-            _lastOrbit = null;
             _cursorFree = false;
         }
 
@@ -62,7 +66,6 @@ namespace SporeSlop.NetworkPlay
             // A late despawn of the old body must not detach the new one's camera or HUD.
             if (_local != previous.GetComponent<NetworkGenes>())
                 return;
-            _lastOrbit = new Vector2(look.PanTilt.PanAxis.Value, look.PanTilt.TiltAxis.Value);
             _local = null;
             hud.gameObject.SetActive(false);
             hud.Bind(null, null, null);
@@ -92,7 +95,9 @@ namespace SporeSlop.NetworkPlay
             if (AcceptsInput && _local != null && Keyboard.current != null)
             {
                 var keys = Keyboard.current;
-                if (_local.Prompt.Action == NestAction.Choosing)
+                if (_local.Placement is { Active: true } && keys.gKey.wasPressedThisFrame)
+                    _local.Placement.Cancel();
+                else if (_local.Prompt.Action == NestAction.Choosing)
                 {
                     if (keys.gKey.wasPressedThisFrame) _local.UseEgg(EggAction.Cancel);
                     else if (keys.zKey.wasPressedThisFrame) _local.UseEgg(EggAction.Previous);
@@ -106,11 +111,14 @@ namespace SporeSlop.NetworkPlay
                 else if (_local.ActionsEnabled && keys.vKey.wasPressedThisFrame)
                     _local.UseMutationRpc(SporeSlop.Genetics.MutationAction.SpringTail);
                 else if (keys.qKey.wasPressedThisFrame)
-                    _local.ConsumeRpc();
+                    _local.UseHeld();
                 else if (keys.bKey.wasPressedThisFrame)
                     _local.UseEgg(EggAction.Browse);
                 else if (keys.gKey.wasPressedThisFrame)
-                    _local.AnswerNest(true);
+                {
+                    if (_local.Prompt.Action is NestAction.Answer or NestAction.Waiting) _local.AnswerNest(true);
+                    else if (_local.Choice.Number != 0) _local.UseEgg(EggAction.Withdraw);
+                }
                 else if (keys.fKey.wasPressedThisFrame)
                     _local.AnswerNest(false);
             }

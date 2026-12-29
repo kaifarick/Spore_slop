@@ -21,6 +21,7 @@ namespace SporeSlop.NetworkPlay
         SaltCone[] _cones;
         RollingStone _stone;
         [SerializeField] float waterLevel = -5f;
+        internal float WaterLevel => waterLevel;
 
         readonly NetworkVariable<int> _delivered = new();
         readonly NetworkVariable<bool> _juiceTaken = new();

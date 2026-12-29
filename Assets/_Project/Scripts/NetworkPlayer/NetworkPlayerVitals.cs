@@ -82,14 +82,15 @@ namespace SporeSlop.NetworkPlay
 
         void DisplayStage(byte previous, byte current) => _appearance?.SetAge(current);
 
-        (int elapsed, int limit, byte stage, bool paused, bool extended, bool hasEgg) _shown;
+        (int elapsed, int limit, byte stage, bool paused, bool extended, bool hasEgg, bool stored) _shown;
         string _ageLabel;
 
         internal string AgeLabel()
         {
             var reading = _time.Value;
             if (!IsSpawned || !IsLocalPlayer || reading.Limit == 0) return null;
-            var key = (reading.Elapsed, reading.Limit, _stage.Value, reading.Paused, reading.Extended, _genes.EggCount > 0);
+            var key = (reading.Elapsed, reading.Limit, _stage.Value, reading.Paused, reading.Extended,
+                _genes.EggCount > 0, _genes.StoredEggs > 0);
             if (key == _shown) return _ageLabel;
             _shown = key;
             int left = reading.Limit - reading.Elapsed;
@@ -97,8 +98,8 @@ namespace SporeSlop.NetworkPlay
             string suffix = reading.Paused ? "\nВозраст на паузе" : reading.Extended ? "\nЖизнь продлена" : "";
             if (left <= 600)
             {
-                string next = _shown.hasEgg ? "B в гнезде · выбор яйца" :
-                    "К гнезду с напарником";
+                string next = _shown.stored ? "B в гнезде · выбор яйца" :
+                    _shown.hasEgg ? "Донесите яйцо до гнезда" : "F рядом с напарником";
                 _ageLabel = $"<color=#FFBA82>Осталось {left / 60}:{left % 60:00}{suffix}</color>\n{next}";
             }
             else _ageLabel = $"{stage} · {reading.Elapsed / 60}/{reading.Limit / 60} мин{suffix}";

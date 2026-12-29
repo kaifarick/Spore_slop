@@ -11,11 +11,12 @@ namespace SporeSlop.NetworkPlay
     [DisallowMultipleComponent]
     public sealed class NetworkGenes : NetworkBehaviour
     {
-        enum Offer : byte { None, Absorb, Exhausted, Drink, AlreadyExtended, Empty, PickNut, PickShell, Eat, Shell, PickCone, Cone, Shake, TakeLog, PivotLog, CarryLog, CatchCrab, CarryCrab, FeedCrab }
+        enum Offer : byte { None, Absorb, Exhausted, Drink, AlreadyExtended, Empty, PickNut, PickShell, Eat, Shell, PickCone, Cone, Shake, TakeLog, PivotLog, CarryLog, CatchCrab, CarryCrab, FeedCrab, PickEgg, CarryEgg, DepositEgg, PickFork, PickGrass, LiftFirst, CarryFork, CarryGrass }
         struct Appearance : INetworkSerializeByMemcpy
         {
             public FixedString32Bytes Form;
             public BodyExpression Traits;
+            public byte Clutch;
         }
 
         [SerializeField] LocusDefinition[] loci;
@@ -23,11 +24,27 @@ namespace SporeSlop.NetworkPlay
         readonly NetworkVariable<ulong> _copies = new(0, NetworkVariableReadPermission.Owner);
         readonly NetworkVariable<Offer> _offer = new(default, NetworkVariableReadPermission.Owner);
         readonly NetworkVariable<Appearance> _look = new();
+        internal byte Clutch => _look.Value.Clutch;
+        NetworkPlayerView _view;
         System.Random _draws;
         DiploidGenome _rules;
         CreatureRecord _individual;
         readonly NetworkVariable<int> _eggCount = new(0, NetworkVariableReadPermission.Owner);
         internal int EggCount { get => _eggCount.Value; set => _eggCount.Value = value; }
+        readonly NetworkVariable<int> _stored = new(0, NetworkVariableReadPermission.Owner);
+        internal int StoredEggs { get => _stored.Value; set => _stored.Value = value; }
+        // Readiness survives normal interactions and changing invitation prompts.
+        // The egg number and cancellation ticket are private to the voter.
+        readonly NetworkVariable<EggChoice> _choice = new(default, NetworkVariableReadPermission.Owner);
+        internal EggChoice Choice { get => _choice.Value; set => _choice.Value = value; }
+        // Server-only bookmark after a roster interruption. It grants no consent.
+        internal int ResumeEgg { get; set; }
+        // Private hint only. The sign tells the viewer whether this is their egg.
+        readonly NetworkVariable<int> _nearEgg = new(0, NetworkVariableReadPermission.Owner);
+        readonly NetworkVariable<byte> _nearClutch = new(0, NetworkVariableReadPermission.Owner);
+        readonly NetworkVariable<ulong> _supply = new(0, NetworkVariableReadPermission.Owner);
+        internal ulong Supply => _supply.Value;
+        internal NestPlacement Placement { get; private set; }
         readonly NetworkVariable<NestPrompt> _prompt = new(default, NetworkVariableReadPermission.Owner);
         readonly NetworkVariable<Origin> _origin = new(default, NetworkVariableReadPermission.Owner);
         ForageRoute _route;
@@ -101,6 +118,33 @@ namespace SporeSlop.NetworkPlay
                 _route.Nest.Choose(this, token, action);
         }
 
+        internal void UseHeld()
+        {
+            if (_offer.Value is Offer.CarryFork or Offer.CarryGrass) Placement.Use();
+            else if (_offer.Value == Offer.DepositEgg) DepositRpc(Mathf.Abs(_nearEgg.Value));
+            else ConsumeRpc();
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        internal void BuildRpc(ulong item, uint revision, Vector3 point)
+        {
+            if (!IsSpawned || !_route || !_route.Build || NetworkManager.ShutdownInProgress) return;
+            string error = _route.Build.Place(this, item, revision, point);
+            if (error == null) GetComponent<NetworkPlayerVitals>().Activity();
+            else BuildRejectedRpc(error);
+        }
+
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+        void BuildRejectedRpc(string message) => Placement?.Reject(message);
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        void DepositRpc(int number)
+        {
+            if (IsSpawned && _route && _route.Nest && _grab.Held &&
+                _grab.Held.TryGetComponent<PhysicalEgg>(out var item))
+                _route.Nest.Deposit(this, item, number);
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         internal void ConsumeRpc()
         {
@@ -165,18 +209,47 @@ namespace SporeSlop.NetworkPlay
 
         internal void UseEgg(EggAction action)
         {
-            if (IsSpawned && IsLocalPlayer && EggCount > 0)
-                EggRpc(Prompt.Token, action);
+            if (IsSpawned && IsLocalPlayer && StoredEggs > 0)
+                EggRpc(EggTicket(action), action);
         }
+
+        // Nearby partners change the invitation token. They must not invalidate B or G
+        // while the player is editing their own choice over a delayed connection.
+        internal uint EggTicket(EggAction action) =>
+            action is EggAction.Browse or EggAction.Withdraw ? Choice.Ticket : Prompt.Token;
 
         // Send only after the new body exists. A hatch is not a new spore mutation.
         internal void AnnounceBirth(bool inherited, bool oldAge) => BirthRpc(inherited, oldAge);
 
+        internal string[] BirthTraits { get; private set; }
+        internal float CrackTime { get; set; }
+        internal PlyukhGait Gait { get; private set; }
+        internal PlyukhSound Voice { get; private set; }
+        internal string FormName => _appearance.Form.displayName;
+
+        // Snapshot only the public phenotype. A subsequent spore and an unexpressed
+        // opposite copy must never change what friends see in this birth summary.
+        internal static string[] ExpressedNames(DiploidGenome rules, BodyExpression look)
+        {
+            var names = new System.Collections.Generic.List<string>();
+            foreach (var locus in rules.Loci)
+            {
+                int bit = rules.VisibleBit(locus);
+                if ((look.Visible & bit) == 0) continue;
+                string label = (look.Opposite & bit) != 0 ? locus.OppositeName : locus.DisplayName;
+                names.Add((look.Strong & bit) == 0 ? label : label + " ×2");
+            }
+            return names.ToArray();
+        }
+
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
         void BirthRpc(bool inherited, bool oldAge)
         {
-            if (inherited)
-                GetComponentInChildren<PlyukhSound>()?.FirstBreath();
+            if (inherited && IsClient)
+            {
+                BirthTraits = ExpressedNames(_rules, _look.Value.Traits);
+                _route.Nest.Hatch(this);
+            }
             if (!IsOwner)
                 return;
             var family = _origin.Value;
@@ -195,23 +268,29 @@ namespace SporeSlop.NetworkPlay
                 NestRpc(Prompt.Token, decline);
         }
 
-        (uint ticket, int seconds, int count, int personal) _displayed;
+        (uint ticket, int seconds, int count, int personal, int stored, bool atNest, int chosen) _displayed;
         string _nestMessage;
 
         internal string NestMessage()
         {
-            if (!IsSpawned || !IsLocalPlayer || _route == null || _route.Nest == null ||
-                Prompt.Action == NestAction.None)
+            if (!IsSpawned || !IsLocalPlayer || _route == null || _route.Nest == null)
                 return null;
+            if (Prompt.Action is NestAction.None or NestAction.Alone or NestAction.Invite &&
+                Placement?.Locate() is string location) return location;
+            if (Prompt.Action == NestAction.None) return null;
 
             var nest = _route.Nest;
-            var key = (Prompt.Token, nest.SecondsLeft(Prompt), nest.Conceived, EggCount);
+            // Delay the next invitation hint, but show an actual request immediately.
+            if (nest.Flock.EndsAt > 0 || (nest.ShowingBirth && Prompt.Action == NestAction.Invite)) return null;
+            bool atNest = _route.AtNest(transform.position);
+            var key = (Prompt.Token, nest.SecondsLeft(Prompt), nest.Conceived, EggCount, StoredEggs, atNest, Choice.Number);
             if (_displayed == key && _nestMessage != null)
                 return _nestMessage;
             _displayed = key;
             var family = _origin.Value;
-            string label = $"Плюх {Short(family.Id)}  ·  Пок. {family.Generation}  ·  Мои яйца {EggCount}  ·  Всего {nest.Conceived}";
-            _nestMessage = NetworkNest.Describe(Prompt, label, _displayed.seconds, EggCount, family.Id);
+            string label = $"Плюх {Short(family.Id)}  ·  Мои яйца {EggCount}  ·  В гнезде {StoredEggs}  ·  Всего {nest.Conceived}";
+            _nestMessage = NetworkNest.Describe(Prompt, label, _displayed.seconds,
+                atNest ? StoredEggs : 0, EggCount, family.Id, Choice.Number);
             return _nestMessage;
         }
 
@@ -220,6 +299,7 @@ namespace SporeSlop.NetworkPlay
         public override void OnNetworkSpawn()
         {
             _route = NetworkManager.GetComponent<ForageRoute>();
+            if (IsLocalPlayer) Placement = new NestPlacement(this, _route);
             _grab = GetComponent<PlayerGrab>();
             _vitals = GetComponent<CreatureVitals>();
             _movement = GetComponent<PlayerMovement>();
@@ -249,9 +329,16 @@ namespace SporeSlop.NetworkPlay
                 Apply(_individual.Genes);
             }
             _look.OnValueChanged += Grow;
+            if (IsClient && NetworkObject.IsPlayerObject)
+            {
+                _view = NetworkManager.GetComponent<NetworkPlayerView>();
+                _view.Clutches[Clutch] = this;
+            }
             if (IsOwner)
                 _copies.OnValueChanged += Notify;
             _appearance.BindForm(ModelId, _rules);
+            Gait = _appearance.GetComponent<PlyukhGait>();
+            Voice = _appearance.GetComponent<PlyukhSound>();
             _appearance.Show(_rules, _look.Value.Traits, 0f);
             ReadTraits(_look.Value.Traits);
             _plants = NetworkManager.GetComponent<ShorePlants>();
@@ -265,6 +352,10 @@ namespace SporeSlop.NetworkPlay
 
         public override void OnNetworkDespawn()
         {
+            if (_view && _view.Clutches[Clutch] == this) _view.Clutches[Clutch] = null;
+            _view = null;
+            Placement?.Cancel();
+            Placement = null;
             if (_plants) _plants.Forget(transform);
             _plants = null;
             _look.OnValueChanged -= Grow;
@@ -316,7 +407,9 @@ namespace SporeSlop.NetworkPlay
             ApplyTraits(_rules.Resolve(expression), _movement, _grab);
             _look.Value = new Appearance
             {
-                Form = new FixedString32Bytes(_individual.ModelId), Traits = expression
+                Form = new FixedString32Bytes(_individual.ModelId), Traits = expression,
+                Clutch = NetworkObject.IsPlayerObject
+                    ? NetworkManager.GetComponent<PickupSession>().ClutchFor(OwnerClientId) : (byte)0
             };
             _copies.Value = _rules.PackCopies(genotype);
             if (NetworkObject.IsPlayerObject)
@@ -362,18 +455,45 @@ namespace SporeSlop.NetworkPlay
             _messageUntil = Time.time + 3.5f;
         }
 
+        (Offer action, int number, string direction, NetworkGenes owner) _eggHintKey;
+        string _eggHint;
+        string EggHint()
+        {
+            string direction = _offer.Value == Offer.CarryEgg ? Placement?.Destination() : null;
+            var owner = _view ? _view.Clutches[_nearClutch.Value] : null;
+            var key = (_offer.Value, _nearEgg.Value, direction, owner);
+            if (key == _eggHintKey) return _eggHint;
+            _eggHintKey = key;
+            string egg = $"{(_nearEgg.Value > 0 ? "Ваше яйцо" : "Яйцо друга")} №{Mathf.Abs(_nearEgg.Value)}";
+            if (owner && owner != this)
+                egg += $"  ·  <color=#{NestShells.Ink(owner.Clutch)}>Игрок {owner.OwnerClientId}</color>";
+            return _eggHint = _offer.Value switch
+            {
+                Offer.PickEgg => $"{egg}   ·   E  Поднять",
+                Offer.DepositEgg => $"{egg}\n<size=18>Q  ·  Положить в гнездо</size>",
+                _ => $"{egg}\n<size=17>{direction}</size>"
+            };
+        }
+
         public string Hint()
         {
             if (!IsSpawned || !IsOwner)
                 return null;
             if (_movement.Ride && _movement.Ride.Hint is string rideHint)
                 return rideHint;
+            if (Placement?.Message is string warning) return warning;
             if (_offer.Value == Offer.Absorb)
                 return "E  ·  Поглотить спору";
             if (_offer.Value == Offer.Exhausted)
                 return "Все признаки уже есть";
             if (Prompt.Action != NestAction.Choosing)
             {
+                if (_offer.Value is Offer.PickEgg or Offer.CarryEgg or Offer.DepositEgg) return EggHint();
+                if (_offer.Value == Offer.PickFork) return "E  ·  Взять развилку для гнезда";
+                if (_offer.Value == Offer.PickGrass) return "E  ·  Взять пучок для гнезда";
+                if (_offer.Value == Offer.LiftFirst) return "E  ·  Забрать основу гнезда";
+                if (_offer.Value == Offer.CarryFork) return Placement?.Hint(NestStage.Fork);
+                if (_offer.Value == Offer.CarryGrass) return Placement?.Hint(NestStage.Grass);
                 if (_offer.Value == Offer.PickNut) return "E  ·  Взять солёный орех";
                 if (_offer.Value == Offer.PickShell) return "E  ·  Поднять скорлупку";
                 if (_offer.Value == Offer.Shake) return "E  ·  Тряхнуть орешник";
@@ -407,10 +527,14 @@ namespace SporeSlop.NetworkPlay
         {
             if (!IsSpawned)
                 return;
+            Placement?.Tick();
             if (IsServer)
             {
                 var target = _interaction.CurrentTarget;
                 var offer = Offer.None;
+                int nearEgg = 0;
+                byte nearClutch = 0;
+                ulong supply = 0;
                 if (_grab.Log)
                     offer = _grab.Log.Together ? Offer.CarryLog : Offer.PivotLog;
                 else if (_grab.isActiveAndEnabled && _grab.Held == null && target != null &&
@@ -422,7 +546,25 @@ namespace SporeSlop.NetworkPlay
                 else if (_grab.isActiveAndEnabled)
                 {
                     var item = _grab.Held != null ? _grab.Held.transform : target;
-                    if (item != null && item.TryGetComponent<SaltNut>(out var nut) && !nut.InClaws)
+                    if (item && item.TryGetComponent<NestSupply>(out var part) && part.IsSpawned)
+                    {
+                        bool fork = part.Kind == NestStage.Fork;
+                        if (_grab.Held)
+                        {
+                            offer = fork ? Offer.CarryFork : Offer.CarryGrass;
+                            supply = part.NetworkObjectId;
+                        }
+                        else offer = _route.Build && _route.Build.IsFirst(part) ? Offer.LiftFirst :
+                            fork ? Offer.PickFork : Offer.PickGrass;
+                    }
+                    else if (item && item.TryGetComponent<PhysicalEgg>(out var egg) && egg.IsSpawned)
+                    {
+                        nearEgg = (egg.Parent == this ? 1 : -1) * (egg.Slot + 1);
+                        nearClutch = egg.Clutch;
+                        offer = !_grab.Held ? Offer.PickEgg :
+                            _route.AtNest(transform.position) ? Offer.DepositEgg : Offer.CarryEgg;
+                    }
+                    else if (item != null && item.TryGetComponent<SaltNut>(out var nut) && !nut.InClaws)
                         offer = _grab.Held == null ? (nut.IsShell ? Offer.PickShell : Offer.PickNut) :
                             nut.IsShell ? Offer.Shell : _interaction.FindAnimal(true) ? Offer.FeedCrab : Offer.Eat;
                     else if (item && item.TryGetComponent<AnimalCarry>(out _))
@@ -434,6 +576,9 @@ namespace SporeSlop.NetworkPlay
                     else if (item != null && item.TryGetComponent<SaltCone>(out _))
                         offer = _grab.Held != null ? Offer.Cone : Offer.PickCone;
                 }
+                _nearEgg.Value = nearEgg;
+                _nearClutch.Value = nearClutch;
+                _supply.Value = supply;
                 _offer.Value = offer;
             }
 

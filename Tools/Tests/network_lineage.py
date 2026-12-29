@@ -3,7 +3,7 @@ import json
 import socket
 import uuid
 
-from network_generations import NEST, PAIR, STATE
+from network_generations import NEST, PAIR, STATE, store_eggs
 from network_latency import LOCAL, NET, SETUP
 from network_mutations import SELECT_FORM
 from pickup_contention import stop
@@ -137,10 +137,22 @@ return grabber.GetType().GetProperty("ThrowSpeed").GetValue(grabber);
     until(lambda: profile("parent"), lambda p: arms(p) == "Ba", "short arms confirmed on host disk")
     print("PASS independent profiles, guest mutation persisted immediately", flush=True)
     conceive()
+    store_eggs(call, until, "parent", "parent", [1])
     press("owner", "Browse")
     snapshot("owner", 2, action="Choosing")
     press("owner", "Confirm")
+    snapshot("parent", 2, 1, 0, "Invite")
+    press("parent", "F")
+    snapshot("owner", 2, 1, 1, "Answer")
+    press("owner", "F")
+    snapshot("parent", 2, 1, 1)
+    store_eggs(call, until, "parent", "owner", [2])
+    snapshot("parent", 2, 1, 1, "Invite")
+    press("parent", "Browse")
+    snapshot("parent", 2, 1, 1, "Choosing")
+    press("parent", "Confirm")
     descendant = snapshot("owner", 2, 2, 0)[6]
+    snapshot("parent", 2, 2, 0)
     saved = profile("owner")
     tree = saved["active"]["family"]
     assert arms(saved) == "BA" and strong(saved) and len(tree) == 3 and not saved["history"], saved
@@ -149,11 +161,12 @@ return grabber.GetType().GetProperty("ThrowSpeed").GetValue(grabber);
     child_model = saved["active"]["model"]
     assert child_model in ("soft-plyukh", "longsnout")
     for peer in run:
-        assert call(peer, models) == "soft-plyukh," + child_model
+        assert call(peer, models) == profile("parent")["active"]["model"] + "," + child_model
         assert abs(arm_scale(peer) - .8) < .001, peer
     print("PASS mixed parents, short arms expressed, long arms hidden, base", child_model, flush=True)
+    assert call("parent", NEST + PAIR + "return true;")
     conceive()
-    assert still_saved(saved) and len(profile("parent")["active"]["family"]) == 1
+    assert still_saved(saved) and len(profile("parent")["active"]["family"]) == 3
     # Advance only this isolated host's guest to just before its own limit.
     drink = 'gt.GetMethod("ConsumeRpc",flags).Invoke(mine,null);return true;'
     assert call("parent", NEST + """

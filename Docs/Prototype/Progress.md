@@ -2,11 +2,45 @@
 
 The active deliverable is Steam co-op for [up to four players](../../Decisions.md#adr-029--up-to-four-players). P0.1–P0.3 are complete. The team selected the Windows x64 stack and trusted playing host for P0.4. NetworkPlayer is the only enabled scene in the shared build settings. [Roadmap](Roadmap.md) · [Stack decision](../../Decisions.md#adr-015--windows-x64-steam-connectivity-spike)
 
-## Next session · Building the shared nest
+## Hatching together
 
-Start with the [construction design](SPEC.md#одно-гнездо-на-стаю). Work out how the group chooses one site, which materials players gather, how they gather them together and how each delivery changes the visible nest. Branches, leaves, grass and their quantities are proposals.
+[See the 12-second four-player recording](Art/Playtest/Hatching.mp4) · [Test notes](Testing.md#hatching-and-inherited-traits). The five seconds now include an anticipatory bow, moving eggs and shell taps. Newborns stretch out of their own marked shells in sequence. Control remains live. After the first breaths, a brief roster shows the public body types and expressed traits. Press L to review the current player's full list from this birth. The list survives later mutations until this body leaves the session. [P] Ask friends which child they recognised before reading the recap, what they think ×2 means and whether the sounds prompt them to look around.
 
-[ADR-083](../../Decisions.md#adr-083--one-shared-nest-and-carryable-eggs) records the intended loop. Start without a nest and build one together. An egg appears immediately after mutual consent anywhere. Anyone can deliver it to the finished nest. Only its owner can choose voluntary rebirth. Outcomes after death remain open. The current [NetworkPlayer flow](Generations.md) still uses the prebuilt nest and eggs that are ready immediately. No gameplay changes were made for this design discussion.
+## Group rebirth
+
+[Rules](Generations.md) · [Decision](../../Decisions.md#adr-091--gather-at-the-nest-before-changing-generation) · [Verification](Testing.md#group-rebirth). At the nest, B opens the owner's delivered eggs, Z/X changes the selection and Y signals readiness. G withdraws it. Ready players can help. Unanimity and everyone back at the nest start five seconds. Walking away restarts the clock on return. After the countdown the next run starts on the reset test map with the selected children and the same connections. [P] A roster change preserves the remaining owners' eggs and requires fresh confirmation from at least two people. A lone survivor can play on. The host leaving ends the island.
+
+## One shared nest anywhere on suitable ground
+
+[Free placement](../../Decisions.md#adr-089--free-placement-of-the-shared-nest) · [Verification](Testing.md#free-nest-placement). NetworkPlayer starts without a nest. Hold N to find loose materials or the shared site. Pick up either piece with E. Use Q to preview, turn the camera, Q to commit or G to cancel. Anyone can take back the first piece with E. A different piece and Q nearby complete the nest. A wipe resets it. The two-piece recipe and controls are a trial.
+
+## Personal clutches
+
+[Owner decision](../../Decisions.md#adr-090--personal-clutches-in-one-shared-nest) · [Verification](Testing.md#personal-clutches). A completed nest shows one marked place per active player, even before delivery. A travelling egg keeps its colour and pattern through every pass. The courier can read its owner. Near the rim each number counts only delivered eggs for that owner. B and Z/X raise a selected egg on the owner's screen. Spent shells move to the middle. [P] Check with friends whether each player can point to the right section after a throw and distinguish an empty section from an egg still in transit.
+
+## Physical eggs
+
+[Current controls](Generations.md) · [Verification](Testing.md#physical-eggs). F and the second player's F now work anywhere within 2.5 m. One [physical egg](../../Assets/_Project/Prefabs/PhysicalEgg.prefab) appears beside the pair. E picks up, drops or catches. Throw with the usual attack. Q in the completed nest deposits the egg in the inviter's clutch. Only that owner can inspect it. The four-player macOS fixture passed competing placements, completion by a guest, two throws over the gap, a carrier disconnect and delivery by a third player under simulated packet loss. It stages the approach to the nest. A continuous journey home with people remains untested.
+
+## Next session · Can friends recognise the inheritance?
+
+**Handoff · 2026-12-29.** [Local checks](Testing.md#hatching-and-inherited-traits) covered 18 distinct PlayMode cases and groups of two, four and four dropping to three. Steam and a session with friends are still untested. NetworkPlayer is stopped with a clean scene. Profile saving remains off by default.
+
+[P] Start with a pair at the nest and one easily recognised parental feature. Use B, Z/X and Y, step away once during the countdown, then regroup. Let both players say what they noticed before showing the [trait recap](Art/Playtest/Inheritance.jpg) or explaining L. Record which details they recognised from movement and sound alone, and which needed text. Repeat with four voices talking over the shell taps.
+
+## Return journey and timing with friends
+
+Start with the [nest study](NestBuilding.md) and [two example sites](NestSites.html). The [terrain comparison](Testing.md#nest-site-study) favours the arch for the clearing and the northern site for the far crown. [P] Try the full return on foot from both sides. Check whether a pair chooses to pass the egg or waits to conceive under the arch. Compare a fixed nest, site choice alone and the same choice with one forked branch plus one grass bundle. Check whether the third build still prompts cooperation. The location is free. Revisit quantities and controls after repeated trips.
+
+[P] Ask the first ready player to help the last person. Check whether each player can explain whose egg is missing, what stopped a countdown and whether pressing G affects anyone else's choice. Repeat with a guest leaving. Record waiting time and whether losing a partner in a pair makes the ending too fragile.
+
+**[Expeditions and succession](../../Decisions.md#adr-084--mutation-expeditions-and-multiple-sessions).** Ordinary and rare mutations, generated locations and several sessions per lifetime are the full-game direction. For the nest trial, measure time to first usable egg for a returning pair. Lifespan and outing lengths are [tuning proposals](Aging.md#одна-жизнь-на-несколько-встреч). NetworkPlayer still uses 120 minutes before genetic adjustments and skips profile loading and saving by default.
+
+**[Location presets](../../Decisions.md#adr-085--location-presets).** Start with a single setting and vary its layout. [P] An [emergency egg with wildlife](WorldPlay.md#яйцо-с-местной-фауной) still needs a decision.
+
+**[Free travel and aging](../../Decisions.md#adr-088--free-travel-and-aging-across-islands).** Owner chose option В, superseding ADR-087. One living Plyukh may join any new island with any friends before rebirth. Keep permanent mutations, ancestry, age and spent extension. Each run has a fresh world and no previous eggs. Aging is the main lifetime limit. Rebirth still happens together at the nest. With test profiles, [compare changing hosts before and after the group ending](Testing.md#host-exit-and-local-player-progress). No gameplay or balance change in this decision.
+
+**[One evening on a temporary island](ExpeditionLength.md) [P].** Compare a direct 15–25 minute route with a 35–45 minute outing that includes one rare discovery. Track whether losing eggs prompts premature rebirth when friends have to leave. [All 90 invitation choices](Testing.md#expedition-length-study) were enumerated. Player timing, repeated construction and the cost of losing delivered eggs are untested. No runtime or balance changes.
 
 ## Available in the working tree
 
@@ -54,7 +88,7 @@ Start with the [construction design](SPEC.md#одно-гнездо-на-стаю
 | R02 | Partial | All five forms passed the shared turn, jump, landing and grip fixtures. The host applies gene-driven movement factors. The [three experimental forms](Testing.md#mixed-forms-in-co-op) shared one run through two rebirths and a rejoin. [Four local players](Testing.md#camera-clearance-in-a-four-player-run) completed the route and two passes under automated control. Camera comfort and acceptance with people remain open. [Player prefab](../../Assets/_Project/Prefabs/Player.prefab) |
 | R03, R06 | Partial | [CreatureRecord](../../Assets/_Project/Scripts/Genetics/CreatureRecord.cs) preserves identity across mutations. Conception samples eleven loci, fixes parent links and resolves each opposing pair once. A hidden copy can return in a grandchild. The local profile restores both parental branches across sessions. Harmful hidden carriers remain open. [Plan](Generations.md) |
 | R04, R05, R07 | Partial | Five shared spores draw from nine traits per creature. Four affect silhouette and animation only. Forearms, gills, belly, calf fins and back plates change throw, stamina use, movement and knockback. Public appearance and private copies travel separately. Two additional action genes are retained for inheritance and disabled by default. Reserve limits and temporary effects remain open. [Checks](Testing.md#random-spores--2026-12-16) |
-| R08, R09, R10 | Partial | Players can inspect world eggs, choose one and take over the descendant. Death before committing starts a new line. The Y threshold still returns the same creature. A death archives the old line. Aging, inherited lifespan and one bounded extension are playable. Growth and population loss remain pending. [Checks](Testing.md#world-eggs-and-rebirth--2026-12-21) |
+| R08, R09, R10 | Partial | The [shared ending](Testing.md#group-rebirth) is playable. Death before committing starts a new line. The Y threshold still returns the same creature. A death archives the old line. Aging, inherited lifespan and one bounded extension are playable. Growth and population loss remain pending. [Checks](Testing.md#world-eggs-and-rebirth--2026-12-21) |
 | R11 | Partial | PlayerHUD shows stamina, HP and satiety. A nut restores up to 35 satiety. Passive hunger remains paused for the trial. F2 still allows a starvation test. |
 | R12 | Partial | NetworkPlayer now runs the same PlayerGrab against a TestProp variant on the host. Players can drop, throw and recover the same prop on the authored map. NetworkPickup verifies one prop with a stable ID for the session, exclusive pickup, release, throwing and recovery after holder disconnect. Resource spawning rules, consumption and shared storage are pending. [Prop smoke test](../../Assets/_Project/Tests/PlayMode/PlayerGrabSmokeTests.cs) |
 | R13, R14 | Partial | [Brine Run](FirstOuting.md) supports a jump shortcut, a long walk and a recovery shelf. The population outcome and two-biome resource loop remain open. |

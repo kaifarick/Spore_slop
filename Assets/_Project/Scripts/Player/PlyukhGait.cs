@@ -4,7 +4,7 @@ using UnityEngine;
 namespace SporeSlop.Player
 {
     [DisallowMultipleComponent, RequireComponent(typeof(PlyukhAppearance))]
-    public sealed class PlyukhGait : MonoBehaviour
+    public sealed partial class PlyukhGait : MonoBehaviour
     {
         [SerializeField, Range(0f, 0.08f)] float hipSway = 0.047f;
         [SerializeField, Range(0f, 0.08f)] float compression = 0.046f;
@@ -70,6 +70,8 @@ namespace SporeSlop.Player
 
         void OnDisable()
         {
+            _hatching = false;
+            _bow = _nestTarget = 0f;
             Visible.Remove(this);
             _body.GrowthStarted -= mutation.Begin;
             ClearPose();
@@ -111,8 +113,9 @@ namespace SporeSlop.Player
             Vector2 goal = Attention(turn, edge, holding, thrown, out var partner, out var target);
             float effort = _rig.GetFloat(PlayerAnimation.ExertionHash);
             Vector3 offset = mutation.Prepare(_body, holding ? 0f : freedom, support, swing, stride, effort, ref goal);
+            offset += HatchPose(holding || thrown ? 0f : freedom, speed, ref goal);
             offset += idle.Prepare(_idle > 0f ? rest : 0f, effort,
-                partner != null && partner != _focus, target, _body.Gills, mutation.Flare);
+                partner != null && partner != _focus, target, _body.Gills, Mathf.Max(mutation.Flare, _openGills));
             _focus = partner;
             StopPose(speed, holding || thrown || edge > .1f, rest);
             offset.y -= _sink;
@@ -262,6 +265,7 @@ namespace SporeSlop.Player
             Rotate(_head, _look.y + headNod * (1.6f * _neckDip - 0.6f * _dip) - lift + mutation.Head + 9f * _brakeNod,
                 _look.x * 0.8f + 0.16f * _twist + 0.6f * mutation.Twist,
                 4.5f * _neckRoll + 3f * idle.Lean - 10f * idle.Tilt + mutation.Roll);
+            FinishHatch();
             SetEyes();
         }
 

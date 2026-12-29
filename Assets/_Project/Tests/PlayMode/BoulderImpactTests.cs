@@ -13,7 +13,7 @@ namespace SporeSlop.Tests.PlayMode
         // Test the playable ramp itself. X=6..12 rises two metres from the sand.
         static void SetRolling(Rigidbody body, float x, float speed = 0f)
         {
-            var surface = GameObject.Find("BrineRun").GetComponentInChildren<MeshCollider>();
+            var surface = GameObject.Find("BrineRun/Ground").GetComponent<MeshCollider>();
             Assert.That(surface.Raycast(new Ray(new Vector3(x, 9f, RampLane), Vector3.down), out var ground, 16f));
             float radius = body.GetComponent<SphereCollider>().radius;
             body.position = ground.point + Vector3.up * ((radius + .004f) / ground.normal.y);

@@ -407,6 +407,7 @@ GameObject:
   - component: {fileID: 2468815486225033608}
   - component: {fileID: 686317260819201307}
   - component: {fileID: 5006056898306504910}
+  - component: {fileID: 3948701804142680692}
   m_Layer: 0
   m_Name: NetworkForage
   m_TagString: Untagged
@@ -500,6 +501,12 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   invitationSeconds: 12
   pairReach: 2.5
+  transitionSeconds: 5
+  eggPrefab: {fileID: 3799489954797802979, guid: a237fc7645e3d4e28a1c8b8614a3cd40, type: 3}
+  shellTap: {fileID: 8300000, guid: 725673cfeaca348c2921ebe5a85f2cf0, type: 3}
+  shellBreak: {fileID: 8300000, guid: 00de1a6c3af714d7cb4300f223049853, type: 3}
+  shellDebris: {fileID: 8300000, guid: 039d75a1d97ae4052bd6d97c38c83569, type: 3}
+  hatchVolume: 0.58
 --- !u!114 &2468815486225033608
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -583,6 +590,29 @@ MonoBehaviour:
   touchRadius: 0.29
   glowSeconds: 6
   retriggerSeconds: 0.45
+--- !u!114 &3948701804142680692
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2660749189100130584}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff908c645b1e94becb8985b61fb73b3f, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SporeSlop.NetworkPlay.NestBuild
+  ShowTopMostFoldoutHeaderGroup: 1
+  fork: {fileID: 8076491753608721416, guid: ad97a9abb98434412a34051a59de8fda, type: 3}
+  grass: {fileID: 4903399844740581133, guid: 066ab9109986c41a39397672009497bb, type: 3}
+  forkStarts:
+  - {x: -2.72, y: 0, z: -1.28}
+  - {x: 20.9, y: 1, z: 13.4}
+  - {x: 34, y: 2, z: 2.4}
+  grassStarts:
+  - {x: 3.2, y: 0, z: -1.47}
+  - {x: 27.4, y: 1, z: 10.6}
+  - {x: 36.2, y: 2, z: -3.7}
 --- !u!1 &3178764156849978166
 GameObject:
   m_ObjectHideFlags: 0

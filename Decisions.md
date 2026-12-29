@@ -708,3 +708,71 @@ This adds network identities and scenery per animal. Revisit simulation distance
 This gives supplies a purpose and lets friends help transport an egg without taking control of someone else's lineage. It changes the location restriction in [ADR-032](#adr-032--any-two-players-can-form-a-pair) and immediate readiness in [ADR-038](#adr-038--world-eggs-and-individual-rebirth-at-the-nest). [Personal ownership](#adr-036--personal-ownership-and-voluntary-rebirth) and [multiple eggs per owner](#adr-037--unlimited-eggs-within-a-session) remain.
 
 **Open.** Revisit the death outcomes in ADR-035, ADR-036, ADR-038 and ADR-039 for an owner with no egg, an egg still in transit or a delivered egg. The existing build keeps its previous death rules pending a decision. Nest persistence and additional nests are deferred. Material quantities remain provisional. [Rules and acceptance scenario](Docs/Prototype/SPEC.md#одно-гнездо-на-стаю)
+
+## ADR-084 — Mutation expeditions and multiple sessions
+
+**2026-12-29 · Owner direction for the full game.** Ordinary mutations can change the journey. Searching for a rare heritable mutation gives the group a shared reason to explore generated locations. After finding the source, friends can keep experimenting or set out again. A creature that survives other hazards should normally have time for several sessions. [Old age](#adr-034--finite-lifespan-and-inherited-longevity) remains inevitable. Consenting partners can conceive in any session and each owner can choose succession independently under [ADR-083](#adr-083--one-shared-nest-and-carryable-eggs), including before the discovery.
+
+The same Plyukh can bring a discovery to a different group and take a chance on inheritance later. A long lifespan can make succession feel remote. A short one can force returning players to rush construction. Compare remaining active time on the third meeting with the time needed to finish the nest and deliver an egg. Check whether a second player has a reason to take part in the discovery and whether the group tries anything of its own afterwards.
+
+**Update.** [ADR-088](#adr-088--free-travel-and-aging-across-islands) confirms a fresh island each run. The current slice retains [fresh worlds](#adr-030--characters-and-lineage-across-sessions), the [authored test island](#adr-078--world-scale-and-the-test-island) and the [base sandbox](#adr-064--base-sandbox-first). Source allocation, clues and [lifespan values](Docs/Prototype/Aging.md#одна-жизнь-на-несколько-встреч) remain proposals. [Expedition design](Docs/Prototype/SPEC.md#экспедиция-за-редкой-мутацией)
+
+## ADR-085 — Location presets
+
+**2026-12-29 · Owner clarification of [ADR-084](#adr-084--mutation-expeditions-and-multiple-sessions).** Begin with one location preset. Each future preset has its own look and characteristic interactions. Generation should vary the layout within a preset. Starting with one lets us test whether two visits produce different decisions while the setting stays recognisable. It also limits visual variety until we add another preset.
+
+**[P]** Start with Salt Bay. Compare two layouts with different approaches to the same discovery. Revisit when both feel familiar and friends still choose different routes. Random preset selection is a candidate once there is a second preset. Keep the [authored island](#adr-078--world-scale-and-the-test-island) for the current slice. [Location rules](Docs/Prototype/SPEC.md#пресеты-локаций)
+
+Ending an expedition with a time skip and a new generation is [under discussion](Docs/Prototype/SessionGoals.md#рождение-в-конце-забега). This does not change individual consent, personal succession, island persistence or the rules for leaving a session.
+
+## ADR-086 — Rebirth ends the expedition together
+
+**2026-12-29 · Owner decision for the target game.** The whole party changes generation together at the nest to finish a run. One ready player helps the others find partners and bring eggs home. Nobody hatches alone or continues that expedition as a descendant. Each player still chooses their own delivered egg and consents for themselves. Conceiving with someone and helping carry their egg are separate from choosing a successor. Traits remain hidden until the group commits.
+
+This supersedes individual timing in [ADR-036](#adr-036--personal-ownership-and-voluntary-rebirth), [ADR-038](#adr-038--world-eggs-and-individual-rebirth-at-the-nest), [ADR-083](#adr-083--one-shared-nest-and-carryable-eggs) and [ADR-084](#adr-084--mutation-expeditions-and-multiple-sessions). It resolves the ending question in [ADR-085](#adr-085--location-presets). The current build still performs individual replacement. Ordinary deaths and the outcome for undelivered eggs remain separate questions.
+
+The intended reward for readiness is a reason to help the last friend. The risk is pressuring that person to choose too soon. Test two friends with one egg, reciprocal invitations, an interrupted final confirmation and four players with different remaining lifetimes. Revisit the waiting experience if ready players routinely stand idle or pressure the last one.
+
+**Update.** [ADR-088](#adr-088--free-travel-and-aging-across-islands) resolves island storage and travel before rebirth. Departure alone cannot trigger the group ending. Handling a changed roster on the current island and an emergency egg with wildlife remain open. [Group transition](Docs/Prototype/SPEC.md#общий-финал-у-гнезда) · [Host authority](#adr-017--playing-host-and-independent-server-simulation)
+
+## ADR-087 — One living creature in one expedition
+
+**Superseded by [ADR-088](#adr-088--free-travel-and-aging-across-islands) on 2026-12-29.** The previous rule is retained below for context. The single living creature rule in ADR-039 still applies.
+
+**2026-12-29 · Owner decision for the target game.** Once a Plyukh starts an expedition, that creature can play only in that expedition. Starting or joining a different run before [the group ending](#adr-086--rebirth-ends-the-expedition-together) requires an explicit choice to start a new line. On confirmed start the previous line goes to the read-only archive and a new first-generation founder becomes the sole living creature. The founder inherits no ancestry, acquired traits, eggs, age or extension from the abandoned creature. After a successful group ending the selected descendant is free to start the next expedition with any host.
+
+This narrows the transfer rule in [ADR-030](#adr-030--characters-and-lineage-across-sessions), retains [one living creature](#adr-039--one-living-creature-and-an-archive-of-past-lines) and resolves the abandonment cost in ADR-086. An invite, lobby visit, cancelled start or disconnection alone does not authorise retiring a line. An old world file must never revive an archived creature, overwrite its replacement or decide readiness for the absent owner.
+
+One active lineage prevents branching the same creature across islands. The cost is high if the former host becomes unavailable. Island storage, how remaining friends finish after a departure and recovery from stale saves remain open. Check a cancelled join, a confirmed switch and a late message from the old host before enabling this in persistent play. [Rules and two-host scenario](Docs/Prototype/CharacterPersistence.md#один-плюх-в-одном-забеге)
+
+## ADR-088 — Free travel and aging across islands
+
+**2026-12-29 · Owner decision for the target game.** Adopt [option В](Docs/Prototype/ExpeditionLength.md#в-временная-стая-на-каждом-острове). A player can take their one living Plyukh into any new run with any friends or host, including before a group rebirth. Leaving, disconnecting or changing islands never creates a founder, retires a line or counts as consent. This supersedes [ADR-087](#adr-087--one-living-creature-in-one-expedition) and confirms [personal profiles and fresh worlds](#adr-030--characters-and-lineage-across-sessions).
+
+Keep identity, lineage, permanent mutations including harmful ones, active age and any lifetime extension already used. Each island starts fresh. No world, nest, loose items, unused eggs or readiness carry over. [Aging](#adr-034--finite-lifespan-and-inherited-longevity) is the main limit on playing one creature. Longevity and extension remain finite. Other causes of death still apply. [Joint rebirth](#adr-086--rebirth-ends-the-expedition-together) ends the current run for the whole party and makes the chosen offspring available for future runs. The previous party has no say over a later island.
+
+Friends can change schedules without stranding a living character. Players may repeatedly switch islands to seek better opportunities or feel rushed to use an egg before leaving. Revisit after a [two-host check](Docs/Prototype/CharacterPersistence.md#путешествие-с-другими-друзьями) if frequent restarts displace exploration or loss of eggs pressures friends into rebirth. Lifespan values, how the remaining party finishes after a disconnect and joining a running game are separate issues. [GDD](Docs/Prototype/SPEC.md#персонажи-и-родословная-между-сессиями)
+
+## ADR-089 — Free placement of the shared nest
+
+**2026-12-29 · Owner decision.** Start each NetworkPlayer island without a nest. The group can pick any sufficiently flat, dry, unobstructed stretch of supported ground. The two sites in the [earlier study](Docs/Prototype/NestSites.html) are examples. Keep one public construction site per island as in [ADR-083](#adr-083--one-shared-nest-and-carryable-eggs). Moving the objective changes the return journey while the landmark arch and player starts stay put.
+
+**[P] First trial.** One forked branch and one bundle of grass in either order. The first accepted placement sets a reversible location. Anyone can pick up that same piece and change the plan. Adding the missing type completes the nest for the rest of the run. The host checks possession, revision, reach, supports and clearance. A competing placement leaves its material with its carrier. Contributions survive a builder leaving. A new run clears the site and supplies.
+
+Two carriers can contribute in parallel. A solo builder can finish in two trips. The cost is finding suitable ground and repeating the errand on every island. Revisit after a [third outing](Docs/Prototype/NestBuilding.md#когда-оставить-сборку-а-когда-убрать) if people cannot read the footprint, keep moving each other's foundations or bring both pieces out of habit. The [group ending](#adr-086--rebirth-ends-the-expedition-together) remains a separate change.
+
+## ADR-090 — Personal clutches in one shared nest
+
+**2026-12-29 · Owner decision.** Keep [one freely placed nest](#adr-089--free-placement-of-the-shared-nest). A distinct place in the same bowl belongs to each active Plyukh. Any carrier can deliver an egg. It joins the inviter's clutch automatically, regardless of who built the nest or carried it last. No extra building, inventory limit or permission to inspect someone else's offspring. Only the owner sees their selection. The [group ending](#adr-086--rebirth-ends-the-expedition-together) is a separate step.
+
+Sharing a destination keeps passes useful. Separating the clutches lets friends see who still needs help. It also makes the rim busier and makes delivery counts public. [P] Try a colour and a pattern on the egg and rim, plus a nearby owner label and delivered count. Zero means no delivery, even if a friend is already carrying an egg. Revisit the markings if [friends confuse owners](Docs/Prototype/NestBuilding.md#одно-гнездо-или-по-гнезду-каждому) after a pass, or read a full clutch as agreement to finish.
+
+## ADR-091 — Gather at the nest before changing generation
+
+**2026-12-29 · Owner decision.** Each player confirms a delivered personal egg at the [shared nest](#adr-090--personal-clutches-in-one-shared-nest). A ready player can leave to help a friend. Only unanimous consent and the whole party back at the nest start the five-second countdown. Anyone can cancel. The [group decision](#adr-086--rebirth-ends-the-expedition-together) ends that island. Each owner gets exactly the selected child on a fresh island.
+
+Gathering gives everyone a visible last chance to stay together before losing the other eggs. A collision can push a friend outside the rim. [P] In NetworkPlayer, crossing the boundary interrupts the clock but keeps the choices. Returning starts five full seconds. Changing a choice withdraws that person's consent immediately. No rare mutation or additional vote from the host is required.
+
+**[P] Roster change experiment.** A disconnect cancels the clock and all votes. Preserve the remaining players' eggs and reopen the same choice for review. Allow new votes by a party of at least two. The last player can explore and keep their current creature under [ADR-088](#adr-088--free-travel-and-aging-across-islands). Revisit if a pair regularly loses its chance to finish because of a brief interruption. [Trade-offs](Docs/Prototype/Generations.md#если-друг-отключился)
+
+**[P] Presentation trial.** [Hatching on the new beach](Docs/Prototype/Testing.md#hatching-and-inherited-traits) uses the existing commitment time. The short delay between shells is visual and audible only. Movement stays available. A shared recap shows public traits. L shows the current player's complete visible list as it was at birth for this run. Keeping the record local avoids exposing the losing allele or changing the profile format. An earlier birth cannot be reconstructed from current genes after a mutation. Revisit the recap duration and placement if people read it instead of watching friends or miss their own new traits.

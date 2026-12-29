@@ -17,6 +17,8 @@ namespace SporeSlop.UI
         readonly UnityEngine.UI.Text _caption, _first, _second, _focus, _route, _footer, _empty;
         readonly RectTransform _branches;
         readonly UnityEngine.UI.Text _timeline;
+        readonly UnityEngine.UI.Text _birth;
+        NetworkGenes _local;
         Lineage _root;
         CreatureProfile _profile;
         static readonly Color Ink = new(.08f, .14f, .15f, .98f);
@@ -55,6 +57,10 @@ namespace SporeSlop.UI
             _footer.rectTransform.anchoredPosition = new Vector2(0, 35);
             _timeline = Label(_panel, "Generations", -105, 16, new Color(.8f, .9f, .86f));
             _timeline.rectTransform.sizeDelta = new Vector2(576, 115);
+            _birth = Label(_panel, "At birth", 0, 16, Gold);
+            var born = _birth.rectTransform;
+            born.anchorMin = born.anchorMax = born.pivot = new Vector2(.5f, 1);
+            born.anchoredPosition = new Vector2(0, -282);
             _panel.gameObject.SetActive(false);
         }
 
@@ -110,8 +116,9 @@ namespace SporeSlop.UI
             _panel.gameObject.SetActive(false);
         }
 
-        public void Tick(Keyboard keys)
+        public void Tick(Keyboard keys, NetworkGenes local)
         {
+            _local = local;
             if (_profile.Active == null)
                 return;
             if (keys?.lKey.wasPressedThisFrame == true || (Open && keys?.escapeKey.wasPressedThisFrame == true))
@@ -165,7 +172,21 @@ namespace SporeSlop.UI
             for (var node = _root; node != null && chain.Count < VisibleGenerations; node = node.First)
                 chain.Add(node);
             int extra = chain.Count == 1 ? 0 : 30 + 22 * ((chain.Count + 7) / 8);
-            _panel.sizeDelta = new Vector2(600, 346 + extra);
+            float traits = 0;
+            bool show = _archive == 0 && _path.Count == 0 && _local && _local.CreatureId == _selected.Id &&
+                _local.BirthTraits != null;
+            _birth.gameObject.SetActive(show);
+            if (show)
+            {
+                var list = _local.BirthTraits;
+                string names = list.Length == 0 ? "Без видимых мутаций" : string.Join("  ·  ", list);
+                _birth.text = $"При рождении   ·   {_local.FormName}   ·   {names}";
+                traits = Mathf.Ceil(_birth.preferredHeight) + 10;
+                _birth.rectTransform.sizeDelta = new Vector2(588, traits);
+            }
+            _timeline.rectTransform.anchoredPosition = new Vector2(0, -105 - traits / 2);
+            _panel.sizeDelta = new Vector2(600, 346 + extra + traits);
+            PlaytestUI.Fit(_panel);
             _timeline.gameObject.SetActive(extra > 0);
             if (extra == 0) return;
             var text = new System.Text.StringBuilder("Линия Плюхов   ·   от старших к младшим");

@@ -26,13 +26,16 @@ namespace SporeSlop.NetworkPlay
         internal NetworkForage Run { get; set; }
         internal WetClay Clay => Run ? Run.Clay : null;
         internal NetworkNest Nest { get; set; }
+        internal NestBuild Build { get; set; }
         internal Transform NestPoint => nest;
         internal IslandBrook Brook => brook;
         public int Goal => goal;
 
         void Awake() => _network = GetComponent<NetworkManager>();
 
-        internal bool AtNest(Vector3 position)
+        internal bool AtNest(Vector3 position) => (Build ? Build.Ready : isActiveAndEnabled) && InRange(position);
+
+        internal bool InRange(Vector3 position)
         {
             Vector3 offset = position - nest.position;
             return offset.y > 0f && offset.y < 1.75f &&

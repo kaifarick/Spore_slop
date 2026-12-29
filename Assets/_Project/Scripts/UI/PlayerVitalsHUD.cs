@@ -23,6 +23,8 @@ namespace SporeSlop.UI
         RectTransform _ageBacking;
 
         public CreatureVitals Vitals { get; private set; }
+        internal RectTransform NestPanel => (RectTransform)nestHint.transform.parent;
+        internal RectTransform ActionPanel => (RectTransform)ledgeHint.transform.parent;
 
         void Awake()
         {

@@ -7,7 +7,9 @@ namespace SporeSlop.Player
     {
         SkinnedMeshRenderer _skin;
         int _index;
-        float _delay;
+        float _delay, _wake;
+
+        internal void WakeAt(float time) => _wake = time;
 
         internal void BindSkin()
         {
@@ -26,6 +28,14 @@ namespace SporeSlop.Player
         {
             if (_index < 0)
                 return;
+            if (_wake > 0f)
+            {
+                float tOpen = (Time.time - _wake) / .16f;
+                _skin.SetBlendShapeWeight(_index, Mathf.SmoothStep(100f, 0f, tOpen));
+                if (tOpen < 1f) return;
+                _wake = 0f;
+                _delay = .42f;
+            }
             _delay -= Time.deltaTime;
             if (_delay > 0f)
                 return;
@@ -38,6 +48,7 @@ namespace SporeSlop.Player
 
         void OnDisable()
         {
+            _wake = 0f;
             if (_skin != null && _index >= 0)
                 _skin.SetBlendShapeWeight(_index, 0f);
         }
