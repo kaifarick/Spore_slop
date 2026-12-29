@@ -16,6 +16,7 @@ using static UnityEngine.Mathf;
 public static class BakeCove
 {
     const string Prefab = "Assets/_Project/Prefabs/NetworkForage.prefab";
+    const string CrabPrefab = "Assets/_Project/Prefabs/NetworkCrab.prefab";
     const string Folder = "Assets/_Project/Models/SaltBay/";
     const string Arch = "Arch rosette";
 
@@ -913,7 +914,7 @@ public static class BakeCove
     public static string PreviewDen()
     {
         if (!Application.isPlaying) throw new InvalidOperationException("Preview requires Play Mode");
-        var den = Object.FindFirstObjectByType<CollectorCrab>().transform.Find("Salt Bay/Cave");
+        var den = Object.FindFirstObjectByType<CollectorCrab>().transform.Find("Den/Cave");
         var result = Den(den,false);
         Physics.SyncTransforms();
         return result;
@@ -922,21 +923,21 @@ public static class BakeCove
     public static string BuildDen()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Stop Play Mode");
-        var root = PrefabUtility.LoadPrefabContents(Prefab);
+        var root = PrefabUtility.LoadPrefabContents(CrabPrefab);
         try
         {
-            var bay = root.transform.Find("Salt Bay");
-            if (!bay) throw new InvalidOperationException("Run BakeSaltBay.Build first");
-            var den = bay.Find("Cave");
+            var home = root.transform.Find("Den");
+            if (!home) throw new InvalidOperationException("Run BakeSaltBay.BuildCrab first");
+            var den = home.Find("Cave");
             if (!den)
             {
                 den = new GameObject("Cave",typeof(MeshFilter),typeof(MeshRenderer)).transform;
-                den.SetParent(bay,false);
-                den.localPosition = new Vector3(19.28f,.5f,6.52f);
+                den.SetParent(home,false);
+                den.localPosition = new Vector3(.04f,0f,1.2f);
             }
             var result = Den(den,true);
-            PrefabUtility.SaveAsPrefabAsset(root,Prefab,out bool ok);
-            if (!ok) throw new InvalidOperationException("Failed to save "+Prefab);
+            PrefabUtility.SaveAsPrefabAsset(root,CrabPrefab,out bool ok);
+            if (!ok) throw new InvalidOperationException("Failed to save "+CrabPrefab);
             return result;
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }

@@ -1,8 +1,26 @@
-# Prototype progress · 2026-12-27
+# Prototype progress · 2026-12-29
 
 The active deliverable is Steam co-op for [up to four players](../../Decisions.md#adr-029--up-to-four-players). P0.1–P0.3 are complete. The team selected the Windows x64 stack and trusted playing host for P0.4. NetworkPlayer is the only enabled scene in the shared build settings. [Roadmap](Roadmap.md) · [Stack decision](../../Decisions.md#adr-015--windows-x64-steam-connectivity-spike)
 
+## Next session · Building the shared nest
+
+Start with the [construction design](SPEC.md#одно-гнездо-на-стаю). Work out how the group chooses one site, which materials players gather, how they gather them together and how each delivery changes the visible nest. Branches, leaves, grass and their quantities are proposals.
+
+[ADR-083](../../Decisions.md#adr-083--one-shared-nest-and-carryable-eggs) records the intended loop. Start without a nest and build one together. An egg appears immediately after mutual consent anywhere. Anyone can deliver it to the finished nest. Only its owner can choose voluntary rebirth. Outcomes after death remain open. The current [NetworkPlayer flow](Generations.md) still uses the prebuilt nest and eggs that are ready immediately. No gameplay changes were made for this design discussion.
+
 ## Available in the working tree
+
+- **[Arch and crab contact](Testing.md#arch-and-crab-contact).** The nest arch blocks the player at the posts. The crab has a solid shell when walking and follows a circling player with gradual turns. Carry, release and throw still use the separate grip.
+
+- **[Multiple animal habitats](SaltBayNature.md#зоны-обитания) · [ADR-082](../../Decisions.md#adr-082--multiple-animal-habitats).** Duplicate a zone or increase Count in NetworkPlayer. Each crab or grazer has a separate network prefab instance. The host can also read zones configured from code before startup. The saved map keeps one of each. [Checks](Testing.md#multiple-animal-habitats). Next observe two players picking up different crabs in one area.
+
+- **[Animal habitats and damage](SaltBayNature.md#зоны-обитания) · [ADR-081](../../Decisions.md#adr-081--animal-habitats-and-charge-damage).** Move or rotate either home under Animal habitats in NetworkPlayer before starting. The collector’s landmarks follow its den. Bodun deals 10 HP [P] once on any contact during the rush. [Checks](Testing.md#habitats-and-charge-damage). Next try a different pair of flat patches and check how easily a second player reads the wind-up.
+
+- **[Step and ramp support](Testing.md#step-and-ramp-support) · 2026-12-29.** Fixed the regression where the rock edge check could cancel support while walking onto a shallow step or incline. PlyukhDebug covers both directions at three speeds. A separate test pauses and backs off a 25 cm riser. Player dimensions, step height, jump grace and level geometry are unchanged.
+
+- **[Animal interactions](SaltBayNature.md#краб-собиратель) · [ADR-080](../../Decisions.md#adr-080--handling-animals-and-provoking-a-rush).** [See the collector at the nest](Art/SaltBay/CollectorCarry.png) · [Checks](Testing.md#animal-interactions). NetworkPlayer supports catching, carrying, releasing, throwing and feeding the crab. Bodun now warns and charges once when crowded or struck. The upper plate and specific reactions to mutation, Sneeze and Spring Tail are retired. Next try the encounters with two players and check that both see the same holder and landing. A shared egg remains a future experiment.
+
+- [Three island layouts](IslandConcepts.html) · [Level design study](LevelDesign.md). Design only [P]. Compare a ring, two loops meeting at the den and a terraced bay. First observe whether two pairs meet and share a trick on the current island. Widen the saddle only if needed. [Map checks](Testing.md#island-layout-study). No scene changes or player results.
 
 - [Session goals](SessionGoals.md) · [Three scenarios for 2–4 friends](SessionStories.html). Design study [P]. Compare a free start, a clue and an invitation to launch together. The examples use earlier footage. Nest projects, group death rules and the reason to return for another session still need player evidence.
 
@@ -42,6 +60,8 @@ The active deliverable is Steam co-op for [up to four players](../../Decisions.m
 | R13, R14 | Partial | [Brine Run](FirstOuting.md) supports a jump shortcut, a long walk and a recovery shelf. The population outcome and two-biome resource loop remain open. |
 
 ## Start here next session
+
+**[World scale](../../Decisions.md#adr-078--world-scale-and-the-test-island).** Aim for a large map later. Continue testing content on the current island. Only adjust terrain where a specific test or placement needs it.
 
 **[Brook view](SaltBayNature.md#ручей-у-поляны) · 2026-12-27.** [Before and after](Art/SaltBay/BrookView.mp4) · [Guest view](Art/SaltBay/BrookGuest.jpg) · [Measurements](Testing.md#brook-view). At the spring, face the sea and watch the foam before dropping a cone. The standard camera rises smoothly, less on the bar and shoals. In eight scripted passes the local skin covered the centre of the cone in 58 of 216 bend samples before the change and none after. Four local windows also passed both directions with the two central players swapping positions.
 

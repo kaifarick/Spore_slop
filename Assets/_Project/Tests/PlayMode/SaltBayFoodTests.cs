@@ -19,7 +19,7 @@ namespace SporeSlop.Tests.PlayMode
         static T Field<T>(Component c, string property) =>
             (T)c.GetType().GetProperty(property).GetValue(c);
 
-        Component Crab => Nest().GetComponent("CollectorCrab");
+        Component Crab => Residents("CollectorCrab").Single();
         string CrabState => Field<object>(Crab, "Phase").ToString();
         Vector3 CrabAt => Field<Vector3>(Crab, "Position");
 
@@ -258,6 +258,10 @@ namespace SporeSlop.Tests.PlayMode
         {
             var start = CrabAt;
             var shore = Crab.GetType().GetField("_shore", NonPublic).GetValue(Crab);
+            var contains = shore.GetType().GetMethod("Contains", NonPublic);
+            Assert.That(contains.Invoke(shore, new object[] { start }), Is.True);
+            Assert.That(contains.Invoke(shore, new object[] { start + Vector3.left * 30f }), Is.False,
+                "A distant drop at beach height must not send the collector across the island");
             var next = shore.GetType().GetMethod("Next", NonPublic);
             Vector3 Step(Vector3 from, Vector3 to) =>
                 (Vector3)next.Invoke(shore, new object[] { from, to });
@@ -311,43 +315,111 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest, Category("ActiveMutations")]
-        public IEnumerator SaltBayDenBlocksGustAndCrabDucksAtAClearSneeze()
+        public IEnumerator SaltBayMutationAndActionsDoNotInterruptTheCrab()
         {
+            PlacePlayer(CrabAt + new Vector3(0, 1.04f, -1.35f), Vector3.forward);
+            yield return Until(() => CrabState == "Watch", "Watching a visitor");
+            var at = CrabAt;
+            GiveAction(MutationAction.SpringTail);
             GiveAction(MutationAction.Sneeze);
-            var start = CrabAt;
-            PlacePlayer(start + new Vector3(0, 1.04f, 2.7f), Vector3.back);
-            yield return new WaitForSeconds(.19f);
+            Assert.That(CrabState, Is.EqualTo("Watch"));
+            FireAction(MutationAction.SpringTail);
             FireAction(MutationAction.Sneeze);
-            Assert.That(CrabState, Is.EqualTo("Home"), "A sneeze behind the rocks is screened");
-            yield return new WaitForSeconds(.9f);
-            PlacePlayer(start + new Vector3(0, 1.04f, -2), Vector3.forward);
-            yield return new WaitForSeconds(.18f);
-            FireAction(MutationAction.Sneeze);
-            Assert.That(CrabState, Is.EqualTo("Skid"));
-            yield return Until(() => Vector3.Distance(start, CrabAt) > .7f, "Sidesteps instead of hitting the den");
-            Assert.That(CrabAt.z, Is.LessThan(start.z + .34f));
+            Assert.That(CrabState, Is.EqualTo("Watch"));
+            Assert.That(Vector3.Distance(CrabAt, at), Is.LessThan(.01f));
         }
 
-        [UnityTest, Category("ActiveMutations")]
-        public IEnumerator SaltBaySeesAMutationAndHopsWithoutConsumingTheTail()
+        IEnumerator CatchCollector()
         {
-            // The hop follows NGO server time. Forced frame steps in a fast batch
-            // run can expire the two-second tail before the hop reaches its apex.
-            // KeyboardPlayModeTest restores the previous step in teardown.
-            Time.captureDeltaTime = 0f;
-            var start = CrabAt;
-            PlacePlayer(start + new Vector3(0, 1.04f, -1.35f), Vector3.forward);
-            yield return new WaitForSeconds(.19f);
-            GiveAction(MutationAction.SpringTail);
-            Assert.That(CrabState, Is.EqualTo("Marvel"));
-            yield return new WaitForSeconds(.3f);
-            FireAction(MutationAction.SpringTail);
-            Assert.That(CrabState, Is.EqualTo("Hop"));
-            var chest = Crab.transform.Find("Salt Bay/Collector/Carapace");
-            yield return Until(() => chest.position.y > start.y + .54f, "Tucks feet in the air");
-            var tail = _player.GetComponent("MutationActions");
-            Assert.That(tail.GetType().GetProperty("Armed", NonPublic).GetValue(tail), Is.True);
-            Assert.That(Vector3.Distance(CrabAt, start), Is.LessThan(.01f));
+            PlacePlayer(CrabAt + new Vector3(0, 1.04f, -1.21f), Vector3.forward);
+            yield return PushTicks(8);
+            Grab();
+            yield return Until(() => CrabState == "Held", "E at arm's length catches the collector");
+            Assert.That(Field<ulong>(Crab.transform.Find("Crab grip").GetComponent("NetworkGrabbable"),
+                "HolderClientId"), Is.EqualTo(_network.LocalClientId));
+        }
+
+        [UnityTest]
+        public IEnumerator SaltBayCarryCollectorToNestAndRelease()
+        {
+            var den = CrabAt;
+            yield return CatchCollector();
+            PlacePlayer(new Vector3(-2, 1.08f, -3.8f), Vector3.right);
+            yield return PushTicks(32);
+            Assert.That(Vector3.Distance(CrabAt, _player.transform.position), Is.LessThan(1.7f));
+            Grab();
+            yield return Until(() => CrabState != "Held" && CrabState != "Flight", "Landed at the nest");
+            var drop = CrabAt;
+            Assert.That(Crab.GetType().GetField("_shore", NonPublic).GetValue(Crab),
+                Is.Not.SameAs(Crab.GetType().GetField("_beach", NonPublic).GetValue(Crab)));
+            Assert.That(Vector3.Distance(drop, _player.transform.position), Is.LessThan(2.5f));
+            yield return Until(() => CrabState == "Watch" || CrabState == "Flee" || CrabState == "Roam",
+                "Resumes life where it landed");
+            Assert.That(Vector3.Distance(CrabAt, den), Is.GreaterThan(10f));
+            var run = Nest().GetComponent("NetworkForage");
+            run.GetType().GetMethod("Restart", NonPublic).Invoke(run, null);
+            yield return PushTicks(3);
+            Assert.That(Vector3.Distance(CrabAt, den), Is.LessThan(.05f));
+        }
+
+        [UnityTest]
+        public IEnumerator SaltBayThrowCollectorAndRecoverFromSea()
+        {
+            var den = CrabAt;
+            yield return CatchCollector();
+            PlacePlayer(new Vector3(17.3f, 1.55f, 3f), Vector3.back);
+            yield return PushTicks(12);
+            Grab(true);
+            Assert.That(CrabState, Is.EqualTo("Flight"));
+            var body = Crab.transform.Find("Crab grip").GetComponent<Rigidbody>();
+            yield return new WaitForFixedUpdate();
+            Assert.That(body.linearVelocity.z, Is.LessThan(-3f));
+            body.position = Vector3.down * 8f;
+            yield return Until(() => CrabState == "Home", "Crab returns to the den");
+            yield return PushTicks(3);
+            Assert.That(Vector3.Distance(CrabAt, den), Is.LessThan(.05f));
+            Assert.That(body.isKinematic);
+            Assert.That(body.GetComponent<Collider>().enabled, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator SaltBayInterruptedGripFreesCollector()
+        {
+            yield return CatchCollector();
+            var grab = (Behaviour)_player.GetComponent("PlayerGrab");
+            grab.enabled = false;
+            yield return Until(() => CrabState != "Held" && CrabState != "Flight", "Lands on interruption");
+            Assert.That(Field<ulong>(Crab.transform.Find("Crab grip").GetComponent("NetworkGrabbable"),
+                "HolderClientId"), Is.EqualTo(ulong.MaxValue));
+            grab.enabled = true;
+        }
+
+        [UnityTest]
+        public IEnumerator SaltBayFeedCollectorKeepsShellAndPlayerHunger()
+        {
+            yield return PickSnack();
+            var snack = Orchard().Single(o => o.GetComponent<Rigidbody>().isKinematic);
+            var vitals = _player.GetComponent("CreatureVitals");
+            vitals.GetType().GetMethod("AdjustSatiety").Invoke(vitals, new object[] { -75f });
+            float hunger = Value(vitals, "Satiety");
+            PlacePlayer(CrabAt + new Vector3(0, 1.04f, -1.46f), Vector3.forward);
+            yield return PushTicks(8);
+            Grab();
+            Assert.That(CrabState, Is.EqualTo("Eat"));
+            Assert.That(Field<bool>(Crab, "Calm"));
+            Assert.That(Value(vitals, "Satiety"), Is.EqualTo(hunger));
+            Assert.That(Field<bool>(snack.GetComponent("SaltNut"), "IsShell"));
+            Assert.That(snack.GetComponent<Rigidbody>().isKinematic);
+            yield return PressEggKey(Key.Q);
+            Assert.That(Value(vitals, "Satiety"), Is.EqualTo(hunger));
+            Grab();
+            Assert.That(snack.GetComponent<Rigidbody>().isKinematic, Is.False);
+            yield return Until(() => CrabState != "Eat", "Finished chewing");
+            PlacePlayer(CrabAt + new Vector3(-.84f, 1.04f, 0), Vector3.right);
+            yield return PushTicks(18);
+            Assert.That(CrabState, Is.Not.EqualTo("Flee"));
+            Grab();
+            Assert.That(CrabState, Is.EqualTo("Held"));
         }
     }
 }

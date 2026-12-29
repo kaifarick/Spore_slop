@@ -83,6 +83,7 @@ namespace SporeSlop.Player
 
             if (Log || _held != null)
             {
+                if (_held && _held.TryGetComponent<SaltNut>(out var nut) && nut.TryFeed(this, _interaction)) return;
                 ForceRelease();
                 return;
             }
@@ -155,6 +156,7 @@ namespace SporeSlop.Player
                 return;
             }
 
+            if (target.TryGetComponent<AnimalCarry>(out var animal)) animal.PrepareGrip(holdPoint.rotation);
             _held = target;
             target.SetHolder(this);
             if (target.WaistCarry != null)
@@ -164,7 +166,7 @@ namespace SporeSlop.Player
                 return;
             }
 
-            if (_held.Body != null)
+            if (_held.Body != null && !_held.Body.isKinematic)
             {
                 _held.Body.linearVelocity = Vector3.zero;
                 _held.Body.angularVelocity = Vector3.zero;

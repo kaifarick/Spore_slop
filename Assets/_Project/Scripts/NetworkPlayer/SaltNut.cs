@@ -119,12 +119,26 @@ namespace SporeSlop.NetworkPlay
             }
         }
 
-        internal bool TryEat(PlayerGrab grab, CreatureVitals vitals)
+        bool Open(PlayerGrab grab)
         {
             if (!IsSpawned || !IsServer || !Ripe || !grab.isActiveAndEnabled ||
-                vitals.gameObject != grab.gameObject || _prop.Holder != grab || grab.Held != _prop)
-                return false;
+                _prop.Holder != grab || grab.Held != _prop) return false;
             _form.Value = Form.Shell;
+            return true;
+        }
+
+        internal bool TryFeed(PlayerGrab grab, PlayerInteraction interaction)
+        {
+            if (!Ripe || !IsServer || interaction.gameObject != grab.gameObject) return false;
+            var animal = interaction.FindAnimal(true);
+            if (!animal || !Open(grab)) return false;
+            animal.Eat(grab.transform.position);
+            return true;
+        }
+
+        internal bool TryEat(PlayerGrab grab, CreatureVitals vitals)
+        {
+            if (vitals.gameObject != grab.gameObject || !Open(grab)) return false;
             vitals.AdjustSatiety(nutrition);
             return true;
         }
@@ -190,8 +204,7 @@ namespace SporeSlop.NetworkPlay
             if (contact.normal.y < .65f || Mathf.Abs(Vector3.Dot(hit.relativeVelocity, contact.normal)) < knockSpeed)
                 return;
             _lastHit = Time.time;
-            bool stone = Available && _reactions.Landed(contact.point,
-                Mathf.Abs(Vector3.Dot(hit.relativeVelocity, contact.normal)), true, !_called);
+            bool stone = Available && _reactions.ShellLanded(contact.point, !_called);
             if (stone) _called = true;
             ImpactRpc(stone);
         }

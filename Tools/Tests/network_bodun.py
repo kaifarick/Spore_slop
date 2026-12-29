@@ -9,18 +9,17 @@ from network_orchard import PROBE
 
 
 RAM = """
-var pasture=((UnityEngine.Component)forage).transform.Find("Salt Bay/Pasture");
-var pad=pasture.Find("Ringing plate").position;
-var home=pasture.Find("Browsing patch").position;
-var ram=(UnityEngine.MonoBehaviour)pasture.GetComponentInParent(
+var ram=(UnityEngine.MonoBehaviour)UnityEngine.Object.FindFirstObjectByType(
     System.Type.GetType("SporeSlop.NetworkPlay.Bodun, Assembly-CSharp",true));
+var lane=ram.transform.forward;
+var home=ram.transform.position;
 var phase=ram.GetType().GetProperty("Phase");
 var pos=ram.GetType().GetProperty("Position");
 """
 
 # Record the replicated phase, not a series of slow CLI polls. The host steps in
 # using the same movement request as a player, starting after the signal.
-OBSERVE = COMMON + RAM + """
+OBSERVE = PLACE + RAM + """
 System.Collections.IEnumerator Record(){
     string last="";
     bool moved=false, walking=false, jumped=false;
@@ -42,6 +41,10 @@ System.Collections.IEnumerator Record(){
             if(state=="Warn"){
                 warning=now;
                 turn++;
+                if(HOST && turn==2){
+                    var spot=p+(home+lane*6.27f-p).normalized*2.35f;
+                    Place(1,spot.x,1.08f,spot.z,-lane);
+                }
                 peak=0;
                 pose="";
             }
@@ -61,7 +64,7 @@ System.Collections.IEnumerator Record(){
                 peak=-1;
             }
         }
-        if(LEAP && turn==2 && !jumped && state=="Warn" && now-warning>1.17f){
+        if(LEAP && turn==2 && !jumped && state=="Warn" && now-warning>1.33f){
             Move(0,0,false,true);
             jumped=true;
         }
@@ -70,8 +73,16 @@ System.Collections.IEnumerator Record(){
             moved=walking=true;
         }
         var origin=(UnityEngine.Vector3)pos.GetValue(ram);
-        float aim=UnityEngine.Mathf.Lerp(origin.x,pad.x-.43f,.36f);
-        if(walking && (me.transform.position.x>=aim-.15f || state!="Warn")){
+        float aim=origin.x+(home+lane*6.27f-origin).normalized.x*2.2f;
+        if(!HOST && turn==1 && !moved && state=="Warn"){
+            Move(-1,0);
+            moved=true;
+        }
+        if(!HOST && turn==1 && moved && now-warning>.55f && state=="Warn" && !walking){
+            walking=true;
+            Move(0,0);
+        }
+        if(HOST && walking && (me.transform.position.x>=aim-.15f || state!="Warn")){
             Move(0,0);
             walking=false;
         }
@@ -134,9 +145,16 @@ var g=me.GetComponent("NetworkGenes");
 g.GetType().GetMethod("ConsumeRpc",flags).Invoke(g,null);
 return true;
 """)
-        drop = "Place(1,pad.x-.43f,1.05f,pad.z+.8f,-forward);"
-        place(drop)
+        # Put the shell aside, then linger in front of the grazer. The guest
+        # sidesteps on warning while the host walks into the frozen lane.
+        place("Place(1,1.2f,1.08f,1f,right);")
         call("guest", INTERACT)
+        bait = """
+var origin=(UnityEngine.Vector3)pos.GetValue(ram);
+var near=origin+(home+lane*6.27f-origin).normalized*1.72f;
+Place(1,near.x,1.08f,near.z,-lane);
+"""
+        place(bait)
 
         def rows(path):
             return [line.split() for line in path.read_text().splitlines() if line.strip()]
@@ -197,21 +215,11 @@ var g=actors[1].GetComponent("NetworkGenes");
 return g.GetType().GetProperty("HasReefPlates",flags).GetValue(g);
 """), bool, peer + " sees plates", 10)
 
-        # Reverse the roles. The remote player occupies the lane, and a real
-        # impact from a cone released over the plate starts the second rush.
+        # This time the guest stays in place to receive the second rush.
         until(lambda: call("host", COMMON + RAM + 'return phase.GetValue(ram).ToString();'),
               lambda s: s in ("Graze", "Watch", "Amble"), "back at pasture")
         time.sleep(1)
-        place("""
-Place(0,1.2f,1.08f,0,right);
-var origin=(UnityEngine.Vector3)pos.GetValue(ram);
-var to=origin+(pad-origin).normalized*2.35f;
-Place(1,to.x,1.08f,to.z,-forward);
-var ct=System.Type.GetType("SporeSlop.NetworkPlay.SaltCone, Assembly-CSharp",true);
-var body=((UnityEngine.Component)UnityEngine.Object.FindFirstObjectByType(ct)).GetComponent<UnityEngine.Rigidbody>();
-body.position=pad+UnityEngine.Vector3.up*.94f;
-body.linearVelocity=UnityEngine.Vector3.down*3;
-""")
+        place("Place(0,1.2f,1.08f,0,right);" + bait)
         verify_hit(2, plated=mode == "plates")
         if mode == "jump":
             # The guest cleared the horns, so the harvest already happened.
@@ -221,10 +229,9 @@ body.linearVelocity=UnityEngine.Vector3.down*3;
         # Pick up the same prop and leave the session during the next warning.
         place("Place(0,1.2f,1.08f,0,right);" + nut)
         use("Поднять скорлупку")
-        place(drop)
+        place(bait)
         call("guest", COMMON + RAM + """
 System.Collections.IEnumerator Leave(){
-    grab.Invoke(me,new object[]{false});
     float end=UnityEngine.Time.time+4;
     while(UnityEngine.Time.time<end && phase.GetValue(ram).ToString()!="Warn") yield return null;
     if(phase.GetValue(ram).ToString()=="Warn")

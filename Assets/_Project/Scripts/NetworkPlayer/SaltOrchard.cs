@@ -34,7 +34,6 @@ namespace SporeSlop.NetworkPlay
 
         internal void Restart()
         {
-            _reactions.Restart();
             foreach (var item in _items)
                 if (item != null && item.IsSpawned) item.NetworkObject.Despawn();
             _items.Clear();

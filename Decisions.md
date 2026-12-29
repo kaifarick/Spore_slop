@@ -666,3 +666,45 @@ The host owns the impulse. One rounded depth replaces the pair in NetworkForage.
 **[P] Trial.** Slope the high road down to the east end of the luminous reeds and the far side of the den. Meet the western rim of the spring leaf with a low tongue of sand. Keep the two inlets and the long dry way home. Let players race an ordinary rolling prop, misdirect a friend with a trail of lights or take turns feeding and firing the leaf. The host still resolves each contact.
 
 **Reason and cost.** Two throws across the old banks fell into the water and a third stopped short of the leaf. The new routes exchange some open water for playable slopes. The east walk from the lower shelf is now about twice the length of the west return. There is still no direct climb to the east rim from below. Revisit if players skip the gap every time or miss the route through the reeds from the normal camera. [Map](Docs/Prototype/IslandRoutes.html) · [Checks](Docs/Prototype/Testing.md#island-crossings)
+
+## ADR-078 — World scale and the test island
+
+**2026-12-29 · Owner direction.** Aim for a large map in the full game. Keep the existing island for [R14](Docs/Prototype/SPEC.md#r14--вылазки-в-два-биома). Limit terrain work to small changes that help test an interaction or fit content. The [three sketches](Docs/Prototype/LevelDesign.md) explore local layouts. No final dimensions or layout have been chosen.
+
+Short routes make it easy to repeat a test. They tell us little about long trips or finding friends far from home. Revisit scale when a playtest needs those distances or the next activity no longer fits on the island.
+
+## ADR-079 — Simple wildlife behaviour
+
+**2026-12-29 · Design direction.** Extend [ADR-060](#adr-060--wildlife-and-player-invention). The owner prefers animals with simple, recognisable behaviour. Give players opportunities to combine that behaviour with ordinary objects and other creatures. Prioritise a crab the group can bring home and feed, with possible shared offspring later, and a short-tempered Bodun whose rush players can anticipate.
+
+Specific reactions to every ability add interactions to maintain and test. A reaction visible only at the instant a nearby player mutates may rarely be seen. Revisit special cases if players seek them out or need them to understand an action. [Trial proposals](Docs/Prototype/WorldDirections.md#характер-животных) leave existing gameplay and the scope of breeding unchanged.
+
+## ADR-080 — Handling animals and provoking a rush
+
+**2026-12-29 · Prototype.** Apply [ADR-079](#adr-079--simple-wildlife-behaviour). Replace the special mutation, sneeze and tail responses in ADR-050 and ADR-061, and retire the upper plate. Keep the collector’s shell hunt, ordinary collisions and the contact outcomes of ADR-062. The common host checks cover visibility, reach, exclusive handling and outing reset. Opt into handling or food per species.
+
+The collector can be carried, released, thrown or fed one ripe nut. It searches near its landing spot. Only its original beach has a cache. Feeding buys a brief calm period. Breeding and persistent taming remain separate proposals. Bodun gives one warning when crowded or struck, then charges in the announced direction. A passing player or a nearby landing can be ignored.
+
+The trade-off is fewer scripted surprises and a less predictable way to line up a rush. Revisit after a pair tries [the encounters](Docs/Prototype/SaltBayNature.md#бодун-на-поляне) without coaching. Check whether they can bring the crab home and make sense of the warning on their own.
+
+## ADR-081 — Animal habitats and charge damage
+
+**2026-12-29 · Owner decision.** Keep a home and a local range per animal. A level designer can move the landmarks together from [NetworkPlayer](Assets/_Project/Scenes/NetworkPlayer.unity). Sample the crab’s walkable area once on spawn, move its cache, cave and sounding rock with the den, and confine the grazer’s charge and slide to its own patch. A crab carried elsewhere still searches its new surroundings for the current outing. The authored home is preserved across resets.
+
+The owner changed the health rule of [ADR-062](#adr-062--bodun-contact) and [ADR-080](#adr-080--handling-animals-and-provoking-a-rush). A physical touch during Rush hurts even on a graze or late jump. Outside Rush the animal deals no damage. The first collision ends the attack. Keep the existing movement response independent of damage. The initial loss of 10 HP is a tuning proposal [P]. Revisit after observing whether pairs understand when contact becomes dangerous and can still experiment together. [Authoring and playtest instructions](Docs/Prototype/SaltBayNature.md#зоны-обитания)
+
+## ADR-082 — Multiple animal habitats
+
+**2026-12-29 · Owner direction.** Allow several independent residents per territory and several territories of the same species. Retain the home and contact rules of [ADR-081](#adr-081--animal-habitats-and-charge-damage). Level designers can duplicate a marker and set its population. A future map builder can supply the same markers before hosting. Neither terrain generation nor streaming is part of this change.
+
+The host reserves explicit homes before placing extra residents. It creates one network object per animal, so a client can identify each movement, grip and release even when several animals share one beach. Each crab owns its cave and cache. Residents share a walkability survey per beach. Restarting the outing reuses these objects and restores their original homes.
+
+This adds network identities and scenery per animal. Revisit simulation distance, visibility and the cost of individual shelters after profiling a larger population. [Map setup](Docs/Prototype/SaltBayNature.md#зоны-обитания) · [Checks](Docs/Prototype/Testing.md#multiple-animal-habitats)
+
+## ADR-083 — One shared nest and carryable eggs
+
+**2026-12-29 · Owner direction for the next trial.** On a fresh start the group selects a site and builds one shared nest. Players may conceive anywhere while close to each other, even before building. Mutual consent immediately creates one physical egg near the pair. Any player can carry it home. The inviter owns the hidden offspring. Only the owner can choose voluntary rebirth, and only after the egg reaches the completed nest. No gestation or separate laying action is needed.
+
+This gives supplies a purpose and lets friends help transport an egg without taking control of someone else's lineage. It changes the location restriction in [ADR-032](#adr-032--any-two-players-can-form-a-pair) and immediate readiness in [ADR-038](#adr-038--world-eggs-and-individual-rebirth-at-the-nest). [Personal ownership](#adr-036--personal-ownership-and-voluntary-rebirth) and [multiple eggs per owner](#adr-037--unlimited-eggs-within-a-session) remain.
+
+**Open.** Revisit the death outcomes in ADR-035, ADR-036, ADR-038 and ADR-039 for an owner with no egg, an egg still in transit or a delivered egg. The existing build keeps its previous death rules pending a decision. Nest persistence and additional nests are deferred. Material quantities remain provisional. [Rules and acceptance scenario](Docs/Prototype/SPEC.md#одно-гнездо-на-стаю)

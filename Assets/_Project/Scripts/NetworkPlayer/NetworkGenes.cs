@@ -11,7 +11,7 @@ namespace SporeSlop.NetworkPlay
     [DisallowMultipleComponent]
     public sealed class NetworkGenes : NetworkBehaviour
     {
-        enum Offer : byte { None, Absorb, Exhausted, Drink, AlreadyExtended, Empty, PickNut, PickShell, Eat, Shell, PickCone, Cone, Shake, TakeLog, PivotLog, CarryLog }
+        enum Offer : byte { None, Absorb, Exhausted, Drink, AlreadyExtended, Empty, PickNut, PickShell, Eat, Shell, PickCone, Cone, Shake, TakeLog, PivotLog, CarryLog, CatchCrab, CarryCrab, FeedCrab }
         struct Appearance : INetworkSerializeByMemcpy
         {
             public FixedString32Bytes Form;
@@ -146,18 +146,10 @@ namespace SporeSlop.NetworkPlay
                 GetComponent<NetworkPlayerVitals>().Activity();
         }
 
-        ShoreReactions Wildlife => _route != null && _route.Run != null
-            ? _route.Run.GetComponent<ShoreReactions>() : null;
-
-        void SetTail(bool open)
-        {
-            _tail.Value = open;
-            if (open) Wildlife?.React(_actions, MutationAction.SpringTail, true);
-        }
+        void SetTail(bool open) => _tail.Value = open;
 
         void OnMutationFired(MutationAction action)
         {
-            Wildlife?.React(_actions, action);
             var at = action == MutationAction.Sneeze ? _actions.GustOrigin : _actions.Pad;
             if (_plants) _plants.Pulse(_actions, action, at, _actions.Forward);
             MutationPulseRpc(action, at, _actions.Forward);
@@ -315,7 +307,6 @@ namespace SporeSlop.NetworkPlay
 
             _individual = _individual.WithMutation(changed);
             Apply(changed);
-            Wildlife?.SeeChange(_actions);
             return true;
         }
 
@@ -391,6 +382,9 @@ namespace SporeSlop.NetworkPlay
                 if (_offer.Value == Offer.CarryLog) return "Несём  ·  E отпустить";
                 if (_offer.Value == Offer.PickCone) return "E  ·  Поднять шишку";
                 if (_offer.Value == Offer.Cone) return "Шишка     E  ·  Отпустить     ЛКМ  ·  Бросить";
+                if (_offer.Value == Offer.CatchCrab) return "E  ·  Поймать краба";
+                if (_offer.Value == Offer.CarryCrab) return "Краб     E  ·  Отпустить     ЛКМ  ·  Бросить";
+                if (_offer.Value == Offer.FeedCrab) return "E  ·  Угостить краба     Q  ·  Съесть самому";
                 if (_offer.Value == Offer.Eat) return "Q  ·  Съесть орех     ЛКМ  ·  Бросить";
                 if (_offer.Value == Offer.Shell) return "Скорлупка     E  ·  Отпустить     ЛКМ  ·  Бросить";
             }
@@ -429,8 +423,10 @@ namespace SporeSlop.NetworkPlay
                 {
                     var item = _grab.Held != null ? _grab.Held.transform : target;
                     if (item != null && item.TryGetComponent<SaltNut>(out var nut) && !nut.InClaws)
-                        offer = _grab.Held != null ? (nut.IsShell ? Offer.Shell : Offer.Eat) :
-                            (nut.IsShell ? Offer.PickShell : Offer.PickNut);
+                        offer = _grab.Held == null ? (nut.IsShell ? Offer.PickShell : Offer.PickNut) :
+                            nut.IsShell ? Offer.Shell : _interaction.FindAnimal(true) ? Offer.FeedCrab : Offer.Eat;
+                    else if (item && item.TryGetComponent<AnimalCarry>(out _))
+                        offer = _grab.Held ? Offer.CarryCrab : Offer.CatchCrab;
                     else if (item && item.TryGetComponent<HazelBranch>(out _) && _movement.CanAssist && !_movement.HandContact)
                         offer = Offer.Shake;
                     else if (item != null && item.TryGetComponent<SharedLog>(out _) && _movement.CanAssist && !_movement.HandContact)

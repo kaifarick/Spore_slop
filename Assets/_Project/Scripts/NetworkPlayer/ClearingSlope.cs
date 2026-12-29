@@ -10,7 +10,7 @@ namespace SporeSlop.NetworkPlay
     {
         public const float Start = 3.75f, Join = 8.5f, End = 9.75f;
 
-        // West and east clay edges every half metre. Skirt the ringing plate,
+        // West and east clay edges every half metre. Skirt the dry patch,
         // flare out below it and narrow again at the head of the brook.
         static readonly Vector2[] Banks =
         {

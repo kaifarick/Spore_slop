@@ -32,6 +32,7 @@ namespace SporeSlop.NetworkPlay
         [SerializeField] ReedPocket reedPocket;
         readonly NetworkVariable<float> _leafDepth = new();
         internal WetClay Clay => clay;
+        internal ShoreReactions Wildlife { get; private set; }
         ForageRoute _route;
         Grabbable _fruit;
 
@@ -42,6 +43,7 @@ namespace SporeSlop.NetworkPlay
         public override void OnNetworkSpawn()
         {
             _route = NetworkManager.GetComponent<ForageRoute>();
+            Wildlife = GetComponent<ShoreReactions>();
             _route.Run = this;
             crownLeaf.Bind(IsServer);
             if (!IsServer)
@@ -52,18 +54,17 @@ namespace SporeSlop.NetworkPlay
             }
             if (IsServer)
             {
+                Wildlife.Populate(_route.Habitats);
                 Grow();
                 _stone = Instantiate(stonePrefab, stoneStart.position, stoneStart.rotation);
                 _stone.NetworkObject.Spawn();
                 Timber = Instantiate(logPrefab, logStart.position, logStart.rotation);
                 Timber.NetworkObject.Spawn();
                 _cones = new SaltCone[coneStarts.Length];
-                var reactions = GetComponent<ShoreReactions>();
                 for (int i = 0; i < _cones.Length; ++i)
                 {
                     var site = coneStarts[i];
                     _cones[i] = Instantiate(conePrefab, site.position, site.rotation);
-                    _cones[i].Reactions = reactions;
                     _cones[i].NetworkObject.Spawn();
                 }
             }
@@ -75,6 +76,7 @@ namespace SporeSlop.NetworkPlay
 
         public override void OnNetworkDespawn()
         {
+            if (IsServer && !NetworkManager.ShutdownInProgress) Wildlife.Clear();
             _leafDepth.OnValueChanged -= ObserveDepth;
             if (_route != null && _route.Run == this)
             {
@@ -90,6 +92,7 @@ namespace SporeSlop.NetworkPlay
             _leafDepth.Value = default;
             ResetShoreRpc();
             GetComponent<ReedLanterns>().ResetBed();
+            Wildlife.Restart();
             GetComponent<SaltOrchard>().Restart();
             _stone.ReturnTo(stoneStart);
             Timber.ReturnTo(logStart);

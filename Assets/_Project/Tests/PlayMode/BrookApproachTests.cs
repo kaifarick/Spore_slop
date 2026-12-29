@@ -59,7 +59,7 @@ namespace SporeSlop.Tests.PlayMode
                 Assert.That(GripLoss(Surface(-2.44f, z)), Is.Zero, "Dry return");
                 previous = floor.y;
             }
-            Assert.That(GripLoss(Surface(-2.83f, 5.43f)), Is.Zero, "Ringing plate");
+            Assert.That(GripLoss(Surface(-2.83f, 5.43f)), Is.Zero, "Dry patch behind the hazel");
             Assert.That(GripLoss(Surface(-3.31f, 4.02f)), Is.GreaterThan(.8f), "Join to the cross strip");
             yield return null;
             CheckQuiet();
@@ -83,7 +83,7 @@ namespace SporeSlop.Tests.PlayMode
             Drive(move, Vector2.down);
             yield return Until(() => Position().y < 8, "Return across the seam");
             Assert.That(Slip(), Is.Zero);
-            yield return Until(() => Position().y < 5.3f, "Reach the plate without jumping");
+            yield return Until(() => Position().y < 5.3f, "Reach the dry patch without jumping");
             Drive(move, Vector2.zero);
             yield return PushTicks(25);
             Assert.That(_player.transform.position.y, Is.InRange(.95f, 1.15f));

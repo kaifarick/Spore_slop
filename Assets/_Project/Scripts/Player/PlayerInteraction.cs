@@ -1,5 +1,6 @@
 using SporeSlop.Interaction;
 using SporeSlop.NetworkPlay;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace SporeSlop.Player
@@ -30,6 +31,7 @@ namespace SporeSlop.Player
         [SerializeField] bool logTargetChanges;
         [SerializeField] bool drawGizmos = true;
 
+        NetworkObject _actor;
         CharacterController _controller;
         PlayerMovement _movement;
         readonly Collider[] _overlapHits = new Collider[16];
@@ -44,6 +46,7 @@ namespace SporeSlop.Player
                 facingSource = visual != null ? visual : transform;
             }
 
+            _actor = GetComponent<NetworkObject>();
             _controller = GetComponent<CharacterController>();
             _movement = GetComponent<PlayerMovement>();
         }
@@ -163,7 +166,16 @@ namespace SporeSlop.Player
             if ((loose || plant || timber) && TryGetComponent(out PlayerGrab receiver) &&
                 HasPassInFront(receiver.PassTravel, inFlightOnly: true))
                 return null;
-            return loose ? loose : timber ? timber : plant;
+            if (loose || timber || plant) return loose ? loose : timber ? timber : plant;
+            var animal = FindAnimal(false);
+            return animal ? animal.Catchable.transform : null;
+        }
+
+        internal ShoreAnimal FindAnimal(bool feeding)
+        {
+            var run = _movement && _movement.Route ? _movement.Route.Run : null;
+            return _actor && run && run.IsServer && run.Wildlife
+                ? run.Wildlife.Find(_actor, GetForward(), feeding) : null;
         }
 
         // A log sits beyond the ordinary pickup box when held at arm's length.

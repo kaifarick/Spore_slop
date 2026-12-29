@@ -11,14 +11,15 @@ namespace SporeSlop.Tests.PlayMode
 {
     public partial class NetworkPlayerSceneTests
     {
-        Component Ram => Nest().GetComponent("Bodun");
+        Component Ram => Residents("Bodun").Single();
         string RamPhase => Field<object>(Ram, "Phase").ToString();
         Vector3 RamAt => Field<Vector3>(Ram, "Position");
-        Vector3 Plate => Nest().transform.Find("Salt Bay/Pasture/Ringing plate").position;
+        // The orchard and clay are fixed landmarks. Nothing in the scene triggers a rush here.
+        Vector3 OrchardLane => Pasture + Ram.transform.forward * 6.27f;
 
-        Vector3 Pasture => Nest().transform.Find("Salt Bay/Pasture/Browsing patch").position;
+        Vector3 Pasture => Ram.transform.position;
         Vector3 Lane(float distance, float height) =>
-            Pasture + (Plate - Pasture).normalized * distance + Vector3.up * height;
+            Pasture + (OrchardLane - Pasture).normalized * distance + Vector3.up * height;
 
         static void SendDown(Rigidbody body, Vector3 surface)
         {
@@ -28,48 +29,44 @@ namespace SporeSlop.Tests.PlayMode
             body.linearVelocity = Vector3.down * 3f;
         }
 
-        IEnumerator RingPlate()
+        IEnumerator Provoke(float side = 0)
         {
-            PlacePlayer(Plate + new Vector3(3f, 1.06f, -2), Vector3.left);
-            SendDown(Cones()[0].GetComponent<Rigidbody>(), Plate);
-            yield return Until(() => RamPhase == "Warn", "A real cone impact starts a warning");
+            var toward = (OrchardLane + Vector3.right * side - RamAt).normalized;
+            PlacePlayer(RamAt + toward * 1.7f + Vector3.up * 1.08f, -toward);
+            yield return Until(() => RamPhase == "Warn", "Lingering too close provokes one warning");
+            PlacePlayer(Pasture + new Vector3(3.2f, 1.08f, 0), Vector3.left);
         }
 
         [UnityTest]
-        public IEnumerator BodunShellFromHandsRingsAndHarvestsOnce()
+        public IEnumerator BodunIgnoresAQuickVisitorAndOrdinaryLandings()
         {
-            yield return PickSnack();
-            yield return PressEggKey(Key.Q);
-            PlacePlayer(Plate + new Vector3(0, 1.05f, .8f), Vector3.back);
-            yield return PushTicks(12);
-            Grab();
-            yield return Until(() => RamPhase == "Warn", "Dropped shell rings the plate");
-            CheckQuiet();
-            var before = Orchard().Length;
-            yield return Until(() => RamPhase == "Butt", "The first bush takes the impact");
-            Assert.That(Field<bool>(ArchBranch, "Growing"), Is.False);
-            Assert.That(Orchard().Length, Is.EqualTo(before + 1));
-            yield return PushTicks(14);
-            Assert.That(Orchard().Length, Is.EqualTo(before + 1));
-            CheckQuiet();
+            Assert.That(Ram.transform.Find("Ringing plate"), Is.Null);
+            PlacePlayer(Lane(1.7f, 1.08f), Vector3.back);
+            yield return Until(() => RamPhase == "Watch", "First looks at the visitor");
+            PlacePlayer(Pasture + Vector3.right * 3f + Vector3.up * 1.08f, Vector3.left);
+            SendDown(Cones()[0].GetComponent<Rigidbody>(), OrchardLane);
+            double end = _network.ServerTime.Time + 1.7;
+            while (_network.ServerTime.Time < end)
+            {
+                Assert.That(RamPhase, Is.Not.EqualTo("Warn"));
+                yield return null;
+            }
+            Assert.That(Field<bool>(ArchBranch, "Ripe"));
         }
 
         [UnityTest]
-        public IEnumerator BodunConeThrownFromHandsRingsAtTheBush()
+        public IEnumerator BodunReactsToARealHitAndHoldsTheDirection()
         {
-            var cone = Cones().OrderByDescending(o => o.transform.position.z).First().GetComponent<Rigidbody>();
-            PlacePlayer(cone.position + new Vector3(.61f, .68f, 0), Vector3.left);
-            yield return PushTicks(15);
-            Grab();
-            yield return PushTicks(12);
-            Assert.That(cone.isKinematic);
-            PlacePlayer(Plate + new Vector3(3.06f, 1.08f, 0), Vector3.left);
-            yield return PushTicks(12);
-            Grab(true);
-            yield return Until(() => RamPhase == "Warn", "The cone physically lands on the plate");
-            yield return Until(() => RamPhase == "Butt", "The central hit leads to the bush");
-            Assert.That(Field<bool>(ArchBranch, "Growing"), Is.False);
-            CheckQuiet();
+            var cone = Cones()[0].GetComponent<Rigidbody>();
+            PlacePlayer(Pasture + Vector3.right * 4f + Vector3.up * 1.08f, Vector3.left);
+            cone.position = RamAt + new Vector3(2.2f, .69f, 0);
+            cone.linearVelocity = Vector3.left * 9f;
+            yield return Until(() => RamPhase == "Warn", "A flying cone reached the animal");
+            SendDown(cone, Vector3.right * 4f);
+            PlacePlayer(Lane(1.6f, 1.08f), Vector3.back);
+            yield return Until(() => RamPhase == "Rush", "A single warning");
+            Assert.That(Field<Vector3>(Ram, "Destination").x, Is.GreaterThan(Pasture.x + 1f));
+            Assert.That(Field<Vector3>(Ram, "Destination").z, Is.EqualTo(Pasture.z).Within(.15f));
         }
 
         [UnityTest]
@@ -77,7 +74,7 @@ namespace SporeSlop.Tests.PlayMode
         {
             var cone = Cones()[1].GetComponent<Rigidbody>();
             cone.position = Lane(2.3f, .41f);
-            yield return RingPlate();
+            yield return Provoke();
             PlacePlayer(Lane(2.3f, 1.08f) + Vector3.left * .6f, Vector3.right);
             yield return PushTicks(8);
             Grab();
@@ -91,15 +88,15 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator BodunWaitsIgnoresSecondSoundAndStopsAtFirstCone()
+        public IEnumerator BodunWaitsIgnoresNewTargetsAndStopsAtFirstCone()
         {
             var cones = Cones();
-            SendDown(cones[0].GetComponent<Rigidbody>(), Plate + Vector3.right * 2.7f);
+            SendDown(cones[0].GetComponent<Rigidbody>(), OrchardLane + Vector3.right * 2.7f);
             yield return PushTicks(24);
             Assert.That(RamPhase, Is.Not.EqualTo("Warn"), "Sand is quiet");
-            yield return RingPlate();
+            yield return Provoke();
             var start = RamAt;
-            SendDown(cones[1].GetComponent<Rigidbody>(), Plate + Vector3.right * 1.2f);
+            SendDown(cones[1].GetComponent<Rigidbody>(), OrchardLane + Vector3.right * 1.2f);
             var shot = cones[2].GetComponent<Rigidbody>();
             shot.position = Lane(2.05f, .38f);
             shot.linearVelocity = Vector3.zero;
@@ -107,7 +104,7 @@ namespace SporeSlop.Tests.PlayMode
             Assert.That(RamPhase, Is.EqualTo("Warn"));
             Assert.That(RamAt, Is.EqualTo(start));
             yield return Until(() => RamPhase == "Rush", "Wind-up ends");
-            Assert.That(Field<Vector3>(Ram, "Destination").x, Is.EqualTo(Plate.x).Within(.35f));
+            Assert.That(Field<Vector3>(Ram, "Destination").x, Is.EqualTo(OrchardLane.x).Within(.35f));
             yield return Until(() => RamPhase == "Butt", "Hits the movable target");
             Assert.That(RamAt.z, Is.LessThan(shot.position.z));
             Assert.That(shot.linearVelocity.z, Is.GreaterThan(2f));
@@ -119,7 +116,7 @@ namespace SporeSlop.Tests.PlayMode
         public IEnumerator BodunBoulderTakesOneBoundedKickThenRamReturns()
         {
             var stone = Boulder;
-            yield return RingPlate();
+            yield return Provoke();
             stone.position = Lane(2.65f, .94f);
             stone.linearVelocity = stone.angularVelocity = Vector3.zero;
             yield return Until(() => RamPhase == "Butt", "Boulder blocks the line");
@@ -131,13 +128,12 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator BodunEdgeKnockReachesTheUnmovedBoulder()
+        public IEnumerator BodunAngledRushReachesTheUnmovedBoulder()
         {
-            PlacePlayer(Plate + new Vector3(3f, 1.06f, -2f), Vector3.left);
+            PlacePlayer(OrchardLane + new Vector3(3f, 1.06f, -2f), Vector3.left);
             var stone = Boulder;
             var before = stone.position;
-            SendDown(Cones()[0].GetComponent<Rigidbody>(), Plate + Vector3.right * 1.28f);
-            yield return Until(() => RamPhase == "Warn", "The right rim rings");
+            yield return Provoke(1.28f);
             yield return Until(() => RamPhase == "Butt", "The boulder intercepts the rush");
             Assert.That(stone.linearVelocity.z, Is.GreaterThan(.6f), $"Stone {before}, ram {RamAt}");
             Assert.That(Field<bool>(ArchBranch, "Ripe"));
@@ -147,14 +143,13 @@ namespace SporeSlop.Tests.PlayMode
         [UnityTest]
         public IEnumerator BodunMissesWhenBothTargetsLeaveAndDoesNotRunAgain()
         {
-            PlacePlayer(Plate + new Vector3(3f, 1.06f, -2f), Vector3.left);
+            PlacePlayer(OrchardLane + new Vector3(3f, 1.06f, -2f), Vector3.left);
             var cone = Cones()[0].GetComponent<Rigidbody>();
-            SendDown(cone, Plate + Vector3.right * 1.28f);
-            yield return Until(() => RamPhase == "Warn", "The right rim rings");
+            yield return Provoke(1.28f);
             SendDown(cone, Vector3.right * 3);
             SendDown(Boulder, Vector3.right * 5);
             yield return Until(() => RamPhase == "Miss", "The horn reaches the empty spot");
-            Assert.That((RamAt - Plate).magnitude, Is.LessThan(1.6f));
+            Assert.That((RamAt - OrchardLane).magnitude, Is.LessThan(1.6f));
             yield return Until(() => RamPhase == "Graze", "Return after a miss");
             yield return new WaitForSeconds(1f);
             Assert.That(RamPhase, Is.EqualTo("Graze"));
@@ -166,7 +161,7 @@ namespace SporeSlop.Tests.PlayMode
         {
             yield return PickSnack();
             var snack = Orchard().Single(o => o.GetComponent<Rigidbody>().isKinematic);
-            yield return RingPlate();
+            yield return Provoke();
             yield return TakeHorn(0f, .34f, .52f, .63f, .81f);
             Assert.That(snack.GetComponent<Rigidbody>().isKinematic);
             Assert.That(Field<ulong>(snack.GetComponent("NetworkGrabbable"), "HolderClientId"), Is.Zero);
@@ -178,7 +173,7 @@ namespace SporeSlop.Tests.PlayMode
             var movement = _player.GetComponent("PlayerMovement");
             var vitals = _player.GetComponent("CreatureVitals");
             float hp = Value(vitals, "Health");
-            var direction = (Plate - RamAt).normalized;
+            var direction = (OrchardLane - RamAt).normalized;
             var side = Vector3.Cross(Vector3.up, direction);
             PlacePlayer(RamAt + direction * 2.26f + side * offset + Vector3.up * 1.08f, -direction);
             yield return Until(() => LastStoneHit == "Startle", "First exposed player notices the horns");
@@ -204,14 +199,14 @@ namespace SporeSlop.Tests.PlayMode
             if (offset != 0) Assert.That(Vector3.Dot(delta, side) * Mathf.Sign(offset), Is.GreaterThan(.16f));
             Assert.That(Field<bool>(movement, "IsGrounded"));
             Assert.That(HitAt, Is.EqualTo(contact), "Only one impulse on contact");
-            Assert.That(Value(vitals, "Health"), Is.EqualTo(hp));
+            Assert.That(Value(vitals, "Health"), Is.EqualTo(hp - 10f), "One hit, including grazes and armoured bodies");
             CheckQuiet();
         }
 
         [UnityTest]
         public IEnumerator BodunGlancesOffTheOutsideHorn()
         {
-            yield return RingPlate();
+            yield return Provoke();
             yield return TakeHorn(-.55f, 0, .04f, .22f, .53f);
         }
 
@@ -219,7 +214,7 @@ namespace SporeSlop.Tests.PlayMode
         public IEnumerator BodunReefPlatesKeepFeetOnSand()
         {
             yield return Absorb(SelectTrait(Spores().First(), "ReefPlates"));
-            yield return RingPlate();
+            yield return Provoke();
             yield return TakeHorn(0, 0, .04f, .20f, .29f);
         }
 
@@ -229,7 +224,7 @@ namespace SporeSlop.Tests.PlayMode
             var pods = Spores();
             yield return Absorb(SelectTrait(pods[0], "ReefPlates"));
             yield return Absorb(SelectTrait(pods[1], "RushFins"));
-            yield return RingPlate();
+            yield return Provoke();
             yield return TakeHorn(0, 0, .04f, .20f, .29f);
         }
 
@@ -237,7 +232,7 @@ namespace SporeSlop.Tests.PlayMode
         public IEnumerator BodunHeavyBellyReducesLift()
         {
             yield return Absorb(SelectTrait(Spores().First(), "RoundBelly"));
-            yield return RingPlate();
+            yield return Provoke();
             yield return TakeHorn(0, .21f, .34f, .63f, .81f);
         }
 
@@ -245,14 +240,14 @@ namespace SporeSlop.Tests.PlayMode
         public IEnumerator BodunRushFinsIncreaseLift()
         {
             yield return Absorb(SelectTrait(Spores().First(), "RushFins"));
-            yield return RingPlate();
+            yield return Provoke();
             yield return TakeHorn(0, .54f, .7f, .63f, .81f);
         }
 
         [UnityTest]
         public IEnumerator BodunStartleLeavesTimeToDodge()
         {
-            yield return RingPlate();
+            yield return Provoke();
             PlacePlayer(Lane(2.26f, 1.08f), Vector3.back);
             yield return Until(() => LastStoneHit == "Startle", "See the warning");
             var mover = _player.GetComponent("PlayerMovement");
@@ -266,27 +261,34 @@ namespace SporeSlop.Tests.PlayMode
             CheckQuiet();
         }
 
-        [UnityTest]
-        public IEnumerator BodunLateJumpRetainsItsOwnArc() => JumpPastHorns(false);
+        enum JumpContact { None, Horns, Back }
 
         [UnityTest]
-        public IEnumerator BodunEarlyJumpClearsHornsAndExposesBush() => JumpPastHorns(true);
+        public IEnumerator BodunLateJumpRetainsItsOwnArc() => JumpPastHorns(JumpContact.Horns);
 
-        IEnumerator JumpPastHorns(bool early)
+        [UnityTest]
+        public IEnumerator BodunTimedJumpClearsHornsAndExposesBush() => JumpPastHorns(JumpContact.None);
+
+        [UnityTest]
+        public IEnumerator BodunEarlyJumpClearsHornsButLandsOnTheBack() => JumpPastHorns(JumpContact.Back);
+
+        IEnumerator JumpPastHorns(JumpContact contact)
         {
             // The test keyboard normally forces a 60 Hz capture step. NGO server
             // time keeps advancing in real seconds. Synchronise these two clocks
             // for a jump timed to the rush. The fixture restores the original step.
             Time.captureDeltaTime = 0f;
-            yield return RingPlate();
-            PlacePlayer(Lane(early ? 2.45f : 1.54f, 1.08f), Vector3.back);
+            yield return Provoke();
+            PlacePlayer(Lane(contact == JumpContact.Horns ? 1.54f : 2.45f, 1.08f), Vector3.back);
             yield return Until(() => LastStoneHit == "Startle", "Player noticed Bodun");
-            if (early)
+            if (contact == JumpContact.Back)
             {
                 yield return new WaitForSeconds(.95f);
                 Assert.That(RamPhase, Is.EqualTo("Warn"));
             }
-            else yield return Until(() => RamPhase == "Rush", "Late jump as the rush starts");
+            else yield return Until(() => RamPhase == "Rush", "Jump as the rush starts");
+            var vitals = _player.GetComponent("CreatureVitals");
+            float hp = Value(vitals, "Health");
             float start = _player.transform.position.y;
             var mover = _player.GetComponent("PlayerMovement");
             mover.GetType().GetMethod("TryJump").Invoke(mover, null);
@@ -300,18 +302,22 @@ namespace SporeSlop.Tests.PlayMode
                 yield return null;
             }
             Assert.That(Field<bool>(mover, "IsGrounded"), "Returned to the ground");
-            Assert.That(peak, Is.EqualTo(Value(mover, "JumpHeight")).Within(.06f), $"early={early} phase={RamPhase}");
-            Assert.That(stoppedInAir, Is.EqualTo(!early), $"early={early} phase={RamPhase}");
+            bool clear = contact == JumpContact.None;
+            Assert.That(peak, Is.EqualTo(Value(mover, "JumpHeight")).Within(.06f), $"contact={contact} phase={RamPhase}");
+            Assert.That(stoppedInAir, Is.EqualTo(!clear), $"contact={contact} phase={RamPhase}");
+            Assert.That(Value(vitals, "Health"), Is.EqualTo(clear ? hp : hp - 10f));
+            if (contact == JumpContact.Back)
+                Assert.That(RamAt.z, Is.GreaterThan(_player.transform.position.z - .63f), "Horns have passed");
             Assert.That(LastStoneHit, Is.EqualTo("Startle"), "No second impact on an airborne player");
-            if (early) yield return Until(() => RamPhase == "Butt", "The bush takes the impact");
-            Assert.That(Field<bool>(ArchBranch, "Growing"), Is.EqualTo(!early));
+            if (clear) yield return Until(() => RamPhase == "Butt", "The bush takes the impact");
+            Assert.That(Field<bool>(ArchBranch, "Growing"), Is.EqualTo(!clear));
             CheckQuiet();
         }
 
         [UnityTest]
         public IEnumerator BodunDoesNotScareThroughCover()
         {
-            yield return RingPlate();
+            yield return Provoke();
             var cone = Cones()[1].GetComponent<Rigidbody>();
             cone.position = Lane(1.72f, .4f);
             PlacePlayer(Lane(2.84f, 1.08f), Vector3.back);
@@ -324,7 +330,7 @@ namespace SporeSlop.Tests.PlayMode
         [UnityTest]
         public IEnumerator BodunResetCancelsChargeAndOldContact()
         {
-            yield return RingPlate();
+            yield return Provoke();
             yield return Until(() => RamPhase == "Rush", "Reached the rush");
             var run = Nest().GetComponent("NetworkForage");
             run.GetType().GetMethod("Restart", NonPublic).Invoke(run, null);
@@ -336,19 +342,13 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest, Category("ActiveMutations")]
-        public IEnumerator BodunSeesPlayerAndFlinchesOnlyInGust()
+        public IEnumerator BodunWatchesWithoutReactingToASneeze()
         {
             GiveAction(MutationAction.Sneeze);
-            PlacePlayer(RamAt + new Vector3(1.95f, 1.06f, 0), Vector3.right);
+            PlacePlayer(RamAt + new Vector3(2.25f, 1.06f, 0), Vector3.left);
             yield return Until(() => RamPhase == "Watch", "Turns to inspect the player");
             FireAction(MutationAction.Sneeze);
-            yield return PushTicks(4);
-            Assert.That(RamPhase, Is.Not.EqualTo("Flinch"));
-            yield return new WaitForSeconds(1f);
-            PlacePlayer(RamAt + new Vector3(1.95f, 1.06f, 0), Vector3.left);
-            FireAction(MutationAction.Sneeze);
-            yield return Until(() => RamPhase == "Flinch", "Clear gust startles the grazer");
-            Assert.That((RamAt - Pasture).magnitude, Is.LessThan(.05f));
+            Assert.That(RamPhase, Is.EqualTo("Watch"));
             CheckQuiet();
         }
     }

@@ -1,8 +1,62 @@
 # Prototype testing
 
+## Arch and crab contact
+
+**2026-12-29 · Windows, Unity 6000.3.19f1.** The active NetworkPlayer scene was clean. The Editor reported zero errors and zero warnings before the change. All three new [ShoreContact tests](../../Assets/_Project/Tests/PlayMode/DenCoverTests.cs) reproduced the issues. The player crossed the carapace to x = 20.34 m and the seaward post to x = −6.36 m. Circling a frightened crab produced a peak turn rate of 570°/s and a jump of 570°/s between frames.
+
+After explicit recompilation, ShoreContact passed 3/3 in 4.56 s. Walk into both supports and through the middle using the player’s CharacterController. Walk into the carapace, pick up at contact, release, and verify that the walking collider switches off and returns on landing. Circle the crab by the cave for 3.8 game seconds. The crab must continue to turn, stay below 250°/s and change speed by less than 90°/s between sampled frames. The tracking setting is 215°/s with 1350°/s² acceleration. The grip has its own turning limits.
+
+The final local host run covered 25 distinct passing PlayMode tests. In addition to ShoreContact, DenCover passed 4/4 in 9.04 s, SaltBay 13/13 in 33.76 s, Habitat 4/4 in 10.63 s and SpringLeafCrab 1/1 in 5.10 s. Verified the saved Arch collider, shell and grip references, kinematic body and single registered crab root. The full suite, a remote guest and a visual playtest were outside this pass.
+
+## Multiple animal habitats
+
+**2026-12-29 · Windows, Unity 6000.3.19f1.** [Placement guide](SaltBayNature.md#зоны-обитания) · [ADR-082](../../Decisions.md#adr-082--multiple-animal-habitats) · [PlayMode tests](../../Assets/_Project/Tests/PlayMode/HabitatTests.cs). The opening Console retained one warning from a deliberate damaged profile check. Explicit recompilation completed without diagnostics.
+
+**Habitat passed 4/4 in 11.25 s.** The first attempt to double the original beach population found just one valid home. The second grid point was on higher terrain. The revised search tries more sites, rotates the den, and samples the actual wall supports and stone. On the saved terrain, temporarily setting both counts to two produced two walkable crab homes and two grazers. Feeding the second crab left the first unaffected.
+
+Another fixture duplicated the beach, added a pasture through Configure, supplied one rotated child home and disabled a spare zone. Six distinct network objects lived in four active areas. Two crabs shared one beach survey. One stayed in the player's hands while a simulated shell impact on the other's stone triggered Listen on that crab alone. Only the approached grazer warned. Reset released the grip, restored each home and kept the same objects. An undersized 2 × 2 m pasture requested three animals and placed one with the expected warning. Moving both original areas still passed.
+
+**Regressions.** Bodun passed 23/23 in 84.98 s, SaltBay 13/13 in 36.74 s, DenCover 4/4 in 8.88 s and SpringLeafCrab 1/1 in 5.26 s. The Bodun filter includes its own leaf check. All 45 distinct PlayMode cases passed on the local host. Read-only probes compiled both authoring scripts and verified the scene references, unique registered prefab hashes, separate network roots, grip, cave, rock, six cache slots and damage. A remote guest, populated-map profiling, procedural terrain and the full suite were outside this pass.
+
+## Habitats and charge damage
+
+**2026-12-29 · Windows, Unity 6000.3.19f1.** [Rules and map controls](SaltBayNature.md#зоны-обитания) · [ADR-081](../../Decisions.md#adr-081--animal-habitats-and-charge-damage) · [PlayMode fixtures](../../Assets/_Project/Tests/PlayMode/HabitatTests.cs). The opening Console retained one warning from a deliberate damaged profile check. Explicit recompilation succeeded with zero errors and warnings.
+
+**Moving homes.** HabitatMove passed 1/1 in 7.51 s. Restarted a host with both homes translated and rotated on an isolated flat patch of the loaded map. A 14 × 6 m beach turned 90° kept its cave, rock and cache in local coordinates. The collector ignored a rock outside the smaller area. On a 4 × 6 m pasture at −35° the visitor provoked a 3 m charge to the forward boundary. The grazer returned and both animals reset to the new homes. On the original map SaltBay passed 13/13 in 37.49 s and DenCover 4/4 in 9.83 s, including shell collection, transfer, feeding, sightlines and carrying through the cave.
+
+**Attack.** The first Bodun run passed 20/21. The old jump test cleared the horns but came down on the newly active back. Kept that timing as a damaging contact and tested a clean jump separately. Bodun then passed 23/23 in 86.45 s. Direct hits, grazes, flank contact, a late jump and armour each incurred one 10 HP loss. A clean jump, standing against the grazer, warning and recovery were safe. The owner received the new health through NetworkPlayerVitals. A fatal hit triggered a single replacement with full health.
+
+**Final checks.** Clay passed 18/18 in 34.03 s, bringing the focused PlayMode total to 59 distinct passing tests. EditMode passed 38/38 in 2.66 s. Both authoring scripts compiled in read-only probes. The saved NetworkPlayer scene pointed at NetworkForage with both habitat markers, one network root, the configured damage and all eight den references intact. The original PlyukhDebug scene remained clean. This pass did not include a standalone build, a second client or the full PlayMode suite.
+
+## Step and ramp support
+
+**2026-12-29 · Windows, Unity 6000.3.19f1.** The [25 cm stair trial](#jump-and-stairs) passed before the [rock edge fix](#island-jump-routes). The later rim check could discard a real step when the rounded capsule reached a riser before its centre. At 60 Hz with 42% input, both failures had CollisionFlags.Below. The centre was 9.21 cm above the floor on entry to the ramp and 12.90 cm above it on the first step. Both exceeded the 8.5 cm flat-ground probe tolerance.
+
+[PlayerMovement](../../Assets/_Project/Scripts/Player/PlayerMovement.cs) now checks the same walkable static surface and remaining step allowance when resolving a rim and following a descending tread. A grounded player may stop partway up a step. Only movement can trigger the descent correction. A jump or an existing fall cannot borrow the previous tread. No change to the 27 cm step offset, 45° slope limit, physics assets or jump timing.
+
+**PlayMode.** Both failures reproduced before the change. The final WalkWithoutJump filter passed 3/3 in 11.51 s. [PlyukhDebug](../../Assets/_Project/Tests/PlayMode/PlaytestSceneTests.cs) covered both directions on the ramp and stairs at 60 Hz with 42% input, 144 Hz full input and 30 Hz sprint. The new [riser test](../../Assets/_Project/Tests/PlayMode/CharacterMovementTests.cs) stops on a 25 cm step and retreats. CharacterMovementTests passed 153/153 in 92.32 s and ShoulderRide 17/17 in 19.52 s, including missed and successful rock landings. Together the three filters covered 172 distinct cases. EditMode passed 38/38 in 1.95 s. The initial Editor Console was clean and the explicit recompile reported zero warnings or errors.
+
+**Live input.** In [PlyukhDebug](../../Assets/_Project/Scenes/PlyukhDebug.unity) a temporary virtual keyboard sent W and S through LocalPlayerInput with the camera turned 6° across the route. Each direction started separately. The stairs rose 1.00 m and the ramp 1.60 m. No airborne frames on stairs (213 up, 210 down) or ramp (348 up, 305 down). No standalone or separate network clients in this check.
+
+## Animal interactions
+
+**2026-12-29 · Windows, Unity 6000.3.19f1.** [Rules](SaltBayNature.md#краб-собиратель) · [Decision](../../Decisions.md#adr-080--handling-animals-and-provoking-a-rush) · [Grip at the nest](Art/SaltBay/CollectorCarry.png). The starting Editor Console was clean. Explicit recompilation after removing the temporary camera and diagnostics reported zero warnings and errors. A read-only check compiled the authoring source and opened NetworkPlayer as a preview. PickupSession references NetworkForage with two residents, one network root, a parked grip, valid display links and no upper plate. The original PlyukhDebug scene remained clean.
+
+**PlayMode.** First assembly run passed 381/384 (566.29 s). The collector could immediately react to a player at its old position after an outing reset. Apply the home pose before the next attention scan. Final focused runs passed SaltBay 13/13 (38.47 s), Bodun 20/20 (73.79 s) and Crab 6/6 (16.09 s), covering 36 distinct cases. Checked grip, drop, throw, recovery below the map, interruption, relocation, reset, feeding, a single shell, unchanged player satiety, shell collection, negative mutation cases, warning, contact, cover and recovery. Inspected Unity frames of the carry, release, feeding and warning. EditMode passed 38/38 (1.74 s). The captured profile recovery warning came from the deliberate damaged file test.
+
+**[Resolved in the movement follow-up](#step-and-ramp-support).** DebugRampWalkWithoutJump and DebugStairsWalkWithoutJump failed in isolation at 60 Hz with 42% forward input. With animals absent and PlayerGrab and PlayerInteraction disabled the same failures occurred at (5, 1.09, −2.61) and (−5, 1.13, −1.78). CharacterController reported Below while PlayerMovement reported no support. The full assembly was not repeated after the reset fix.
+
+**Pair check pending.** Start NetworkPlayer with two processes. Have a guest lure the collector with a shell and the host carry it home, then swap roles. Check the same holder on both screens, a single release on disconnect and one shell after feeding. Take turns provoking Bodun and dodging after the scrape. The updated macOS two-process drivers have not been run on this Windows machine.
+
 ## Session scenarios
 
 **2026-12-27 · [Interactive scenarios](SessionStories.html), documentation only.** In Chrome, checked all 27 combinations of scenario, player count and outcome at both 1220 and 390 px. Each view rendered the selected number of roles, a goal and a continuation without horizontal overflow. All three images loaded and local clip paths resolved. Inspected one screenshot per size. The [proposed playtest](SessionGoals.md#как-отличить-удачную-цель-от-послушного-выполнения) is pending. No new Unity runs or player observations.
+
+## Island layout study
+
+**2026-12-29 · Design only.** [Comparison](IslandConcepts.html) · [Notes](LevelDesign.md). Compare the art, routes and metric plans. In the 64 × 40 m diagrams the selected walking routes measure 63.2, 70.4 and 60.8 m. The alternatives across the 2.6 m gap measure 51.9, 58.7 and 71.4 m. These are horizontal polylines. The mixed route through the middle of B is 51.0 m without jumping. Checked the comparison and individual views in headless Chrome, including a 390 px wide frame. No Unity or player test of these layouts. The current terrain survey follows.
+
+**Diagram checks.** Exercised the 12 layout and layer combinations and the distance calculations in Node. Sampled the two route lines and connector paths at intervals of 0.1 m or less against each drawn land outline and its water holes. No sample fell in a water hole or beyond the coast. The gap is drawn over its catch shelf. This is a 2D check only. Heights, corridor widths, step clearance and the actual jump remain untested.
 
 ## Island crossings
 

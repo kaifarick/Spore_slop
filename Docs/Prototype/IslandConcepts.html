@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Соляная бухта · Три планировки острова</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:light;--ink:#143b3c;--paper:#f6f5ee;--rim:#d0dcd2;--sub:#456462;--deep:#124e4a;--blue:#123e7a;--gold:#ffac30}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.48 "Segoe UI",Arial,sans-serif}
+main{width:min(96%,1660px);margin:auto;padding:20px 10px 24px}button,a{color:inherit;font:inherit;touch-action:manipulation}button{background:none;border:0;cursor:pointer}a{text-underline-offset:4px}button:focus-visible,a:focus-visible{outline:3px solid #bf440b;outline-offset:3px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(34px,3.8vw,60px);letter-spacing:-.052em;line-height:1.04;font-weight:720}h2{font-size:clamp(23px,2vw,34px);line-height:1.12;letter-spacing:-.033em}h3{font-size:17px}
+.mast,.top,.toolbar,.row,footer,.tag,.switch,.key,.bottom{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mast,.top,.toolbar,footer,.bottom{justify-content:space-between}
+.mast{border-bottom:1px solid var(--rim);padding-bottom:14px;font-weight:650;font-size:13px;letter-spacing:.035em}
+.brand{display:flex;align-items:center;gap:10px;font-weight:750;letter-spacing:.13em}
+.top{margin:26px 0 23px;align-items:end}.top p{margin:9px 0 0;color:var(--sub);font-size:clamp(15px,1.22vw,19px)}
+.switch{gap:3px;background:#e6ebe2;border-radius:12px;padding:4px}
+.switch button,.detail{font-size:14px;padding:9px 15px;border-radius:9px;font-weight:650;transition:background .1s}
+.switch button:hover,.detail:hover{background:#d3e2d7}.switch button[aria-pressed=true]{color:white;background:var(--deep)}
+.toolbar{border-top:1px solid var(--rim);padding:14px 0}.key{font-size:13px;font-weight:600;gap:14px}.key span{display:inline-flex;align-items:center;gap:6px}.dash,.line,.thin{display:inline-block;width:29px;height:7px;border-radius:10px;background:var(--blue)}.dash{background:repeating-linear-gradient(90deg,#bd5808 0 11px,transparent 11px 15px);height:6px}.thin{border-top:3px dotted #44675c;background:none;height:3px}
+#hint{color:var(--sub);font-size:14px}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.card{background:#fffefa;border:1px solid var(--rim);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.frame{width:100%;aspect-ratio:3/2;position:relative;display:block;padding:0;overflow:hidden;background:#badfda;line-height:0;cursor:zoom-in}
+.frame img,.frame svg{display:block;width:100%;height:100%;object-fit:cover}.overlay{position:absolute;inset:0}.info{padding:18px 19px 16px;flex:1;display:flex;flex-direction:column}
+.tag{gap:9px;justify-content:flex-start}.letter{background:var(--ink);color:white;width:30px;height:30px;text-align:center;border-radius:50%;font-weight:730;font-size:17px;line-height:30px;flex:none}
+.rec{color:#036352;font-size:12px;letter-spacing:.02em;border-radius:6px;background:#daf0d4;padding:4px 8px;font-weight:650}.sub{color:var(--sub);font-size:15px;margin-top:8px}.info h3{margin-top:15px;line-height:1.2}
+.measure{display:flex;gap:12px;font-size:14px;font-weight:620;flex-wrap:wrap;margin-top:16px;margin-bottom:12px;padding-top:12px;border-top:1px solid var(--rim)}
+.measure span{display:inline-flex;align-items:center;gap:6px}
+.outcome{font-size:14px;margin:6px 0;color:#3b625e}.outcome b{color:#913a17;font-weight:650}.bottom{margin-top:auto;padding-top:11px;font-size:14px}
+.detail{display:inline-flex;align-items:center;gap:8px;padding:9px 13px;background:#edf2eb;font-weight:650}
+.hero{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(325px,1fr);background:#fffefa;border:1px solid var(--rim);overflow:hidden;border-radius:18px}
+.hero .frame{border-radius:0;cursor:zoom-out;align-self:start}.hero .info{padding:20px 24px}.hero h3{font-size:16px;margin:12px 0 3px}.hero .measure{margin:12px 0 0;padding-top:10px}.hero p{font-size:15px}.hero p+p{margin-top:6px}.hero .bottom{padding-top:17px}
+aside{display:grid;grid-template-columns:200px 1.1fr 1fr;gap:24px;padding-top:19px;border-top:1px solid var(--rim);margin-top:24px;align-items:center}aside img{display:block;border-radius:12px;width:100%;height:auto}
+aside p{color:var(--sub);font-size:15px;margin-top:5px}aside h3{font-weight:690}
+footer{padding-top:18px;margin-top:24px;border-top:1px solid var(--rim);color:var(--sub);font-size:13px}
+.footnote{font-size:13px;color:var(--sub);margin-top:15px;max-width:1080px}
+@media(min-width:1650px){.hero .info{padding:30px}.hero h3{margin-top:18px}.hero p{font-size:17px}}
+@media(max-width:1130px){.cards{gap:10px}.info{padding:13px}.top{margin:19px 0}.hero .info{padding:15px}.key{gap:10px}.switch button{padding:8px 11px}.measure{gap:9px}.mast,.key{font-size:12px}.hero{grid-template-columns:1.7fr minmax(310px,1fr)}aside{gap:15px;grid-template-columns:160px 1fr 1fr}}
+@media(max-width:920px){main{width:min(100%,760px);padding:13px}.cards,.hero{grid-template-columns:1fr;gap:15px}.info{padding:17px}.hero .info{padding:0 17px 18px}.top{gap:19px}.toolbar{gap:9px}aside{grid-template-columns:120px 1fr}aside div:last-child{grid-column:1/-1}.top .switch{flex-wrap:nowrap;max-width:100%;overflow-x:auto}.top .switch button{flex:none}.mast{gap:8px}.hero .frame{cursor:default}}
+@media(max-width:520px){.switch button{padding:8px 9px;font-size:13px}.mast{font-size:11px}.top .switch{display:grid;grid-template-columns:1fr 1fr;width:100%}.key{gap:7px 12px}.key span{font-size:12px}.key i{width:20px}.tag{gap:7px}.rec{font-size:11px}.toolbar{padding-top:11px}aside{grid-template-columns:1fr}aside img{width:100%;max-width:280px}.row{gap:8px}.cards .card+.card{margin-top:4px}}
+@media print{body{background:white}main{width:100%;padding:0}.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.switch,.bottom,footer{display:none}.card{break-inside:avoid}.info{padding:9px}.sub,.outcome,aside p{font-size:12px}}
+
+@media(min-width:921px){.cards .sub{min-height:4.44em}.cards .info h3{min-height:2.4em}.cards .tag{min-height:34px}}
+@media(min-width:1360px){.cards .info h3{min-height:0}}
+@media(min-width:1560px){.cards .sub{min-height:2.96em}}
+.duo{font-size:15px;line-height:1.45;color:#294a48;padding:16px 21px;max-width:90%}.duo b{display:block;color:#154845;margin-bottom:3px}
+.poster .mast,.poster .switch,.poster .toolbar,.poster .bottom,.poster footer,.poster aside,.poster .footnote{display:none}
+.poster .top{margin:8px 0 25px;align-items:center}.poster .top:after{content:"SPORESLOP   /   R14";font-size:18px;font-weight:650;letter-spacing:3px;align-self:start;padding:8px 0}
+.poster .info{padding:21px 24px}.poster .sub{min-height:3em;font-size:17px}.poster .measure,.poster .outcome{font-size:16px}.poster h3{font-size:19px}
+</style>
+<main>
+<header class="mast"><div class="brand"><svg width="35" height="25" viewBox="0 0 35 25" aria-hidden="true"><g fill="none" stroke="#15655b" stroke-width="2.6" stroke-linecap="round"><path d="M2 14q4-5 8 0t8 0t8 0t7 0M2 21q4-5 8 0t8 0t8 0t7 0"/><path d="M9 9a9 9 0 0 1 17 0"/></g></svg>SPORESLOP</div><div>ДИЗАЙН УРОВНЯ &nbsp; / &nbsp; ЭСКИЗЫ &nbsp; · &nbsp; R14</div></header>
+<section class="top"><div><h1>Соляная бухта</h1><p>Как разойтись у гнезда и снова собраться вместе</p></div>
+<nav class="switch" id="layout" aria-label="Выбрать планировку"><button data-layout="-1">Все три</button><button data-layout="0">А · Кольцо</button><button data-layout="1">Б · Перешеек</button><button data-layout="2">В · Террасы</button></nav></section>
+<div class="toolbar"><div class="switch" id="mode" role="group" aria-label="Отображение карты"><button data-mode="art">Рельеф</button><button data-mode="route">Маршруты</button><button data-mode="plan">План в метрах</button></div><div class="key" id="key"><span><i class="line"></i>Пешком</span><span><i class="dash"></i>С прыжком</span><span><i class="thin"></i>Связи и выходы</span></div><span id="hint"></span></div>
+<div id="gallery" aria-live="polite"></div><p class="footnote" id="note"></p>
+<aside><a href="IslandRoutes.html" title="Открыть текущие маршруты в Unity"><img src="Art/SaltBay/IslandRoutesTop.jpg" alt="Нынешний остров в Unity, вид сверху"></a>
+<div><h3><a href="IslandRoutes.html">Сейчас в NetworkPlayer ↗</a></h3><p>Гнездо слева, нора в середине, крона справа. Последний замер по поверхности дал около 54 м пешком от гнезда до кроны. Стены норы и предметы в расчёт не входили.</p></div>
+<div><h3>Что попробовать первым</h3><p>Сохранить две бухточки и верхнюю тропу. Расширить площадку у норы по варианту Б и проверить, куда две пары пойдут после первой встречи.</p></div></aside>
+<footer><span>Планы для обсуждения · сцена Unity не менялась</span><div class="row"><a href="LevelDesign.md">Исследование и источники</a><a href="SaltBay.md">Первый план бухты</a></div></footer>
+</main>
+<script>
+const maps = [
+{
+  id: "a",
+  letter: "А",
+  name: "Кольцо",
+  file: "Lagoon",
+  headline: "Увидеть друга через воду",
+  short: "Две дороги огибают одну лагуну. У кроны можно поменяться маршрутами и устроить обратную гонку.",
+  benefit: "Легко понять, куда идти",
+  risk: "Берега надолго разделяют стаю",
+  event: "Один берёт шишку и огибает лагуну по камышам. Второй рискует срезать путь по южной гряде. Третий встречает у листа, четвёртый со стороны норы подсказывает, кто впереди.",
+  miss: "Промах заканчивается на нижней полке. Нужен пологий выход вдоль южной стенки к разбегу. К норе на другом берегу идём через заросли.",
+  fix: "Сделать проход за норой к её входу и выход с нижней полки. Проходимость этих мест по рисунку неочевидна.",
+  test: "Замечают ли игроки чужой трюк через воду и хотят ли повторить его на обратном пути?",
+  alt: "Вытянутый остров вокруг единственной лагуны. Гнездо слева, ручей и нора на дальней дуге, разрыв впереди, лист и красная крона справа.",
+  land: "M2 26 Q3 15 7 11 Q9 1 17 4 Q26 1 38 1 Q50 1 56 7 Q64 11 62 21 Q61 28 51 31 Q42 36 29 35 Q21 37 8 34 Q1 32 2 26 Z M14 21 Q15 15 24 13 Q31 11 39 13 Q48 13 49 19 Q49 23 40 25 Q32 27 23 25 Q14 25 14 21 Z",
+  green: "M5 18 Q10 1 18 5 Q26 1 40 2 Q52 3 55 11 L51 14 Q40 9 23 12 L14 16Z",
+  brook: "M12 9 Q10 8 8 6 L5 3 M12 9 Q13 7 14 2",
+  walk: [[9,27],[10,19],[14,12],[24,8],[35,6],[46,8],[52,12],[55,18]],
+  jump: [[9,27],[18,29],[27,29],[30.7,29],[33.3,29],[43,29],[50,26],[54,23],[55,18]],
+  extra: ["M32 32 L26 32 L22 29","M36 10 L41 9 L43 7.5","M14 12 L12 9"],
+  shelf: [32,32],
+  den: [36,10],
+  leaf: [54,23],
+  hazel: [40,29],
+  gap: [32,29],
+  paths: ["M201 656 C218 570 182 454 263 381 S441 270 531 228 Q700 162 821 136 C958 112 1122 140 1166 277 Q1202 375 1324 431","M201 656 Q347 730 553 686 L688 684 Q777 648 881 689 Q1021 751 1220 604 L1292 545 L1324 431","M769 763 Q673 840 592 749 L571 688 M875 261 L1022 277 L1087 204 M332 314 L319 250"],
+  points: [[201,656],[1324,431],[880,247],[1294,532],[774,681]],
+  duo: "Один идёт по верхней тропе, второй прыгает через разрыв. Попробуйте поменяться берегами на обратном пути."
+},
+{
+  id: "b",
+  letter: "Б",
+  name: "Перешеек",
+  file: "Crossing",
+  headline: "Разойтись и встретиться у краба",
+  short: "Две петли сходятся у норы. Слева можно пустить шишку по ручью, справа — орех на лист.",
+  benefit: "Две пары снова встречаются",
+  risk: "В центре возможна толкучка",
+  event: "Первая пара меняет течение валуном и ловит шишку в камышах. Вторая скатывает орех к листу. Обе возвращаются к норе, где можно обменяться находками или поменяться занятиями.",
+  miss: "Нижняя полка под правым разрывом выводит обратно на перешеек. Пока один поднимается, другой может перехватить скорлупку возле норы.",
+  fix: "Сохранить за норой сухую северную тропу и проход внутри скалы. У южной выемки нужны две кромки, полка и боковой спуск. Сейчас на рисунке видна песчаная седловина.",
+  test: "Встретятся ли обе пары сами и подхватит ли одна затею другой, пока никто не подсказывает путь?",
+  alt: "Остров в форме восьмёрки. Между двумя водоёмами песчаная развилка с крабовой норой. Гнездо слева, крона и лист справа.",
+  land: "M1 22 Q1 12 6 9 Q8 2 19 3 Q24 1 32 7 Q45 0 52 4 Q63 5 63 18 Q63 27 53 30 Q44 36 35 28 Q31 24 26 30 Q12 39 4 31 Q1 29 1 22Z M10 20 C10 12 22 12 25 18 Q27 25 19 25 Q10 26 10 20Z M37 20 Q37 16 44 14 Q50 13 51 18 Q50 23 46 24 Q40 25 37 20Z",
+  green: "M4 13 Q6 3 18 4 Q26 3 32 8 Q44 2 54 6 L52 9 Q39 9 34 14 L28 14 Q16 7 4 15Z",
+  brook: "M16 10 Q10 9 7 5 L4 3 M16 10 Q12 8 14 2",
+  walk: [[11,29],[7,21],[8,16],[15,11],[23,12],[31,20],[37,16],[42,12],[48,9],[55,13]],
+  jump: [[11,29],[19,28],[25,25],[31,20],[36,23],[42.7,27],[45.3,27],[51,26],[54,22],[55,13]],
+  extra: ["M44 30 L40 28 L35 24 L31 20","M31 20 L31 15 L31 9","M15 11 L22 8 L31 9 L39 8 L48 9","M15 11 L16 10"],
+  shelf: [44,30],
+  den: [31,15],
+  leaf: [54,22],
+  hazel: [39,25],
+  gap: [44,27],
+  paths: ["M286 722 Q142 620 192 475 Q209 326 371 299 Q481 281 594 409 L744 513 Q921 365 1037 269 Q1165 162 1332 313","M286 722 C490 741 610 633 744 513 C873 627 938 685 1031 680 Q1100 693 1161 671 Q1269 642 1305 539 L1332 313","M1085 811 Q1033 748 963 698 L744 513 L743 361 M477 322 Q369 202 505 143 Q709 105 797 188 Q948 80 1147 210 M373 299 L328 217"],
+  points: [[286,722],[1332,313],[743,361],[1305,539],[1080,697]],
+  duo: "Один катит орех от куста, второй ждёт на листе. После отскока встретьтесь у норы со скорлупкой."
+},
+{
+  id: "c",
+  letter: "В",
+  name: "Террасы",
+  file: "Terraces",
+  headline: "Сыграть на трёх высотах",
+  short: "Друзья идут вдоль одной бухты на разных ярусах. Сверху пускают орех, внизу меняют его путь и ловят.",
+  benefit: "Больше игр с высотой и весом",
+  risk: "Сверху трудно увидеть нижний берег",
+  event: "Двое пускают орехи по разным склонам. Третий у норы пытается перехватить один, четвёртый ждёт у листа. Если никто не ловит, орех останавливается в песчаной ложбине.",
+  miss: "С полки под северным разрывом выход на среднюю тропу. Упавшую с её края шишку можно забрать на песке и подняться с любой стороны.",
+  fix: "Прорезать два пологих съезда к пляжу, поставить песчаный упор перед водой и сделать подход к верхнему гребню. Нужна проверка обзора с плеча.",
+  test: "Видно ли сверху, где ждут напарники, а снизу — откуда прилетит орех? Кто захочет поменяться ярусом?",
+  alt: "Подкова вокруг открытой морской бухты. Камыши и разрыв на верхнем ярусе, нора в середине, ниже пляж и лист.",
+  land: "M3 32 Q0 25 4 17 Q0 10 9 6 Q17 1 32 2 Q51 0 57 8 Q64 12 61 24 Q59 31 51 30 Q46 30 47 23 Q34 15 18 22 Q15 24 16 32 Q11 38 3 32Z",
+  green: "M5 15 Q4 5 18 4 Q24 2 32 3 Q49 0 55 8 L54 13 Q35 1 11 13Z",
+  brook: "M14 6 Q12 9 4 10 L1 12 M12 8 Q9 12 4 14 L1 15",
+  walk: [[9,30],[8,21],[13,15],[22,11],[32,9],[44,11],[50,14],[54,17]],
+  jump: [[9,30],[7,20],[11,10],[18,6],[24,4],[30.7,4],[33.3,4],[43,5],[49,8],[54,17]],
+  extra: ["M32 6.5 L32 9","M8 21 L13 21 L20 17 L32 15 L41 17 L48 20 L54 23 L54 17","M13 21 L25 18 L34 17 L43 19 L48 20","M11 10 L12 8"],
+  shelf: [32,6.5],
+  den: [32,15],
+  leaf: [54,23],
+  hazel: [44,11],
+  gap: [32,4],
+  paths: ["M206 753 C213 595 143 519 212 433 Q304 401 332 323 Q456 229 687 206 Q960 182 1121 288 L1228 385 L1359 415","M206 753 Q131 575 166 432 Q241 333 281 236 Q421 69 682 79 L823 76 Q1082 88 1190 183 Q1246 270 1359 415","M749 144 L758 203 M213 433 L303 514 Q473 366 798 382 Q1016 384 1150 492 L1294 559 L1359 415 M303 514 Q658 362 1149 544 M301 228 L293 183"],
+  points: [[206,753],[1359,415],[799,352],[1294,559],[750,79]],
+  duo: "Один выпускает орех сверху, второй ловит его внизу. Укажите место броска друг другу по ориентирам."
+}
+];
+
+const base = 'Art/IslandConcepts/', q = id => document.getElementById(id);
+let focus = -1, mode = 'art';
+const dist = line => line.slice(1).reduce((s,v,i)=>s+Math.hypot(v[0]-line[i][0],v[1]-line[i][1]),0);
+const route = array => 'M'+array.map(p=>p.join(' ')).join(' L');
+const mark = (p,r,c) => '<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+r+'" fill="'+c+'" stroke="white" stroke-width="'+(r*.23)+'"/>';
+function trail(d,i,u=1){
+ const width=[14,14,9][i]*u, dash=['','46 28','5 21'][i].split(' ').map(v=>Number(v)*u).join(' ');
+ const path='<path d="'+d+'" stroke-linecap="round" stroke-linejoin="round" fill="none" '+(i?'stroke-dasharray="'+dash+'"':'');
+ return path+' stroke="#fffcf0" stroke-width="'+(width+10*u)+'"/>'+path+' stroke="'+['#123e7a','#b94609','#244d42'][i]+'" stroke-width="'+width+'"/>';
+}
+function annotation(p,s,dx,dy){
+ const w= s.length*23+28;
+ return '<g transform="translate('+(p[0]+dx)+' '+(p[1]+dy)+')"><rect x="'+(-w/2)+'" y="-30" width="'+w+'" height="60" rx="14" fill="#102f33" fill-opacity=".92"/><text font-weight="650" font-size="38" fill="white" text-anchor="middle" y="13">'+s+'</text></g>';
+}
+function drawn(m,detail){
+ const layers = [2,0,1].map(i=>trail(m.paths[i],i)).join('');
+ const dots=m.points.map((p,i)=>mark(p,i<2?24:18,['#123e7a','#123e7a','#31755c','#31755c','#b94609'][i])).join('');
+ const labels=['Гнездо','Крона','Нора','Лист','Разрыв'].map((s,i)=>annotation(m.points[i],s,...[[0,78],[0,-86],[0,-74],[0,78],[0,m.id==='c'?108:-79]][i])).join('');
+ return '<svg class="overlay" viewBox="0 0 1536 1024" aria-hidden="true">'+layers+dots+(detail?labels:'')+'</svg>';
+}
+function plan(m,detail){
+ const unit=22, id=m.id, mesh='grid'+id;
+ const move=p=>[64+unit*p[0],72+unit*p[1]];
+ const locations=[m.walk[0],m.walk.at(-1),m.den,m.leaf,m.hazel,m.gap,m.shelf];
+ const captions=['Гнездо','Крона','Нора','Лист','Орех','2,6 м','Полка'];
+ const shifts=[[0,80],[16,-85],[0,-65],[68,70],[-18,-71],[0,-62],[0,75]];
+ if(id==='a') shifts[2]=[0,73];
+ if(id==='c'){shifts[4]=[-21,76];shifts[6]=[126,-5];shifts[5]=[0,-68]}
+ const labels=locations.map((p,i)=>annotation(move(p),captions[i],...shifts[i])).join('');
+ const pins=locations.map((p,i)=>mark(p,i<2?1.12:.85,i<2?'#123e7a':i===5?'#b94609':'#31755c')).join('');
+ const parts='<g transform="translate(64 72) scale(22)"><path d="'+m.land+'" transform="translate(0 0.75)" fill="#498682" fill-rule="evenodd"/><path d="'+m.land+'" fill="#f3ddb0" fill-rule="evenodd" stroke="#916d42" stroke-width=".14"/><path d="'+m.green+'" fill="#add495"/><path d="'+m.brook+'" fill="none" stroke="#66bacc" stroke-width="1.3" stroke-linecap="round"/><rect width="64" height="40" fill="url(#'+mesh+')"/>'+trail(m.extra.join(' '),2,1/unit)+trail(route(m.walk),0,1/unit)+trail(route(m.jump),1,1/unit)+pins+'</g>';
+ return '<svg viewBox="0 0 1536 1024" role="img" aria-label="Схема маршрутов. '+m.alt+'"><rect width="1536" height="1024" fill="#cfeae5"/><defs><pattern id="'+mesh+'" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" stroke="#234f50" opacity=".23" stroke-width=".1" fill="none"/></pattern></defs>'+parts+labels+'<g stroke="#174a49" fill="none" stroke-width="6"><path d="M75 930v20h176v-20M163 950v-15M1440 950v-60l-16 19m16-19 16 19"/></g><g font-size="37" fill="#174a49" font-weight="650"><text x="127" y="910">8 м</text><text x="1426" y="868">С</text></g></svg>';
+}
+function card(m,i,detail){
+ const src=base+m.file+'.png',action=detail?'Все три':'Подробнее', target=detail?-1:i;
+ const face=mode==='plan'?plan(m,detail):'<img src="'+src+'" alt="'+m.alt+'">'+(mode==='route'?drawn(m,detail):'');
+ const button='<button class="frame" data-layout="'+target+'" aria-label="'+(detail?'Сравнить три карты':'Рассмотреть план «'+m.name+'»')+'">'+face+'</button>';
+ const desc=detail?'<h3>Если играют четверо</h3><p>'+m.event+'</p><h3>После промаха</h3><p>'+m.miss+'</p><h3>Что изменить в рельефе</h3><p>'+m.fix+'</p><h3>На что смотреть в тесте</h3><p>'+m.test+'</p>':'<h3>'+m.headline+'</h3><p class="sub">'+m.short+'</p>';
+ const numbers='<div class="measure"><span><i class="line"></i>Пешком ≈ '+Math.round(dist(m.walk))+' м</span><span><i class="dash"></i>С прыжком ≈ '+Math.round(dist(m.jump))+' м</span></div>';
+ return '<article class="'+(detail?'hero':'card')+'">'+(detail?'<div>'+button+'<div class="duo"><b>Если играют вдвоём</b>'+m.duo+'</div></div>':button)+'<div class="info"><div class="tag"><span class="letter">'+m.letter+'</span><h2>'+m.name+'</h2>'+(i===1?'<span class="rec">Первая проба</span>':'')+'</div>'+(detail?numbers+desc:desc+numbers+'<div class="outcome">'+m.benefit+'<br><b>'+m.risk+'</b></div>')+'<div class="bottom"><button class="detail" data-layout="'+target+'">'+(detail?'← ':'')+action+(detail?'':' →')+'</button><a href="'+src+'" target="_blank" rel="noopener">Открыть PNG ↗</a></div></div></article>';
+}
+function render(){
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.layout===focus)));
+ document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+ q('key').style.display=mode==='art'?'none':'flex';
+ q('hint').textContent=mode==='plan'?'Сетка 4 м · поле 64 × 40 м':mode==='route'?'Проектные линии поверх рисунка':(focus<0?'Выберите остров, чтобы рассмотреть его ближе':'Стрелки для смены острова · Esc для сравнения');
+ q('gallery').innerHTML=focus<0?'<section class="cards">'+maps.map((m,i)=>card(m,i,false)).join('')+'</section>':card(maps[focus],focus,true);
+ q('note').textContent=(mode==='plan'?'Север сверху. Тёмно-зелёные точки отмечают орешник, лист, нору и нижнюю полку. ':'Эскизы показывают замысел. На рисунках размеры условны. Высоты и съезды предстоит проверить в макете. ')+'Длины рассчитаны по ломаным на плане от гнезда до кроны. Уклон, прыжок по вертикали и остановки не учитываются.';
+}
+function readHash(){
+ const [choice,layer]=location.hash.slice(1).split('/');
+ document.body.classList.toggle('poster',layer==='poster');
+ focus=maps.findIndex(m=>m.id===choice);
+ mode=['art','route','plan'].includes(layer)?layer:'art';render();
+}
+function navigate(index,layer){
+ const hash='#'+(maps[index]?.id||'all')+'/'+layer;
+ if(location.hash!==hash) location.hash=hash;
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');
+ if(!b)return;
+ if('layout' in b.dataset){
+  const next=+b.dataset.layout;
+  navigate(next,mode);
+  if(q('gallery').contains(b)){document.querySelector('nav [data-layout="'+next+'"]').focus({preventScroll:true});q('layout').scrollIntoView({block:'nearest'});}
+ }else if(b.dataset.mode)navigate(focus,b.dataset.mode);
+});
+window.addEventListener('hashchange',readHash);
+document.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==='Escape')navigate(-1,mode);
+ if(e.key==='ArrowRight')navigate((focus+1)%3,mode);
+ if(e.key==='ArrowLeft')navigate(focus<0?2:(focus+2)%3,mode);
+});
+readHash();
+</script>
+</html>

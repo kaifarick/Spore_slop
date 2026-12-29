@@ -22,6 +22,11 @@ namespace SporeSlop.Player
             Satiety = maxSatiety * startingSatietyFraction;
         }
 
+        internal void ApplyDamage(float amount)
+        {
+            if (amount > 0f) Health = Mathf.Max(0f, Health - amount);
+        }
+
         public void AdjustSatiety(float amount)
         {
             Satiety = Mathf.Clamp(Satiety + amount, 0f, maxSatiety);
@@ -42,7 +47,7 @@ namespace SporeSlop.Player
                     return;
             }
 
-            Health = Mathf.Max(0f, Health - starvationDamagePerSecond * seconds);
+            ApplyDamage(starvationDamagePerSecond * seconds);
         }
     }
 }

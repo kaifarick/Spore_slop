@@ -1,17 +1,16 @@
-using SporeSlop.Genetics;
 using SporeSlop.Player;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.Serialization;
 
 namespace SporeSlop.NetworkPlay
 {
     // The host chooses destinations. Observers animate the current leg on server time.
-    public sealed class CollectorCrab : NetworkBehaviour
+    [DefaultExecutionOrder(260)] // Sample the hand pose after Grabbable.LateUpdate.
+    public sealed class CollectorCrab : ShoreAnimal
     {
         public enum Activity : byte
         {
-            Home, Roam, Sift, Watch, Beg, Flee, Skid, Hop, Marvel,
+            Home, Roam, Sift, Watch, Beg, Flee, Held, Flight, Eat,
             Listen, Approach, Pinch, Lift, Puzzled, Retreat, Lower, Rebound
         }
 
@@ -19,6 +18,7 @@ namespace SporeSlop.NetworkPlay
         {
             public Activity phase;
             public bool loaded;
+            public ulong watchedPlayer;
             public Vector3 start, end, focus;
             public double began;
             public float duration;
@@ -26,8 +26,8 @@ namespace SporeSlop.NetworkPlay
 
         readonly NetworkVariable<Leg> _leg = new();
         [SerializeField] CrabDisplay animal;
+        [SerializeField] SphereCollider carapace;
         [SerializeField] Transform stone, entrance;
-        [FormerlySerializedAs("corner"), SerializeField] Transform shoreCenter;
         [SerializeField] Transform[] pile;
         [SerializeField, Min(.25f)] float speed = 3.8f;
         [SerializeField, Min(.15f)] float reach = .78f;
@@ -35,52 +35,112 @@ namespace SporeSlop.NetworkPlay
         [SerializeField, Min(.05f)] float pinchDelay = .28f;
         [SerializeField, Min(.05f)] float liftSeconds = .32f;
         [Header("Beach")]
-        [SerializeField] Vector2 beachSize = new(12.4f, 19.6f);
         [SerializeField, Min(.25f)] float strollSpeed = 1.5f;
         [SerializeField, Min(2)] float strollRadius = 5.2f;
         [SerializeField, Min(.1f)] float denPause = 3.6f;
         [SerializeField, Min(1)] float sight = 4.1f;
         [SerializeField, Min(.5f)] float personalSpace = 1.05f;
         [SerializeField, Min(.5f)] float escapeDistance = 1.85f;
-        [SerializeField, Min(.1f)] float startleCooldown = 1.55f;
+        [Header("Handling")]
+        [SerializeField] AnimalCarry handle;
+        [SerializeField, Min(1)] float calmSeconds = 12f;
+        [SerializeField, Min(.1f)] float chewSeconds = 1.25f;
 
         SaltOrchard _orchard;
-        CrabShore _shore;
+        CrabShore _shore, _beach;
+        Vector3 _home;
         System.Random _random;
         SaltNut _cargo;
         NetworkObject _watching;
         Vector3 _strike, _pickPosition;
         Quaternion _pickRotation;
         int _slot, _walks;
-        double _scanAt, _noticeAt, _startleAt;
-        bool _pursuing, _startledOnTrip;
+        double _scanAt, _noticeAt, _calmUntil;
+        bool _pursuing;
 
         public Activity Phase => _leg.Value.phase;
-        public Vector3 Position => animal.transform.position;
-        double Now => NetworkManager.ServerTime.Time;
+        public override Vector3 Position => animal.transform.position;
+        internal override AnimalCarry Catchable => (Idle || Phase == Activity.Flee) && !_pursuing && !_cargo ? handle : null;
+        internal override bool AcceptsFood => Idle && !_pursuing && !_cargo;
+        public bool Calm => Now < _calmUntil;
         bool Idle => Phase is Activity.Home or Activity.Roam or Activity.Sift or Activity.Watch or Activity.Beg;
+
+        internal void SetBeach(SaltOrchard orchard, CrabShore beach)
+        {
+            _orchard = orchard;
+            _beach = beach;
+        }
+
+        internal Vector3 StoneOffset => stone.localPosition;
+
+        // Read once from the prefab, before the host tries any candidate positions.
+        internal Vector3[] DenSupports()
+        {
+            var supports = new System.Collections.Generic.List<Vector3>();
+            foreach (var wall in entrance.GetComponentsInChildren<BoxCollider>())
+            {
+                if (wall.center.y - wall.size.y * .5f > 1.2f) continue; // roof
+                var local = entrance.InverseTransformPoint(wall.transform.TransformPoint(wall.center));
+                local.y = 0;
+                supports.Add(local);
+            }
+            return supports.ToArray();
+        }
+
         public override void OnNetworkSpawn()
         {
-            _orchard = GetComponent<SaltOrchard>();
+            handle.Bind(this, IsServer);
+            if (IsServer) handle.GripChanged += OnGrip;
             _leg.OnValueChanged += OnChange;
             if (IsServer)
             {
-                _random = new System.Random();
-                Physics.SyncTransforms();
-                _shore = new CrabShore(shoreCenter.position, beachSize);
+                _random = new System.Random(unchecked((int)NetworkObjectId ^ System.Environment.TickCount));
                 ResetTrip();
             }
             Pose();
         }
 
-        public override void OnNetworkDespawn() => _leg.OnValueChanged -= OnChange;
+        public override void OnNetworkDespawn()
+        {
+            carapace.enabled = false;
+            _leg.OnValueChanged -= OnChange;
+            handle.GripChanged -= OnGrip;
+            handle.Unbind();
+        }
+
+        void OnGrip(bool held)
+        {
+            if (!Active) return;
+            _pursuing = false;
+            Go(held ? Activity.Held : Activity.Flight, Position, Position, .35f);
+        }
+
+        internal override void Eat(Vector3 from)
+        {
+            _calmUntil = Now + calmSeconds;
+            Go(Activity.Eat, Position, from, chewSeconds);
+        }
+
+        // A relocated crab lives where it was put down. Only its original beach
+        // has a shell pile and a path to the sounding rock.
+        void Land(Vector3 at)
+        {
+            handle.Park();
+            bool native = Mathf.Abs(at.y - entrance.position.y) < .055f && _beach.Contains(at);
+            _shore = native ? _beach : new CrabShore(at, new Vector2(6f, 6f), Quaternion.identity);
+            _home = native ? entrance.position : at;
+            _walks = _random.Next(3, 6);
+            _scanAt = Now + .75;
+            _noticeAt = 0;
+            Go(Activity.Sift, at, at, .65f);
+        }
 
         SpringLeaf _flightLeaf;
         internal void Rebound(SpringLeaf leaf, float height)
         {
-            if (!IsSpawned || !IsServer || !isActiveAndEnabled || Phase == Activity.Rebound) return;
+            if (!Active || Phase is Activity.Rebound or Activity.Held or Activity.Flight) return;
             _flightLeaf = leaf;
-            var end = Vector3.MoveTowards(Position, entrance.position, 1.2f);
+            var end = Vector3.MoveTowards(Position, _home, 1.2f);
             end.y = Position.y;
             Go(Activity.Rebound, end, end, SpringLeaf.FlightTime(height));
         }
@@ -92,19 +152,27 @@ namespace SporeSlop.NetworkPlay
             ResetTrip();
         }
 
-        internal void ResetTrip()
+        internal override void RestartAnimal() => ResetTrip();
+
+        void ResetTrip(bool lost = false)
         {
-            _slot = 0;
+            handle.Park();
+            _flightLeaf = null;
+            _shore = _beach;
+            _home = entrance.position;
+            if (!lost) _slot = 0;
             _cargo = null;
-            _noticeAt = _scanAt = _startleAt = 0;
+            _noticeAt = _scanAt = _calmUntil = 0;
             Rest();
+            // A restart can happen between Update and the host attention scan.
+            Pose();
         }
 
         void Rest()
         {
             _pursuing = false;
             _walks = _random.Next(3, 6);
-            Go(Activity.Home, entrance.position, shoreCenter.position, denPause);
+            Go(Activity.Home, _home, _shore == _beach ? Habitat.Center : _home, denPause);
         }
 
         internal bool OnStone(Vector3 contact)
@@ -115,29 +183,20 @@ namespace SporeSlop.NetworkPlay
 
         internal void Hear(Vector3 point)
         {
-            if (!isActiveAndEnabled || !IsSpawned || !IsServer) return;
+            if (!Active || _shore != _beach || Phase is Activity.Held or Activity.Flight or Activity.Eat) return;
+            if (!_beach.Contains(point)) return;
             if (_pursuing || _cargo != null || Phase == Activity.Rebound)
             {
-                GlanceRpc(point, false);
+                GlanceRpc(point, _cargo != null);
                 return;
             }
             _strike = new Vector3(point.x, entrance.position.y, point.z);
             _pursuing = true;
-            _startledOnTrip = false;
             Go(Activity.Listen, Position, _strike, replyDelay);
         }
 
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
         void GlanceRpc(Vector3 point, bool protect) => animal.Glance(point, protect);
-
-        bool Visible(Vector3 feet, float range, Transform subject = null)
-        {
-            Vector3 eye = Position + Vector3.up * .39f;
-            Vector3 target = feet + Vector3.up * .39f;
-            if (Mathf.Abs(feet.y - Position.y) >= .7f || (eye - target).sqrMagnitude > range * range) return false;
-            return !Physics.Linecast(eye, target, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                || (subject != null && hit.transform == subject);
-        }
 
         void NoticePlayers()
         {
@@ -153,18 +212,18 @@ namespace SporeSlop.NetworkPlay
                 var player = client.PlayerObject;
                 if (player == null || !player.TryGetComponent<NetworkGenes>(out var genes) || !genes.Alive) continue;
                 var motion = player.GetComponent<PlayerMovement>();
-                var feet = player.GetComponent<MutationActions>().Feet;
+                var feet = Feet(player);
                 if (!Visible(feet, sight, player.transform)) continue;
                 float distance = Vector3.Distance(feet, Position);
                 bool rush = motion.HorizontalSpeed > motion.WalkSpeed + .2f;
-                bool danger = distance < personalSpace || (rush && distance < personalSpace * 2.4f);
+                bool danger = !Calm && (distance < personalSpace || (rush && distance < personalSpace * 2.4f));
                 var held = player.GetComponent<PlayerGrab>().Held;
                 bool shell = held != null && held.TryGetComponent<SaltNut>(out var nut) && nut.IsShell;
                 if (tracking && _watching == player && (Phase != Activity.Beg || shell))
                 {
                     stillVisible = true;
                     bool newOffer = shell && Phase == Activity.Watch;
-                    bool moved = (feet - _leg.Value.focus).sqrMagnitude >= .25f;
+                    bool moved = Phase == Activity.Beg && (feet - _leg.Value.focus).sqrMagnitude >= .25f;
                     if (!danger && (Now > _noticeAt - .8 || (!newOffer && !moved))) continue;
                 }
                 else if (!danger && (Now < _noticeAt || tracking)) continue;
@@ -177,74 +236,51 @@ namespace SporeSlop.NetworkPlay
             }
             if (selected == null)
             {
-                if (tracking && !stillVisible) Go(Activity.Sift, Position, _leg.Value.focus, .55f);
+                if (tracking && !stillVisible) Go(Activity.Sift, Position, Position, .55f);
                 return;
             }
             var at = Position;
             var away = at - focus;
             away.y = 0;
             if (!tracking || reaction == Activity.Flee) _noticeAt = Now + 3;
-            _watching = selected;
             if (reaction == Activity.Flee)
             {
-                Go(reaction, _shore.Dodge(at, away, escapeDistance), focus, .48f);
+                SetLeg(reaction, _shore.Dodge(at, away, escapeDistance), focus, .48f, selected);
                 _scanAt = Now + 1.1;
             }
             else if (reaction == Activity.Beg)
             {
                 var near = new Vector3(focus.x, at.y, focus.z) + away.normalized * (personalSpace + .52f);
                 var end = _shore.Next(at, near);
-                Go(reaction, end, focus, Vector3.Distance(at, end) / strollSpeed + .72f);
+                SetLeg(reaction, end, focus, Vector3.Distance(at, end) / strollSpeed + .72f, selected);
             }
-            else Go(reaction, at, focus, 1.05f);
-        }
-
-        internal void SeeChange(MutationActions actor)
-        {
-            if (!isActiveAndEnabled || !IsSpawned || !IsServer || !Visible(actor.Feet, sight, actor.transform)) return;
-            Vector3 feet = actor.Feet;
-            if (!Idle) GlanceRpc(feet, false);
-            else Go(Activity.Marvel, Position, feet, .85f);
-        }
-
-        internal void React(MutationActions actor, MutationAction action, bool opening = false)
-        {
-            if (!isActiveAndEnabled || !IsSpawned || !IsServer || Now < _startleAt) return;
-            bool gust = action == MutationAction.Sneeze;
-            if (gust)
-            {
-                if (!actor.InGust(Position + Vector3.up * .39f)) return;
-            }
-            else if (action != MutationAction.SpringTail || !Visible(actor.Feet, sight, actor.transform) ||
-                !Visible(actor.Pad, opening ? 1.1f : 3.1f, actor.transform)) return;
-
-            _startleAt = Now + startleCooldown;
-            _scanAt = Now + .95;
-            if (_cargo != null || (_pursuing && _startledOnTrip) || Phase is Activity.Retreat or Activity.Puzzled or Activity.Rebound)
-            {
-                GlanceRpc(actor.Feet, _cargo != null);
-                return;
-            }
-            if (_pursuing) _startledOnTrip = true;
-            var end = gust ? _shore.Dodge(Position, actor.Forward, escapeDistance) : Position;
-            Go(gust ? Activity.Skid : Activity.Hop, end, actor.Feet, gust ? .54f : .63f);
+            else SetLeg(reaction, at, focus, 1.05f, selected);
         }
 
         void Go(Activity phase, Vector3 end, Vector3 focus, float duration)
         {
-            if (phase is not (Activity.Beg or Activity.Watch)) _watching = null;
+            SetLeg(phase, end, focus, duration, null);
+        }
+
+        void SetLeg(Activity phase, Vector3 end, Vector3 focus, float duration, NetworkObject player)
+        {
+            _watching = player;
             _leg.Value = new Leg
             {
                 phase = phase, start = phase == Activity.Home ? end : Position,
                 end = end, focus = focus, loaded = _cargo != null,
+                watchedPlayer = player ? player.NetworkObjectId : ulong.MaxValue,
                 duration = Mathf.Max(.04f, duration), began = Now
             };
         }
 
         void OnChange(Leg previous, Leg current)
         {
-            if (current.phase is Activity.Listen or Activity.Puzzled or Activity.Skid or Activity.Hop or Activity.Marvel)
-                animal.Reply(current.phase is Activity.Puzzled or Activity.Skid);
+            // Only the host moves player controllers. While carried or thrown the grip
+            // owns all contacts, so the walking shell cannot obstruct the holder.
+            carapace.enabled = IsServer && current.phase is not (Activity.Held or Activity.Flight or Activity.Rebound);
+            if (current.phase is Activity.Listen or Activity.Puzzled or Activity.Eat)
+                animal.Reply(current.phase == Activity.Puzzled);
         }
 
         void Pose()
@@ -254,20 +290,31 @@ namespace SporeSlop.NetworkPlay
             float fraction = leg.duration > 0 ? Mathf.Clamp01(t / leg.duration) : 1f;
             float travel = leg.phase switch
             {
-                Activity.Skid => 1 - (1 - fraction) * (1 - fraction),
                 Activity.Beg => Mathf.SmoothStep(0, 1, t / Mathf.Max(.01f, leg.duration - .72f)),
                 _ => fraction
             };
+            if (leg.phase is Activity.Held or Activity.Flight)
+            {
+                var feet = handle.DisplayFeet;
+                animal.Show(leg.phase, feet, feet + handle.Forward, t, fraction, false, false);
+                return;
+            }
             var at = Vector3.Lerp(leg.start, leg.end, travel);
             if (leg.phase == Activity.Rebound)
                 at.y += SpringLeaf.FlightHeight(leg.duration) * 4f * fraction * (1f - fraction);
-            animal.Show(leg.phase, at, leg.focus,
+            // Follow an already replicated player without restarting the reaction
+            // at every attention scan. The escape destination stays fixed.
+            Vector3 focus = leg.focus;
+            if (leg.watchedPlayer != ulong.MaxValue &&
+                NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(leg.watchedPlayer, out var watched))
+                focus = watched.transform.position;
+            animal.Show(leg.phase, at, focus,
                 t, fraction, leg.loaded, travel < 1 && (leg.start - leg.end).sqrMagnitude > .005f);
         }
 
         void Update()
         {
-            if (IsSpawned) Pose();
+            if (IsSpawned && Phase != Activity.Held) Pose();
         }
 
         void Wander()
@@ -284,7 +331,7 @@ namespace SporeSlop.NetworkPlay
         void Travel(Activity phase)
         {
             bool outbound = phase == Activity.Approach;
-            var target = outbound ? _strike + Vector3.forward * .27f : entrance.position;
+            var target = outbound ? _strike + entrance.forward * .27f : _home;
             var end = _shore.Next(Position, target);
             float distance = Vector3.Distance(Position, end);
             if (distance > .025f)
@@ -312,7 +359,19 @@ namespace SporeSlop.NetworkPlay
         // Resolve after input, so picking up before the claws close wins.
         void LateUpdate()
         {
-            if (!IsServer || !IsSpawned || NetworkManager.ShutdownInProgress) return;
+            if (!IsSpawned || NetworkManager.ShutdownInProgress) return;
+            if (Phase == Activity.Held)
+            {
+                Pose();
+                return;
+            }
+            if (!IsServer) return;
+            if (Phase == Activity.Flight)
+            {
+                if (handle.Landed(out var at)) Land(at);
+                else if (handle.Lost) ResetTrip(lost: true);
+                return;
+            }
             if (Idle && Now >= _scanAt) NoticePlayers();
             var leg = _leg.Value;
             if (_cargo != null) Carry(leg);
@@ -332,21 +391,24 @@ namespace SporeSlop.NetworkPlay
                 case Activity.Roam:
                 case Activity.Watch:
                 case Activity.Beg:
-                case Activity.Flee:
-                case Activity.Marvel:
-                    Go(Activity.Sift, Position, leg.focus, .58f + (float)_random.NextDouble() * .74f);
+                case Activity.Eat:
+                    Go(Activity.Sift, Position, Position, .58f + (float)_random.NextDouble() * .74f);
                     break;
-                case Activity.Hop:
-                case Activity.Skid:
-                    if (_pursuing) Travel(Activity.Approach);
-                    else Go(Activity.Sift, Position, leg.focus, .68f);
+                case Activity.Flee:
+                    // Keep the threat in view between sidesteps instead of snapping
+                    // back to where the player stood at the start of the escape.
+                    if (_watching && _watching.IsSpawned && Visible(Feet(_watching), sight, _watching.transform))
+                        SetLeg(Activity.Watch, Position, Feet(_watching), .8f, _watching);
+                    else Go(Activity.Sift, Position, Position, .7f);
                     break;
                 case Activity.Listen:
                 case Activity.Approach:
                     Travel(Activity.Approach);
                     break;
                 case Activity.Pinch:
-                    var candidate = _orchard.Nearest(_strike + Vector3.up * .16f, reach);
+                    // A wall can separate two dry patches even within the same territory.
+                    var candidate = (Position - _strike).sqrMagnitude <= reach * reach
+                        ? _orchard.Nearest(_strike + Vector3.up * .16f, reach) : null;
                     if (candidate != null && candidate.Take())
                     {
                         _cargo = candidate;

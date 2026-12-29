@@ -41,8 +41,7 @@ namespace SporeSlop.NetworkPlay
         const float ContactTolerance = .042f;
         MeshCollider _hull;
         Rigidbody _strikingStone;
-        Bodun _bodun;
-        CollectorCrab _crab;
+        ShoreReactions _wildlife;
         Rigidbody _body;
         Vector3 _rest;
         Vector2 _radii;
@@ -61,8 +60,7 @@ namespace SporeSlop.NetworkPlay
             _body = GetComponent<Rigidbody>();
             _rest = transform.position;
             _hull = GetComponent<MeshCollider>();
-            _crab = host ? GetComponentInParent<CollectorCrab>() : null;
-            _bodun = host ? GetComponentInParent<Bodun>() : null;
+            _wildlife = host ? GetComponentInParent<ShoreReactions>() : null;
             var bounds = _hull.sharedMesh.bounds;
             _radii = new Vector2(bounds.extents.x, bounds.extents.z);
             ResetLeaf();
@@ -230,8 +228,15 @@ namespace SporeSlop.NetworkPlay
             float load = _delay > 0f ? 0f : Load(releasing);
             if (releasing)
             {
-                if (_crab && OnBlade(_crab.Position)) _crab.Rebound(this, crabHeight);
-                if (_bodun && OnBlade(_bodun.Position)) _bodun.Rebound(this, bodunHeight);
+                if (_wildlife)
+                {
+                    foreach (var animal in _wildlife.Residents)
+                    {
+                        if (!animal || !OnBlade(animal.Position)) continue;
+                        if (animal is CollectorCrab crab) crab.Rebound(this, crabHeight);
+                        else if (animal is Bodun bodun) bodun.Rebound(this, bodunHeight);
+                    }
+                }
                 _strikingStone = null;
                 _velocity = -ReleaseSpeed;
             }

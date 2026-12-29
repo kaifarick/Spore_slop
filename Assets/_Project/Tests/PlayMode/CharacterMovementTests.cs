@@ -2898,6 +2898,36 @@ namespace SporeSlop.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator StepWalkWithoutJumpCanPauseAndBackOffTheRiser()
+        {
+            Block("Tread", new Vector3(_start.x, .125f, 2f), new Vector3(4f, .25f, 2f));
+            Move(Vector2.up * .25f);
+            for (int i = 0; i < 80 && Height < .055f; i++)
+            {
+                yield return null;
+                Assert.That(Grounded, Is.True, "Approaching the riser");
+            }
+
+            // The rounded base is climbing, but the centre is still over the lower floor.
+            Move(Vector2.zero);
+            for (int i = 0; i < 20; i++)
+            {
+                yield return null;
+                Assert.That(Grounded, Is.True, "Standing between treads");
+            }
+            Assert.That(_player.transform.position.z, Is.LessThan(1f));
+            Assert.That(Height, Is.InRange(.04f, .24f));
+
+            Move(Vector2.down * .25f);
+            for (int i = 0; i < 20; i++)
+            {
+                yield return null;
+                Assert.That(Grounded, Is.True, "Retreating to the lower floor");
+            }
+            Assert.That(Height, Is.EqualTo(0f).Within(.02f));
+        }
+
+        [UnityTest]
         public IEnumerator HighShelfStillNeedsAJump()
         {
             Block("High shelf", new Vector3(_start.x, .25f, 3f), new Vector3(4f, .5f, 4f));

@@ -2,21 +2,23 @@ using UnityEngine;
 
 namespace SporeSlop.NetworkPlay
 {
-    // One static, level beach. Only the host samples it, once per scene.
+    // Only the host samples a level patch, once on spawn or relocation.
     // Eroding the dry cells by one step leaves room for the legs at a drop.
     internal sealed class CrabShore
     {
         const float Step = .4f;
         readonly int _width, _height;
-        readonly Vector3 _origin;
+        readonly Vector3 _origin, _right, _forward;
         readonly bool[] _open;
         readonly int[] _parent, _queue;
 
-        internal CrabShore(Vector3 center, Vector2 size)
+        internal CrabShore(Vector3 center, Vector2 size, Quaternion heading)
         {
             _width = Mathf.Clamp(Mathf.RoundToInt(size.x / Step), 5, 96);
             _height = Mathf.Clamp(Mathf.RoundToInt(size.y / Step), 5, 96);
-            _origin = center - new Vector3(_width - 1, 0, _height - 1) * (Step / 2);
+            _right = heading * Vector3.right;
+            _forward = heading * Vector3.forward;
+            _origin = center - (_right * (_width - 1) + _forward * (_height - 1)) * (Step / 2);
             int count = _width * _height;
             _open = new bool[count];
             _queue = new int[count];
@@ -53,23 +55,27 @@ namespace SporeSlop.NetworkPlay
             }
         }
 
-        Vector3 Point(int i) => _origin + new Vector3(i % _width, 0, i / _width) * Step;
+        Vector3 Point(int i) => _origin + (_right * (i % _width) + _forward * (i / _width)) * Step;
 
         int Cell(Vector3 point)
         {
             var p = (point - _origin) / Step;
-            int x = Mathf.RoundToInt(p.x), z = Mathf.RoundToInt(p.z);
+            int x = Mathf.RoundToInt(Vector3.Dot(p, _right));
+            int z = Mathf.RoundToInt(Vector3.Dot(p, _forward));
             return x < 0 || z < 0 || x >= _width || z >= _height ? -1 : z * _width + x;
+        }
+
+        internal bool Contains(Vector3 point)
+        {
+            int i = Cell(point);
+            return i >= 0 && _open[i];
         }
 
         internal bool Clear(Vector3 from, Vector3 to)
         {
             int steps = Mathf.CeilToInt(Vector3.Distance(from, to) / (Step * .4f));
             for (int k = 1; k <= steps; ++k)
-            {
-                int i = Cell(Vector3.Lerp(from, to, k / (float)steps));
-                if (i < 0 || !_open[i]) return false;
-            }
+                if (!Contains(Vector3.Lerp(from, to, k / (float)steps))) return false;
             return true;
         }
 

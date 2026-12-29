@@ -8,9 +8,9 @@ namespace SporeSlop.NetworkPlay
 {
     // One pasture on flat sand. Movement is sent in legs, never as per-frame transforms.
     [DisallowMultipleComponent]
-    public sealed class Bodun : NetworkBehaviour
+    public sealed class Bodun : ShoreAnimal
     {
-        public enum Activity : byte { Graze, Amble, Watch, Flinch, Warn, Rush, Butt, Snort, Miss, Return, Rebound }
+        public enum Activity : byte { Graze, Amble, Watch, Warn, Rush, Butt, Snort, Miss, Return, Rebound }
         struct Leg : INetworkSerializeByMemcpy
         {
             public Activity phase;
@@ -20,9 +20,12 @@ namespace SporeSlop.NetworkPlay
         }
 
         [SerializeField] BodunDisplay animal;
-        [SerializeField] Transform pasture, plate;
-        [SerializeField] Vector2 plateRadii = new(1.45f, 1.02f);
-        [SerializeField, Min(.1f)] float knockSpeed = 1.45f;
+        [SerializeField] Transform pasture;
+        [SerializeField, Min(0f)] float rushDamage = 10f;
+        [SerializeField, Min(.5f)] float patience = .95f;
+        [SerializeField, Min(.5f)] float personalSpace = 1.95f;
+        [SerializeField, Min(.5f)] float rushDistance = 5.65f;
+        [SerializeField, Min(.5f)] float impactSpeed = 2.5f;
         [SerializeField, Min(.5f)] float warningSeconds = 1.5f;
         [SerializeField, Min(1f)] float rushSpeed = 6.4f;
         [SerializeField, Min(.2f)] float walkSpeed = 1.6f;
@@ -37,21 +40,22 @@ namespace SporeSlop.NetworkPlay
         readonly RaycastHit[] _hits = new RaycastHit[24];
         readonly HashSet<PlayerMovement> _warned = new();
         ShorePlants _plants;
-        WetClay _clay;
+        ForageRoute _route;
+        WetClay Clay => _route.Clay;
         Vector3 _previous;
-        double _ready, _notice, _inspect, _gustAfter, _nextWarning;
+        double _ready, _notice, _inspect, _nextWarning, _crowdedSince;
+        NetworkObject _intruder;
         int _step;
         const float Nose = .63f;
-        double Now => NetworkManager.ServerTime.Time;
         public Activity Phase => _leg.Value.phase;
-        public Vector3 Position => Sample(_leg.Value);
+        public override Vector3 Position => Sample(_leg.Value);
         public Vector3 Destination => _leg.Value.end;
-        bool Calm => Phase is Activity.Graze or Activity.Amble or Activity.Watch or Activity.Flinch;
-        bool Active => IsSpawned && IsServer && isActiveAndEnabled && !NetworkManager.ShutdownInProgress;
+        bool Calm => Phase is Activity.Graze or Activity.Amble or Activity.Watch;
 
         public override void OnNetworkSpawn()
         {
-            if (TryGetComponent(out NetworkForage run)) _clay = run.Clay;
+            // A replica can arrive before the outing that owns the clay.
+            _route = NetworkManager.GetComponent<ForageRoute>();
             _leg.OnValueChanged += OnChange;
             if (IsServer) ResetPasture();
             Pose();
@@ -65,9 +69,13 @@ namespace SporeSlop.NetworkPlay
             if (_plants) _plants.Forget(animal.transform);
         }
 
-        internal void ResetPasture()
+        internal override void RestartAnimal() => ResetPasture();
+
+        void ResetPasture()
         {
-            _ready = _notice = _inspect = _gustAfter = 0;
+            _ready = _notice = _inspect = 0;
+            _intruder = null;
+            _flightLeaf = null;
             _warned.Clear();
             _step = 0;
             var origin = pasture.position;
@@ -78,6 +86,7 @@ namespace SporeSlop.NetworkPlay
         internal void Rebound(SpringLeaf leaf, float height)
         {
             if (!Active || Phase == Activity.Rebound) return;
+            _intruder = null;
             _flightLeaf = leaf;
             _warned.Clear();
             var at = Position;
@@ -118,40 +127,48 @@ namespace SporeSlop.NetworkPlay
             };
         }
 
-        internal bool Ring(Vector3 hit, float speed)
+        // A threat fixes a direction, never a homing target. Don't run off a cliff.
+        bool Warn(Vector3 at, Vector3 direction)
         {
-            if (!Active || speed < knockSpeed || !Calm || Now < _ready) return false;
-            var local = plate.InverseTransformPoint(hit);
-            if (Mathf.Abs(local.y) > .13f ||
-                new Vector2(local.x / plateRadii.x, local.z / plateRadii.y).sqrMagnitude > 1f)
-                return false;
-
-            var start = Position;
-            hit.y = start.y;
-            // Keep the actual landing point even if the prop is carried away.
-            _target = hit;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < .001f) direction = pasture.forward;
+            direction.Normalize();
+            float distance = 0f;
+            float limit = Habitat.LimitTravel(at, direction, rushDistance);
+            for (float d = .25f; d < limit + .25f; d += .25f)
+            {
+                float step = Mathf.Min(d, limit);
+                var foot = at + direction * step;
+                if (!Supported(foot)) break;
+                distance = step;
+            }
+            if (distance < .5f) return false;
+            _target = at + direction * (distance + Nose);
+            _intruder = null;
             _warned.Clear();
             _nextWarning = Now + warningSeconds * .23f;
-            Move(Activity.Warn, start, start, hit - start, warningSeconds);
+            Move(Activity.Warn, at, at, direction, warningSeconds);
             return true;
         }
 
-        Vector3 _target;
-
-        internal void Gust(MutationActions actor)
+        bool Supported(Vector3 point)
         {
-            if (!Active || !Calm || Now < _gustAfter) return;
-            Vector3 at = Position;
-            if (!actor.InGust(at + Vector3.up * .74f)) return;
-            _notice = _gustAfter = Now + 1.4;
-            Move(Activity.Flinch, at, at, actor.Feet - at, .68f);
+            int n = Physics.RaycastNonAlloc(point + Vector3.up * .32f, Vector3.down, _hits, .68f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (!_hits[i].rigidbody && _hits[i].collider is not CharacterController && _hits[i].normal.y > .7f)
+                    return true;
+            return false;
         }
+
+        Vector3 _target;
 
         static bool Coasting(Leg leg) =>
             (leg.phase is Activity.Miss or Activity.Butt) && leg.start != leg.end;
 
         void Brake(Activity phase, Vector3 at, Vector3 forward, float distance, float duration)
         {
+            distance = Habitat.LimitTravel(at, forward, distance);
             if (distance > 0f && FirstObstacle(at, forward, distance, out float free))
                 distance = Mathf.Min(distance, free);
             Move(phase, at, at + forward * distance, forward, duration);
@@ -160,8 +177,8 @@ namespace SporeSlop.NetworkPlay
         void OnChange(Leg oldLeg, Leg leg)
         {
             if (oldLeg.phase == leg.phase) return;
-            if (leg.phase == Activity.Warn) animal.Ring();
-            if (leg.phase is Activity.Butt or Activity.Miss or Activity.Snort or Activity.Flinch)
+            if (leg.phase == Activity.Warn) animal.PawGround();
+            if (leg.phase is Activity.Butt or Activity.Miss or Activity.Snort)
                 animal.Reply(leg.phase == Activity.Butt);
         }
 
@@ -172,7 +189,7 @@ namespace SporeSlop.NetworkPlay
             var at = Sample(leg);
             float t = Mathf.Clamp01(age / Mathf.Max(.01f, leg.duration));
             float skid = Coasting(leg) ? Mathf.Clamp01(1f - t / .7f) :
-                leg.phase == Activity.Rush && _clay ? _clay.Coverage(at) * .55f : 0f;
+                leg.phase == Activity.Rush && Clay ? Clay.Coverage(at) * .55f : 0f;
             animal.Show(leg.phase, at, leg.forward, age, t, skid);
         }
 
@@ -213,7 +230,7 @@ namespace SporeSlop.NetworkPlay
                 }
                 _previous = at;
             }
-            if (Calm && Now >= _inspect && Now >= _notice && Notice(at)) return;
+            if (Calm && Now >= _ready && (HitByProp(at) || (Now >= _inspect && Notice(at)))) return;
             if (!arrived) return;
 
             switch (leg.phase)
@@ -229,7 +246,7 @@ namespace SporeSlop.NetworkPlay
                     break;
                 case Activity.Rush:
                     // Check the final braking stride, including the rear hooves.
-                    float slide = _clay ? Mathf.Max(_clay.Overrun(at), _clay.Overrun(at - leg.forward * .76f)) : 0f;
+                    float slide = Clay ? Mathf.Max(Clay.Overrun(at), Clay.Overrun(at - leg.forward * .76f)) : 0f;
                     Brake(Activity.Miss, at, leg.forward, slide, .83f);
                     break;
                 case Activity.Miss:
@@ -249,6 +266,7 @@ namespace SporeSlop.NetworkPlay
                     // Keep the browsing patch narrow enough to leave the return lane clear.
                     float side = (++_step % 4) switch { 1 => .68f, 3 => -.68f, _ => 0 };
                     Vector3 next = pasture.position + pasture.right * side;
+                    if (side != 0f && !Supported(next)) next = pasture.position;
                     Move(Activity.Amble, at, next, next - at, 1.04f);
                     break;
                 default:
@@ -257,42 +275,56 @@ namespace SporeSlop.NetworkPlay
             }
         }
 
-        // A brief glance at a nearby player or a startle at an incoming projectile.
-        // Neither is a charge command. Players can keep walking past the herd.
-        bool Notice(Vector3 at)
+        // Only an actual close hit counts. A fast pass outside the body doesn't.
+        bool HitByProp(Vector3 at)
         {
-            _inspect = Now + .16;
-            int n = Physics.OverlapSphereNonAlloc(at + Vector3.up * .6f, 2.65f, _near,
+            var center = at + Vector3.up * .58f;
+            int n = Physics.OverlapSphereNonAlloc(center, .53f, _near,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            Vector3 look = default;
-            float closest = float.MaxValue;
-            bool startle = false;
             for (int i = 0; i < n; i++)
             {
-                var other = _near[i];
-                var body = other.attachedRigidbody;
-                Vector3 delta = other.bounds.center - at;
-                delta.y = 0;
-                if (body && !body.isKinematic)
-                {
-                    if (Vector3.Dot(body.linearVelocity, -delta.normalized) < 1.25f) continue;
-                    if (!startle) closest = float.MaxValue;
-                    startle = true;
-                }
-                else if (startle || other is not CharacterController) continue;
-                if (delta.sqrMagnitude >= closest) continue;
-                closest = delta.sqrMagnitude;
-                look = delta;
+                var body = _near[i].attachedRigidbody;
+                if (!body || body.isKinematic || !Obstacle(_near[i])) continue;
+                var delta = body.worldCenterOfMass - center;
+                if (Vector3.Dot(body.linearVelocity, -delta.normalized) >= impactSpeed)
+                    return Warn(at, delta);
             }
-            if (closest == float.MaxValue) return false;
+            return false;
+        }
+
+        bool Notice(Vector3 at)
+        {
+            _inspect = Now + .1;
+            NetworkObject nearest = null;
+            float best = 2.65f;
+            Vector3 look = default;
+            foreach (var client in NetworkManager.ConnectedClientsList)
+            {
+                var player = client.PlayerObject;
+                if (!player || !player.TryGetComponent<NetworkGenes>(out var genes) || !genes.Alive) continue;
+                var feet = Feet(player);
+                if (!Visible(feet, best, player.transform, .6f)) continue;
+                nearest = player;
+                look = feet - at;
+                best = look.magnitude;
+            }
+            if (!nearest || best > personalSpace) _intruder = null;
+            else if (_intruder != nearest)
+            {
+                _intruder = nearest;
+                _crowdedSince = Now;
+            }
+            else if (Now - _crowdedSince >= patience) return Warn(at, look);
+
+            if (!nearest || Now < _notice) return false;
             _notice = Now + 2.6;
-            Move(startle ? Activity.Flinch : Activity.Watch, at, at, look, startle ? .65f : 1.15f);
+            Move(Activity.Watch, at, at, look, 1.15f);
             return true;
         }
 
         void WalkHome(Vector3 at)
         {
-            // Step back from the target along the already travelled line.
+            // Return to the browsing patch after the single rush.
             Vector3 to = pasture.position;
             var delta = to - at;
             Move(Activity.Return, at, to, delta, delta.magnitude / walkSpeed);
@@ -332,6 +364,21 @@ namespace SporeSlop.NetworkPlay
         {
             Vector3 forward = leg.forward;
             var first = FirstObstacle(_previous, forward, Vector3.Distance(_previous, at), out float nearest);
+            // A player can also step into the flank after the horns have passed.
+            // The forward sweep covers the new ground. Test the body at the start of this tick.
+            if (nearest > 0f)
+            {
+                var center = _previous + Vector3.up * (hornRadius + .025f);
+                int count = Physics.OverlapCapsuleNonAlloc(center - forward * .22f, center + forward * Nose,
+                    hornRadius, _near, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; ++i)
+                {
+                    if (_near[i] is not CharacterController) continue;
+                    first = _near[i];
+                    nearest = 0f;
+                    break;
+                }
+            }
             if (!first) return false;
 
             var stop = _previous + forward * nearest;
@@ -340,6 +387,8 @@ namespace SporeSlop.NetworkPlay
             if (first is CharacterController player)
             {
                 outcome = Activity.Snort;
+                // Health follows contact, even if a jump or armour prevents the toss.
+                if (player.TryGetComponent(out CreatureVitals vitals)) vitals.ApplyDamage(rushDamage);
                 if (player.TryGetComponent(out PlayerMovement mover))
                 {
                     // Offset from the actual rush line determines which horn catches
@@ -358,7 +407,7 @@ namespace SporeSlop.NetworkPlay
             else if (first.attachedRigidbody is Rigidbody body && !body.isKinematic)
             {
                 bool stone = body.TryGetComponent<RollingStone>(out _);
-                if (!stone && _clay) slide = .54f * _clay.Overrun(stop);
+                if (!stone && Clay) slide = .54f * Clay.Overrun(stop);
                 float kick = stone ? stoneSpeed : propSpeed;
                 var velocity = body.linearVelocity;
                 var horizontal = Vector3.ProjectOnPlane(velocity, Vector3.up);
@@ -367,6 +416,7 @@ namespace SporeSlop.NetworkPlay
             }
             // A loose prop has already been launched but is still touching the
             // horns this tick. Sweep from the next tick as it separates.
+            if (slide > 0f) slide = Habitat.LimitTravel(stop, forward, slide);
             Move(outcome, stop, stop + forward * slide, forward, .78f);
             return true;
         }

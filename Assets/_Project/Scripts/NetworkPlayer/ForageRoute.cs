@@ -17,6 +17,8 @@ namespace SporeSlop.NetworkPlay
         [SerializeField] Camera view;
         [SerializeField] GameObject[] stored;
         [SerializeField] IslandBrook brook;
+        [SerializeField] Transform habitats;
+        public Transform Habitats => habitats;
 
         NetworkManager _network;
         int _shown = -1;

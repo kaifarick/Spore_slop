@@ -188,8 +188,7 @@ namespace SporeSlop.Tests.PlayMode
             PlacePlayer(new Vector3(2f, 1.08f, 0), Vector3.left);
             var cones = Cones();
             var cone = cones[0].GetComponent<Rigidbody>();
-            SendDown(cone, Plate + Vector3.right * 1.28f);
-            yield return Until(() => RamPhase == "Warn", "The right rim rings");
+            yield return Provoke(1.28f);
             SendDown(cone, Vector3.right * 3);
             SendDown(Boulder, Vector3.right * 5);
             yield return Until(() => RamPhase == "Rush", "Charge");
@@ -199,7 +198,7 @@ namespace SporeSlop.Tests.PlayMode
             target.position = stop + forward * 1.84f + Vector3.up * .39f;
             target.rotation = Quaternion.identity;
             target.linearVelocity = target.angularVelocity = Vector3.zero;
-            yield return Until(() => RamPhase == "Miss", "No target at the ringing point");
+            yield return Until(() => RamPhase == "Miss", "The lane is clear");
             var before = target.position;
             yield return new WaitForSeconds(.58f);
             float slide = Vector3.Distance(stop, RamAt);
@@ -214,8 +213,7 @@ namespace SporeSlop.Tests.PlayMode
             Time.captureDeltaTime = 0f;
             PlacePlayer(new Vector3(2f, 1.08f, 0), Vector3.left);
             var cone = Cones()[0].GetComponent<Rigidbody>();
-            SendDown(cone, Plate + Vector3.right * 1.28f);
-            yield return Until(() => RamPhase == "Warn", "The right rim rings");
+            yield return Provoke(1.28f);
             SendDown(cone, Vector3.right * 3);
             SendDown(Boulder, Vector3.right * 5);
             yield return Until(() => RamPhase == "Rush", "Charge");

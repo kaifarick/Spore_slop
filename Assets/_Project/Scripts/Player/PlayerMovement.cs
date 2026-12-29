@@ -224,11 +224,10 @@ namespace SporeSlop.Player
             }
 
             Vector3 travel = MoveHorizontal();
-            float startY = transform.position.y;
-            bool followStep = _grounded && travel.sqrMagnitude > 0f;
+            float? stepStartY = _grounded ? transform.position.y : null;
             float approach = _grounded ? 0f : -_verticalVelocity;
             ApplyMovement(travel);
-            ResolveGround(followStep ? startY : null);
+            ResolveGround(stepStartY, travel.sqrMagnitude > 0f);
             if (_grounded && approach > 0f && ProbeUnderfoot(out var landing) &&
                 landing.collider.TryGetComponent(out SpringLeaf landedOn))
             {
@@ -735,7 +734,19 @@ namespace SporeSlop.Player
             CurrentStamina = Mathf.Clamp(CurrentStamina + rate * Time.deltaTime, 0f, maxStamina);
         }
 
-        void ResolveGround(float? stepStartY)
+        // Count only walkable static ground within one step of the previous support.
+        // Airborne approaches cannot use this allowance to land on the side of a rock.
+        bool TryGetTread(Vector3 sole, float? stepStartY, out RaycastHit hit)
+        {
+            hit = default;
+            if (!stepStartY.HasValue) return false;
+            float descent = Mathf.Max(0f, stepStartY.Value - transform.position.y);
+            float reach = _controller.stepOffset + _controller.skinWidth - descent;
+            return reach > 0f && TryGetGroundHit(sole, reach, out hit) &&
+                hit.rigidbody == null && hit.collider is not CharacterController;
+        }
+
+        void ResolveGround(float? stepStartY, bool moving)
         {
             ClearFooting();
             if (_verticalVelocity > 0f)
@@ -748,7 +759,9 @@ namespace SporeSlop.Player
                 Vector3 sole = transform.position + Vector3.up * bottomOffset;
                 if (_grounded)
                 {
-                    if (_rimContact != Vector3.zero)
+                    // The capsule can already be on the riser while the centre ray
+                    // still sees the lower tread. Keep that support even at rest.
+                    if (_rimContact != Vector3.zero && !TryGetTread(sole, stepStartY, out _))
                     {
                         // Below alone is not a landing. Don't renew jump grace,
                         // reset a fall or plant the paws on the side of a rock.
@@ -766,12 +779,7 @@ namespace SporeSlop.Player
 
                 // Follow a descending tread only when we walked off support this frame.
                 // A jump, an ongoing fall or a larger drop keeps the normal air trajectory.
-                if (!stepStartY.HasValue)
-                    return;
-                float descent = Mathf.Max(0f, stepStartY.Value - transform.position.y);
-                float reach = _controller.stepOffset + _controller.skinWidth - descent;
-                if (reach <= 0f || !TryGetGroundHit(sole, reach, out hit) ||
-                    hit.rigidbody != null || hit.collider is CharacterController)
+                if (!moving || !TryGetTread(sole, stepStartY, out hit))
                     return;
                 CollisionFlags contact = _controller.Move(Vector3.down * hit.distance);
                 if ((contact & CollisionFlags.Below) == 0)

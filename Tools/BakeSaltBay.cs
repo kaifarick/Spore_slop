@@ -20,6 +20,8 @@ public static class BakeSaltBay
     const string Root = "Assets/_Project/";
     const string Folder = Root + "Models/SaltBay/";
     const string Plant = Root + "Prefabs/NetworkForage.prefab";
+    const string Crab = Root + "Prefabs/NetworkCrab.prefab";
+    const string Grazer = Root + "Prefabs/NetworkBodun.prefab";
     const string Fruit = Root + "Prefabs/SaltNut.prefab";
     const string Log = Root + "Prefabs/Driftwood.prefab";
     const string Stone = Root + "Prefabs/SaltBoulder.prefab";
@@ -743,66 +745,33 @@ public static class BakeSaltBay
             " scene dirty "+scene.isDirty;
     }
 
-    // The plate is flush with Ground. Shells and cones use their real contact point.
+    // Browsing patch faces the orchard. The player supplies the charge direction.
     public static string BuildBodun()
     {
         paint = AssetDatabase.LoadAssetAtPath<Material>(Folder+"Dune.mat");
-        var root = PrefabUtility.LoadPrefabContents(Plant);
+        var root = PrefabUtility.LoadPrefabContents(Grazer);
         try
         {
-            Pasture(root, root.transform.Find("Salt Bay"));
-            if(!PrefabUtility.SaveAsPrefabAsset(root,Plant)) throw new InvalidOperationException("Forage save failed");
+            Pasture(root);
+            if(!PrefabUtility.SaveAsPrefabAsset(root,Grazer)) throw new InvalidOperationException("Bodun save failed");
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
         AssetDatabase.SaveAssets();
-        var result=AssetDatabase.LoadAssetAtPath<GameObject>(Plant);
-        return "Pasture: "+result.GetComponentsInChildren<BodunDisplay>().Length+" animal, "+
-            result.GetComponentsInChildren<HazelBranch>().Length+" hazels";
+        return AssetDatabase.LoadAssetAtPath<GameObject>(Grazer).GetComponentInChildren<BodunDisplay>().name;
     }
 
-    static void Pasture(GameObject root, Transform bay)
+    static void Pasture(GameObject root)
     {
-        var old=bay.Find("Pasture");
+        var field=root.transform;
+        var old=field.Find("Bodun");
         if(old) Object.DestroyImmediate(old.gameObject);
-        var field=Child(bay,"Pasture");
-        var home=Child(field,"Browsing patch",new Vector3(-4.52f,0,-.61f));
-        var slab=Child(field,"Ringing plate",new Vector3(-2.83f,0,5.43f));
-        home.localRotation=Quaternion.LookRotation(slab.localPosition-home.localPosition);
-        var body=Child(field,"Bodun",home.localPosition);
-        var driver=root.GetComponent<Bodun>()??root.AddComponent<Bodun>();
-        if(!root.GetComponent<ShoreReactions>()) root.AddComponent<ShoreReactions>();
+        var home=field.Find("Browsing patch");
+        var body=Child(field,"Bodun");
+        var driver=root.GetComponent<Bodun>();
         var display=body.gameObject.AddComponent<BodunDisplay>();
         Link(driver,"pasture",home);
-        Link(driver,"plate",slab);
         Link(driver,"animal",display);
 
-        var rock=new Shape();
-        rock.Bulb(16,new Vector3(0,-.074f,0),new Vector3(3.12f,.23f,2.24f),0,0,20);
-        rock.Bulb(18,new Vector3(0,-.063f,0),new Vector3(2.84f,.25f,2.05f),0,0,20);
-        for(int i=-1;i<=1;i+=2)
-        {
-            int side=i;
-            rock.Skin(21,12,8,(a,t)=>{
-                float u=t*2.08f-1.09f;
-                float r=.036f*(1-.65f*t);
-                return new Vector3(side*(.4f+.56f*Cos(u)+Cos(a)*r),.045f+r*Sin(a),.8f*Sin(u));
-            });
-            rock.Bulb(16,new Vector3(side*.22f,.054f,0),new Vector3(.27f,.043f,.57f),0,0,12);
-        }
-        rock.Apply(slab,"BodunPlate");
-        var ring=Child(slab,"Resonance");
-        var ripple=new Shape();
-        for(int j=0;j<20;j++){
-            float a=j*PI*.1f;
-            ripple.Bulb(7,new Vector3(1.33f*Cos(a),.06f,.94f*Sin(a)),new Vector3(.103f,.04f,.092f),0,0,6);
-        }
-        ripple.Apply(ring,"BodunRing");
-        ring.localScale=Vector3.zero;
-        Link(display,"ripple",ring);
-        var bell=Emitter(slab,.78f);
-        bell.clip=Clip("HalfShell");
-        bell.pitch=1.28f;
-        Link(display,"bell",bell);
         Link(display,"hooves",Emitter(body,.67f));
         Link(display,"scuff",Clip("Sand"));
         Link(display,"strike",Clip("HazelSnap"));
@@ -1171,7 +1140,7 @@ public static class BakeSaltBay
             uv.Add(new Vector2(u,v));
             if(i<nx&&j<nz)triangles.AddRange(new[]{k,k+1,k+nz+1,k+1,k+nz+2,k+nz+1});
         }
-        // Follow the bend around the plate. Sample the banks used by soles,
+        // Follow the bend towards the brook. Sample the banks used by soles,
         // the stone and loose objects. The raised braid joins the first strip.
         const int rows=72, cols=16;
         for(int j=0;j<=rows;j++)
@@ -1248,32 +1217,80 @@ public static class BakeSaltBay
     static void Habitat(GameObject obj,SaltNut nut)
     {
         var old=obj.transform.Find("Salt Bay");
-        // BakeCove.BuildDen owns both the cave art and its physical openings.
-        var den=old ? old.Find("Cave") : null;
-        if(den) den.SetParent(obj.transform,false);
         if(old) Object.DestroyImmediate(old.gameObject);
         var bay=Child(obj.transform,"Salt Bay",-Source);
         StoneSite(obj,bay);
         LogSite(obj,bay);
         ConeSites(obj,bay);
-        var crab=obj.GetComponent<CollectorCrab>()??obj.AddComponent<CollectorCrab>();
         var orchard=obj.GetComponent<SaltOrchard>()??obj.AddComponent<SaltOrchard>();
+        var wildlife=obj.GetComponent<ShoreReactions>();
+        Link(wildlife,"crabPrefab",AssetDatabase.LoadAssetAtPath<GameObject>(Crab).GetComponent<CollectorCrab>());
+        Link(wildlife,"bodunPrefab",AssetDatabase.LoadAssetAtPath<GameObject>(Grazer).GetComponent<Bodun>());
         Link(orchard,"prefab",nut);
         Link(orchard,"recovery",Child(bay,"Washed up",new Vector3(17.3f,.88f,2.7f)));
         Many(orchard,"shoots",
             Rosette(bay,"Arch rosette",new Vector3(-3.9f,-.035f,3.55f)),
             Rosette(bay,"Ridge rosette",new Vector3(22.35f,1.965f,-1.92f)));
         Branches(orchard);
-        Pasture(obj,bay);
         Clay(obj,bay);
         Reeds(obj,bay);
-        var home=new Vector3(19.24f,.5f,5.32f);
-        Link(crab,"animal",Rig(bay,home));
-        Link(crab,"entrance",Child(bay,"Den",home));
-        Link(crab,"shoreCenter",Child(bay,"Shore centre",new Vector3(17.3f,.5f,4.52f)));
-        Many(crab,"pile",Enumerable.Range(0,6).Select(i=>Child(bay,"Cache"+i,
-            new Vector3(18.47f+i%3*.55f,.705f,4.93f-i/3*.53f))).ToArray());
-        var rock=Child(bay,"Sounding rock",new Vector3(17.3f,.5f,-.58f));
+    }
+
+    public static string BuildCrab()
+    {
+        paint=AssetDatabase.LoadAssetAtPath<Material>(Folder+"Dune.mat");
+        var root=PrefabUtility.LoadPrefabContents(Crab);
+        try
+        {
+            Collector(root);
+            if(!PrefabUtility.SaveAsPrefabAsset(root,Crab)) throw new InvalidOperationException("Crab save failed");
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+        AssetDatabase.SaveAssets();
+        return AssetDatabase.LoadAssetAtPath<GameObject>(Crab).GetComponentInChildren<CrabDisplay>().name;
+    }
+
+    static void Collector(GameObject obj)
+    {
+        var old=obj.transform.Find("Den");
+        var den=old ? old.Find("Cave") : null;
+        if(den) den.SetParent(obj.transform,false);
+        if(old) Object.DestroyImmediate(old.gameObject);
+        var display=obj.transform.Find("Collector");
+        if(display) Object.DestroyImmediate(display.gameObject);
+        var crab=obj.GetComponent<CollectorCrab>();
+        var rig=Rig(obj.transform,Vector3.zero);
+        Link(crab,"animal",rig);
+        Link(crab,"carapace",ShellContact(rig.transform));
+        var grip=obj.transform.Find("Crab grip");
+        if(!grip)
+        {
+            grip=Child(obj.transform,"Crab grip");
+            grip.localPosition=Vector3.up*.29f;
+            var ball=grip.gameObject.AddComponent<SphereCollider>();
+            ball.radius=.29f;
+            ball.enabled=false;
+            var rb=grip.gameObject.AddComponent<Rigidbody>();
+            rb.mass=1.4f;
+            rb.isKinematic=true;
+            rb.constraints=RigidbodyConstraints.FreezeRotation;
+            rb.collisionDetectionMode=CollisionDetectionMode.ContinuousSpeculative;
+            var pose=Child(grip,"Grip pose");
+            var prop=grip.gameObject.AddComponent<SporeSlop.Interaction.Grabbable>();
+            grip.gameObject.AddComponent<NetworkGrabbable>();
+            var nt=grip.gameObject.AddComponent<NetworkTransform>();
+            nt.InLocalSpace=false;
+            nt.SyncScaleX=nt.SyncScaleY=nt.SyncScaleZ=false;
+            var handle=grip.gameObject.AddComponent<AnimalCarry>();
+            Link(handle,"grip",pose);
+            Link(prop,"visual",pose);
+        }
+        Link(crab,"handle",grip.GetComponent<AnimalCarry>());
+        var entrance=Child(obj.transform,"Den");
+        Link(crab,"entrance",entrance);
+        Many(crab,"pile",Enumerable.Range(0,6).Select(i=>Child(entrance,"Cache"+i,
+            new Vector3(-.77f+i%3*.55f,.205f,-.39f-i/3*.53f))).ToArray());
+        var rock=Child(entrance,"Sounding rock",new Vector3(-1.94f,0,-5.9f));
         rock.localScale=new Vector3(2.57f,1,5.01f);
         Link(crab,"stone",rock);
         var basin=new Shape();
@@ -1284,8 +1301,22 @@ public static class BakeSaltBay
             basin.Bulb(20,new Vector3(.24f*Sin(25*z),.025f,z),new Vector3(.087f,.007f,.021f));
         }
         basin.Apply(rock,"SoundingRock");
-        if(den) den.SetParent(bay,false);
+        if(den) den.SetParent(entrance,false);
         else Debug.LogWarning("Add the crab shelter with BakeCove.BuildDen after the first habitat bake.");
+    }
+
+    static SphereCollider ShellContact(Transform rig)
+    {
+        var contact=Child(rig,"Shell contact");
+        contact.gameObject.layer=LayerMask.NameToLayer("Ignore Raycast");
+        var rb=contact.gameObject.AddComponent<Rigidbody>();
+        rb.isKinematic=true;
+        rb.useGravity=false;
+        var shell=contact.gameObject.AddComponent<SphereCollider>();
+        shell.center=Vector3.up*.33f;
+        shell.radius=.35f;
+        shell.enabled=false;
+        return shell;
     }
 
     public static string Build()
@@ -1298,6 +1329,8 @@ public static class BakeSaltBay
             AssetDatabase.CreateFolder(Root+"Models","SaltBay");
         Paint();
         var nut=BakeNut();
+        BuildCrab();
+        BuildBodun();
         var root=PrefabUtility.LoadPrefabContents(Plant);
         try
         {

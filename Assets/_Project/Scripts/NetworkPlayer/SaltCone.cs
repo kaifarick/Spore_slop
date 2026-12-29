@@ -14,7 +14,6 @@ namespace SporeSlop.NetworkPlay
         [SerializeField, Min(.1f)] float rattleSpeed = 1.15f;
         [SerializeField, Min(.1f)] float rollThreshold = .8f;
         [SerializeField, Min(0f)] float maxLift = 2.45f;
-        internal ShoreReactions Reactions { private get; set; }
         Grabbable _prop;
         float _nextSound, _flutter;
 
@@ -53,9 +52,6 @@ namespace SporeSlop.NetworkPlay
             float speed = Mathf.Abs(Vector3.Dot(hit.relativeVelocity, hit.GetContact(0).normal));
             if (hit.rigidbody && hit.rigidbody.TryGetComponent<RollingStone>(out _))
                 Deflect(hit.rigidbody, speed);
-            var contact = hit.GetContact(0);
-            if (Reactions && !hit.rigidbody && hit.collider is not CharacterController && contact.normal.y > .65f)
-                Reactions.Landed(contact.point, speed, false, true);
             if (speed < rattleSpeed || Time.time < _nextSound) return;
             // Two cones hitting each other make one sound, even on a crowded pile.
             if (hit.collider.TryGetComponent(out SaltCone other) && other.NetworkObjectId < NetworkObjectId)

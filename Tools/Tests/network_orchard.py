@@ -1,4 +1,4 @@
-"""Exercise a roaming collector and a remote player's gestures over a delayed link."""
+"""Exercise a roaming collector and a remote player's grip over a delayed link."""
 import json
 import socket
 import time
@@ -26,14 +26,6 @@ System.Collections.IEnumerator Record(){
     }
 }
 crab.StartCoroutine(Record());
-return true;
-"""
-
-ACTION = COMMON + """
-var genes=me.GetComponent("NetworkGenes");
-var method=genes.GetType().GetMethod("METHOD",flags);
-var ability=System.Enum.Parse(method.GetParameters()[0].ParameterType,"ABILITY");
-method.Invoke(genes,new object[]{ability});
 return true;
 """
 
@@ -83,16 +75,11 @@ def check_orchard(work, launch, evaluate, until):
         for peer, trace in traces.items():
             call(peer, OBSERVE.replace("OUTPUT", json.dumps(str(trace))))
 
-        def action(method, ability):
-            call("guest", ACTION.replace("METHOD", method).replace("ABILITY", ability))
-
         def observed(phase):
             until(lambda: [p.read_text() for p in traces.values()],
                   lambda logs: all(phase + " " in log for log in logs), phase, timeout=16)
             print("Both processes saw", phase, flush=True)
 
-        for ability in ("Sneeze", "SpringTail"):
-            action("TestMutationRpc", ability)
         observed("Roam")
 
         def converge(label, expected):
@@ -134,16 +121,25 @@ return true;
         call("guest", COMMON + "grab.Invoke(me,new object[]{true});return true;")
         converge("collector", FREE + "|False|True|True|False|Retreat|False")
         converge("cache", FREE + "|False|True|False|True|Home|True")
-        place("Place(1,20.66f,1.54f,5.32f,-right);")
+        place("Place(1,19.24f,1.54f,4.1f,forward);")
         observed("Watch")
-        action("UseMutationRpc", "SpringTail")
-        observed("Hop")
-        time.sleep(1.7)
-        action("UseMutationRpc", "Sneeze")
-        observed("Skid")
-        # A gust aimed at the crab can blow the unattended shell off the pile.
-        # Locate that same network object instead of grabbing at the old coordinates.
-        time.sleep(1.7)
+        until(lambda: call("guest", prompt), lambda s: "Поймать краба" in s, "guest in reach")
+        call("guest", INTERACT)
+        observed("Held")
+        place("Place(1,-2f,1.08f,-3.8f,right);")
+        carried = COMMON + """
+var root=((UnityEngine.Component)UnityEngine.Object.FindFirstObjectByType(
+    System.Type.GetType("SporeSlop.NetworkPlay.CollectorCrab, Assembly-CSharp",true))).transform;
+var hand=root.Find("Crab grip").GetComponent("NetworkGrabbable");
+var holder=(ulong)hand.GetType().GetProperty("HolderClientId").GetValue(hand);
+var gap=UnityEngine.Vector3.Distance(root.Find("Collector").position,actors[1].transform.position);
+return holder==1 && gap<1.7f;
+"""
+        for peer in traces:
+            until(lambda: call(peer, carried), bool, peer + " sees the guest holding the crab")
+        call("guest", INTERACT)
+        observed("Flight")
+        # The shell on the pile must remain independent of the relocated crab.
         position = call("host", PLACE + """
 var nt=System.Type.GetType("SporeSlop.NetworkPlay.SaltNut, Assembly-CSharp",true);
 var pos=UnityEngine.Object.FindObjectsByType(nt,UnityEngine.FindObjectsSortMode.None)
@@ -153,7 +149,7 @@ Place(0,pos.x,1.54f,pos.z-.67f,forward);
 UnityEngine.Physics.SyncTransforms();
 return pos.ToString("F2");
 """.replace("IDUL", identity + "UL"))
-        print("Shell after sneeze", position, flush=True)
+        print("Shell after pickup", position, flush=True)
         until(lambda: call("host", prompt), lambda s: "Поднять скорлупку" in s, "host locates shell")
         call("host", INTERACT)
         converge("host recovers shell", "0|False|True|False|False|*|False")
@@ -161,7 +157,7 @@ return pos.ToString("F2");
         for peer, trace in traces.items():
             phases = [line.split()[0] for line in trace.read_text().splitlines() if line.strip()]
             history = iter(phases)
-            for expected in ("Roam", "Listen", "Pinch", "Lift", "Retreat", "Lower", "Home", "Watch", "Hop", "Skid"):
+            for expected in ("Roam", "Listen", "Pinch", "Lift", "Retreat", "Lower", "Home", "Watch", "Held", "Flight"):
                 assert expected in history, (peer, expected, phases)
             print(peer, "->".join(phases), flush=True)
         # The guest shakes the high branch. The eaten lower crop can grow
